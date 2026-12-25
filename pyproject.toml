@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eunneun"
+version = "0.1.0.dev0"
+description = "앞말에 맞는 한글 조사(은/는, 이/가, 을/를)를 고르는 라이브러리"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE.md"]
+dependencies = []
+
+[tool.ruff]
+line-length = 100
+# 2판 테스트 벡터는 고정본이고 수집기·채점기는 원본과 같게 둔다
+extend-exclude = ["vectors"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["src", "tests"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.10"
+include = ["src", "tests"]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests", "README.md"]
+addopts = ["--import-mode=importlib", "--doctest-glob=README.md"]
+strict = true
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.168.5",
+    "mypy>=2.5.0",
+    "pyright[nodejs]>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
