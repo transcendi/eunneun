@@ -1,0 +1,128 @@
+"""앞말의 타입과 예외(I3, Y3)."""
+
+import pickle
+import subprocess
+import sys
+from decimal import Decimal
+from fractions import Fraction
+
+import pytest
+
+import eunneun
+from eunneun import (
+    Eunneun,
+    EunneunError,
+    ForewordTypeError,
+    JosaNotationError,
+    ReadingError,
+    TemplateError,
+    UnknownForewordError,
+    attach,
+    judge,
+    pick,
+)
+
+
+@pytest.mark.parametrize(
+    "word", [3, -1, 0, 2.0, float("nan"), float("inf"), Decimal("1.50"), Fraction(1, 2)], ids=repr
+)
+def test_numbers_are_written_as_str(word: int | float | Decimal | Fraction) -> None:
+    # 숫자를 읽는 것은 단계 2다. 지금은 받기만 하고 모름이다
+    assert attach(word, "은/는") == f"{word}은(는)"
+    assert attach(word, "에서") == f"{word}에서"
+    assert attach(word, "은/는", reading="삼") == f"{word}은"
+
+
+@pytest.mark.parametrize("word", [None, True, False, b"x", ["책"], ("책",), object, 1j], ids=repr)
+def test_wrong_type(word: object) -> None:
+    for call in (
+        lambda: pick(word, "은/는"),  # type: ignore[call-overload]
+        lambda: attach(word, "은/는"),  # type: ignore[call-overload]
+        lambda: attach(word, "에서"),  # type: ignore[call-overload]
+        lambda: judge(word),  # type: ignore[arg-type]
+        lambda: judge(word, reading="책"),  # type: ignore[arg-type]
+    ):
+        with pytest.raises(ForewordTypeError):
+            call()
+
+
+def test_str_subclass_keeps_its_text() -> None:
+    class Name(str):
+        __slots__ = ()
+
+    assert attach(Name("책"), Name("은/는")) == "책은"
+    assert type(pick("책", Name("에서"))) is str
+
+
+@pytest.mark.parametrize(
+    ("error", "builtin"),
+    [
+        (JosaNotationError, ValueError),
+        (ForewordTypeError, TypeError),
+        (ReadingError, ValueError),
+        (TemplateError, ValueError),
+        (UnknownForewordError, Exception),
+    ],
+)
+def test_hierarchy(error: type[Exception], builtin: type[Exception]) -> None:
+    assert issubclass(error, EunneunError)
+    assert issubclass(error, builtin)
+
+
+def test_errors_survive_pickling() -> None:
+    # 다른 프로세스로 넘어가도 입력을 잃지 않는다
+    with pytest.raises(JosaNotationError) as notation:
+        attach("책", "관/완")
+    with pytest.raises(UnknownForewordError) as unknown:
+        Eunneun(on_unknown="raise").attach("Google", "은/는")
+    copied = pickle.loads(pickle.dumps(notation.value))
+    assert (str(copied), copied.josa) == (str(notation.value), "관/완")
+    copied = pickle.loads(pickle.dumps(unknown.value))
+    assert (str(copied), copied.word, copied.josa) == (str(unknown.value), "Google", "은/는")
+
+
+CHECKS = """
+from eunneun import *
+ko = Eunneun(on_unknown="raise")
+for expected, call in [
+    (JosaNotationError, lambda: attach("책", "")),
+    (JosaNotationError, lambda: attach("책", "야")),
+    (JosaNotationError, lambda: attach("책", None)),
+    (JosaNotationError, lambda: attach("책", ("은", ""))),
+    (ForewordTypeError, lambda: attach(None, "은/는")),
+    (ForewordTypeError, lambda: judge(True)),
+    (ReadingError, lambda: attach("책", "은/는", reading="book")),
+    (ReadingError, lambda: Eunneun(readings={"book": "book"})),
+    (ReadingError, lambda: Eunneun(resolver=lambda chunk: "book").judge("book")),
+    (UnknownForewordError, lambda: ko.attach("book", "은/는")),
+    (ValueError, lambda: Eunneun(on_unknown="x")),
+    (ValueError, lambda: Eunneun(both_style="x")),
+    (TypeError, lambda: Eunneun(resolver="x")),
+]:
+    try:
+        result = call()
+    except expected:
+        continue
+    raise SystemExit(f"{expected.__name__}가 나지 않았다: {result!r}")
+print("ok", __debug__)
+"""
+
+
+@pytest.mark.parametrize("flags", [[], ["-O"], ["-OO"]], ids=str)
+def test_same_errors_when_asserts_are_stripped(flags: list[str]) -> None:
+    result = subprocess.run(
+        [sys.executable, *flags, "-W", "error", "-X", "utf8", "-c", CHECKS],
+        capture_output=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["ok", str(not flags)]
+
+
+def test_source_has_no_assert_statement() -> None:
+    import ast
+    from pathlib import Path
+
+    for path in Path(eunneun.__file__).parent.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        assert not [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)], path

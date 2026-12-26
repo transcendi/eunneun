@@ -1,0 +1,58 @@
+"""타입 검사기와 편집기만 읽는 타입. 임포트 시간 때문에 실행할 때는 불러오지 않는다."""
+
+from collections.abc import Callable
+from decimal import Decimal
+from fractions import Fraction
+from typing import Literal, TypeAlias
+
+from ._types import Final, Judgment
+
+Word: TypeAlias = str | int | float | Decimal | Fraction
+"""앞말. bool은 정적으로는 막지 못하고 실행할 때 `ForewordTypeError`다."""
+
+Reading: TypeAlias = str | Final
+"""한글로 끝나는 발음이나 끝소리."""
+
+CommonJosa: TypeAlias = Literal[
+    "은/는",
+    "이/가",
+    "을/를",
+    "과/와",
+    "으로/로",
+    "아/야",
+    "으로서/로서",
+    "으로써/로써",
+    "으로부터/로부터",
+    "이나/나",
+    "이나마/나마",
+    "이든/든",
+    "이든지/든지",
+    "이란/란",
+    "이랑/랑",
+    "이며/며",
+    "이고/고",
+    "이라/라",
+    "이라고/라고",
+    "이라는/라는",
+    "이라도/라도",
+    "이라면/라면",
+    "이라서/라서",
+    "이야말로/야말로",
+    "이다/다",
+    "이야/야",
+    "이에요/예요",
+    "이었다/였다",
+    "이여/여",
+    "은커녕/는커녕",
+]
+"""편집기 자동 완성에 띄울 표기. 이 밖의 표기도 `str`로 받는다."""
+
+BothStyle: TypeAlias = Literal["은(는)", "(은)는", "는(은)", "(는)은", "은/는"]
+
+UnknownAction: TypeAlias = Literal["both", "with_final", "without_final", "raise"]
+
+UnknownCallback: TypeAlias = Callable[[str, tuple[str, str, str], Judgment], str]
+"""(앞말, (받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정) → 붙일 문자열."""
+
+Resolver: TypeAlias = Callable[[str], Reading | None]
+"""끝 덩어리 → 발음. 모르면 None."""

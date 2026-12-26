@@ -3,12 +3,16 @@
 import subprocess
 import sys
 
-HEAVY = ("dataclasses", "inspect", "typing")
+import pytest
+
+HEAVY = ("dataclasses", "decimal", "fractions", "inspect", "typing")
+CALLS = "eunneun.attach('책', '은/는'), eunneun.pick(3, ('은', '는')), eunneun.judge('나')"
 
 
-def test_import_does_not_load_heavy_modules() -> None:
+@pytest.mark.parametrize("statement", ["pass", CALLS], ids=["import", "call"])
+def test_import_does_not_load_heavy_modules(statement: str) -> None:
     # pytest 프로세스에는 이미 불려 있으므로 새 프로세스에서 본다
-    code = f"import sys, eunneun; print([m for m in {HEAVY!r} if m in sys.modules])"
+    code = f"import sys, eunneun; {statement}; print([m for m in {HEAVY!r} if m in sys.modules])"
     result = subprocess.run(
         [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
     )
