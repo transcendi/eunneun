@@ -23,16 +23,19 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 python_version = "3.10"
-files = ["src", "tests"]
+files = ["src", "tests", "tools"]
+mypy_path = "tools"
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.10"
-include = ["src", "tests"]
+include = ["src", "tests", "tools"]
+extraPaths = ["tools"]
 
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["tests", "README.md"]
+pythonpath = ["tools"]
 addopts = ["--import-mode=importlib", "--doctest-glob=README.md"]
 strict = true
 
