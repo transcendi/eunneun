@@ -1,0 +1,76 @@
+"""타입 테스트. mypy와 pyright의 엄격 모드가 검사하고 실행하지는 않는다(I4, Y7).
+
+`# type: ignore`를 단 줄은 오류가 나야 한다. 오류가 없으면 두 검사기 모두 실패한다.
+"""
+
+# pyright: reportUnnecessaryTypeIgnoreComment=true
+
+from decimal import Decimal
+from fractions import Fraction
+
+from typing_extensions import assert_type
+
+import eunneun
+from eunneun import Eunneun, Final, Grade, Judgment, Source, attach, judge, pick
+
+# 앞말
+assert_type(pick("책", "은/는"), str)
+assert_type(attach(3, "은/는"), str)
+assert_type(attach(2.5, "은/는"), str)
+assert_type(attach(Decimal("1.5"), "은/는"), str)
+assert_type(attach(Fraction(1, 2), "은/는"), str)
+attach(None, "은/는")  # type: ignore[call-overload]
+attach(b"x", "은/는")  # type: ignore[call-overload]
+
+# 조사: 자주 쓰는 표기, 임의의 문자열, 튜플
+some_josa: str = "이나마/나마"
+assert_type(attach("책", "관/완"), str)
+assert_type(attach("책", some_josa), str)
+assert_type(attach("책", ("관", "완")), str)
+attach("책", None)  # type: ignore[call-overload]
+attach("책", ("은", "는", "을"))  # type: ignore[arg-type]
+
+# 발음
+assert_type(pick("MP3", "은/는", reading="엠피스리"), str)
+assert_type(pick("MP3", "은/는", reading=Final.NONE), str)
+assert_type(judge("MP3", reading="엠피스리"), Judgment)
+pick("MP3", "은/는", reading=3)  # type: ignore[call-overload]
+pick("MP3", "은/는", "엠피스리")  # type: ignore[call-overload]
+
+# 판정 결과
+judgment = judge("나")
+assert_type(judgment.final, Final)
+assert_type(judgment.grade, Grade)
+assert_type(judgment.source, Source)
+assert_type(judgment.irregular, str | None)
+judgment.final = Final.NONE  # type: ignore[misc]
+
+
+# 설정
+def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    return forms[0]
+
+
+def resolver(chunk: str) -> str | Final | None:
+    return None
+
+
+ko = Eunneun(
+    estimate=False,
+    irregular=False,
+    on_unknown=on_unknown,
+    both_style="은/는",
+    readings={"google": "구글", "slack": Final.OTHER},
+    resolver=resolver,
+)
+assert_type(ko.pick("책", "은/는"), str)
+assert_type(ko.attach("책", "은/는"), str)
+assert_type(ko.judge("책"), Judgment)
+only_strings: dict[str, str] = {"google": "구글"}
+Eunneun(readings=only_strings, resolver=only_strings.get, on_unknown="raise")
+Eunneun(on_unknown="ignore")  # type: ignore[arg-type]
+Eunneun(both_style="을(를)")  # type: ignore[arg-type]
+Eunneun(False)  # type: ignore[call-arg]
+
+# 예외가 싣는 입력
+assert_type(eunneun.UnknownForewordError("", "Google", "은/는").word, str)

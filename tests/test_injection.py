@@ -1,0 +1,327 @@
+"""발음 주입(P1 ~ P3)과 판정 순서(플랜 5.7절), 추정 끄기의 경로(U3)."""
+
+import pytest
+
+from eunneun import Eunneun, Final, Grade, Judgment, ReadingError, Source, attach, judge, pick
+
+BAD_READINGS = ["", "google", "구글!", "구글 ", "ㄱ", "\u11a8", "3", Final.UNKNOWN, 3, b"x", True]
+
+
+# ── reading ─────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("reading", "final"),
+    [
+        ("엠피스리", Final.NONE),
+        ("구글", Final.RIEUL),
+        ("슬랙", Final.OTHER),
+        ("\u1109\u1173\u11af", Final.RIEUL),  # NFD '슬'
+        ("Google 구글", Final.RIEUL),
+        (Final.NONE, Final.NONE),
+        (Final.RIEUL, Final.RIEUL),
+        (Final.OTHER, Final.OTHER),
+    ],
+)
+def test_reading_decides(reading: str | Final, final: Final) -> None:
+    assert judge("x", reading=reading) == Judgment(final, Grade.CERTAIN, Source.GIVEN)
+    topic = "는" if final is Final.NONE else "은"
+    direction = "으로" if final is Final.OTHER else "로"
+    # 출력에는 앞말을 그대로 쓴다
+    for word in ("x", "", "책", "사과 ", 3):
+        assert pick(word, "은/는", reading=reading) == topic
+        assert attach(word, "으로/로", reading=reading) == f"{word}{direction}"
+
+
+@pytest.mark.parametrize("reading", BAD_READINGS, ids=ascii)
+def test_unreadable_reading(reading: object) -> None:
+    for call in (
+        lambda: pick("책", "은/는", reading=reading),  # type: ignore[call-overload]
+        lambda: attach("책", "은/는", reading=reading),  # type: ignore[call-overload]
+        lambda: attach("나", "이/가", reading=reading),  # type: ignore[call-overload]
+        lambda: judge("책", reading=reading),  # type: ignore[arg-type]
+    ):
+        with pytest.raises(ReadingError):
+            call()
+
+
+def test_reading_is_not_asked_for_an_invariant_josa() -> None:
+    # 불변 조사는 판정 순서를 타지 않는다
+    assert attach("Google", "에서", reading="google") == "Google에서"
+
+
+# ── readings ────────────────────────────────────────────────────────────────
+
+READINGS: dict[str, str | Final] = {
+    "google": "구글",
+    "IT": "아이티",
+    "it": "잇",
+    "GET": Final.OTHER,
+    "pro": "프로",
+    "maxpro": "맥스프롬",
+    "c++": "시플플",
+    ".net": "닷넷",
+    "값": "갑",
+    "galaxy s24": "갤럭시 에스이십사",
+    "Air Max 97": "에어맥스 구칠",
+    "97": "구십칠이",
+}
+
+
+@pytest.mark.parametrize(
+    ("word", "final"),
+    [
+        # 소문자 키는 대소문자를 가리지 않는다
+        ("google", Final.RIEUL),
+        ("Google", Final.RIEUL),
+        ("GOOGLE", Final.RIEUL),
+        # 대문자가 든 키는 그대로일 때만 맞고, 같은 길이면 소문자 키보다 먼저다
+        ("IT", Final.NONE),
+        ("it", Final.OTHER),
+        ("It", Final.OTHER),
+        ("GET", Final.OTHER),
+        ("get", None),
+        ("Get", None),
+        # 여러 낱말로 된 키
+        ("Galaxy S24", Final.NONE),
+        ("삼성 Galaxy S24", Final.NONE),
+        ("삼성Galaxy S24", Final.NONE),
+        ("MyGalaxy S24", None),
+        ("Galaxy  S24", None),
+        ("S24", None),
+        ("Nike Air Max 97", Final.RIEUL),
+        ("Nike air max 97", Final.NONE),
+        # 키 앞의 공백은 낱말 경계다
+        ("삼성 Google", Final.RIEUL),
+        ("Google\tPro", Final.NONE),
+        ("Google Play", None),
+        # 건너뛰기를 마친 자리에 맞춘다
+        ("Google ", Final.RIEUL),
+        ("'Google'", Final.RIEUL),
+        ("Google(검색)", Final.RIEUL),
+        ("[Google](https://a.example)", Final.RIEUL),
+        ("<b>Galaxy S24</b>!", Final.NONE),
+        ("(Galaxy S24)", Final.NONE),
+        ("Galaxy (S24)", None),
+        # 낱말 경계
+        ("한글Google", Final.RIEUL),
+        ("my-google", Final.RIEUL),
+        ("(google", Final.RIEUL),
+        ("mygoogle", None),
+        ("3google", None),
+        ("Air Max 197", None),
+        ("\u0065\u0301google", None),  # NFD 'é' 뒤
+        ("ASP.NET", Final.OTHER),
+        ("C++", Final.RIEUL),
+        ("Objective-C++", Final.RIEUL),
+        # 가장 긴 키가 이긴다. 긴 키의 경계가 맞지 않으면 짧은 키를 본다
+        ("maxpro", Final.OTHER),
+        ("max-pro", Final.NONE),
+        ("xmaxpro", None),
+    ],
+)
+def test_readings(word: str, final: Final | None) -> None:
+    ko = Eunneun(readings=READINGS)
+    judgment = ko.judge(word)
+    if final is None:
+        assert judgment.source is Source.UNREADABLE
+    else:
+        assert judgment == Judgment(final, Grade.CERTAIN, Source.DICTIONARY)
+        assert ko.attach(word, "으로/로") == word + ("으로" if final is Final.OTHER else "로")
+
+
+def test_readings_come_before_reading_hangul() -> None:
+    ko = Eunneun(readings={"값": "가"})
+    assert ko.judge("값") == Judgment(Final.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    # 한글 사이는 낱말 경계가 아니다
+    assert ko.judge("대푯값").source is Source.HANGUL
+    assert judge("값").source is Source.HANGUL
+
+
+def test_readings_are_copied() -> None:
+    readings = {"google": "구글"}
+    ko = Eunneun(readings=readings)
+    readings["google"] = "구그"
+    readings["slack"] = "슬랙"
+    assert ko.judge("google").final is Final.RIEUL
+    assert ko.judge("slack").final is Final.UNKNOWN
+
+
+@pytest.mark.parametrize("reading", BAD_READINGS, ids=ascii)
+def test_unreadable_value_is_an_error_when_created(reading: object) -> None:
+    with pytest.raises(ReadingError):
+        Eunneun(readings={"google": reading})  # type: ignore[dict-item]
+
+
+@pytest.mark.parametrize("word", ["", " ", " google", "google\n", "삼성 Galaxy ", 3, None])
+def test_key_that_can_never_match_is_an_error(word: object) -> None:
+    with pytest.raises(ReadingError):
+        Eunneun(readings={word: "구글"})  # type: ignore[dict-item]
+
+
+@pytest.mark.parametrize("word", ["Yahoo!", "Apple(사과)", "'Java'", "<b>", "🍎", "Java\u200b"])
+def test_key_ending_with_a_skipped_letter_is_an_error(word: str) -> None:
+    with pytest.raises(ReadingError, match="빼고 적어야"):
+        Eunneun(readings={word: "야후"})
+
+
+def test_key_can_end_with_a_symbol_that_is_read() -> None:
+    ko = Eunneun(readings={"c#": "시샵", "Disney+": "디즈니플러스", "{name}": "이름", "50%": "반"})
+    assert ko.judge("C#").source is Source.DICTIONARY
+    assert ko.judge("Disney+").source is Source.DICTIONARY
+    assert ko.attach("{name}", "은/는") == "{name}은"
+    assert ko.attach("전체의 50%", "은/는") == "전체의 50%은"
+    assert ko.attach("150%", "은/는") == "150%는"
+
+
+# ── resolver ────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("word", "chunk"),
+    [
+        ("Galaxy", "Galaxy"),
+        ("삼성 Galaxy", "Galaxy"),
+        ("한글English", "한글English"),
+        # 끝의 건너뛰는 글자와 괄호는 빠진다
+        ("Slack ", "Slack"),
+        ("Slack\n", "Slack"),
+        ("Slack!!", "Slack"),
+        ("Slack(메신저)", "Slack"),
+        ("Slack (메신저) (업무용)", "Slack"),
+        ("(주)LG", "LG"),
+        # 감싼 글자는 앞쪽에서도 빠진다
+        ("'Java'", "Java"),
+        ("“Java”", "Java"),
+        ("『Java』", "Java"),
+        ("**Java**", "Java"),
+        ("__Java__", "Java"),
+        ("~~Java~~", "Java"),
+        ("`Java`", "Java"),
+        ("<Java>", "Java"),
+        ("<b>Java</b>", "Java"),
+        ("[Java](https://a.example)", "Java"),
+        ("사과 [Java](https://a.example)", "Java"),
+        ("🍎Java🍎", "Java"),
+        ("\u202aJava\u202c", "Java"),
+        ("❤\ufe0fJava", "Java"),
+        # 낱말 안의 문장부호는 남는다
+        ("Node.js", "Node.js"),
+        ("Wi-Fi", "Wi-Fi"),
+        ("Wi\u2011Fi", "Wi\u2011Fi"),
+        ("user_name", "user_name"),
+        ("AT&T", "AT&T"),
+        ("Levi’s", "Levi’s"),
+        ("user@example.com", "user@example.com"),
+        (".NET", ".NET"),
+        ("No.1", "No.1"),
+        ("1/2", "1/2"),
+        ("ＡＢ－Ｃ", "ＡＢ－Ｃ"),
+        # 읽지 않는 글자도 콜백에는 넘긴다
+        ("大韓民國", "大韓民國"),
+        ("Beyoncé", "Beyoncé"),
+        ("Beyonce\u0301", "Beyonce\u0301"),
+        ("ㅋㅋ", "ㅋㅋ"),
+        ("안녕 {name}.", "{name}"),
+        # 물을 것이 없다
+        ("", None),
+        (" ", None),
+        ("...", None),
+        ("()", None),
+        ("🍎", None),
+        # 어디를 읽을지 알 수 없다
+        ("공지 [Java]", None),
+    ],
+)
+def test_resolver_receives_the_last_token(word: str, chunk: str | None) -> None:
+    asked: list[str] = []
+    ko = Eunneun(resolver=lambda chunk: asked.append(chunk))
+    assert ko.attach(word, "은/는") == word + "은(는)"
+    assert asked == ([] if chunk is None else [chunk])
+
+
+def test_resolver_answers() -> None:
+    answers: dict[str, str | Final] = {"Galaxy": "갤럭시", "S24": Final.NONE, "Slack": "슬랙"}
+    asked: list[str] = []
+
+    def resolver(chunk: str) -> str | Final | None:
+        asked.append(chunk)
+        return answers.get(chunk)
+
+    ko = Eunneun(resolver=resolver)
+    assert ko.attach("삼성 Galaxy", "은/는") == "삼성 Galaxy는"
+    assert ko.pick("S24", "은/는") == "는"
+    assert ko.judge("Slack") == Judgment(Final.OTHER, Grade.CERTAIN, Source.RESOLVER)
+    # None은 모른다는 답이다. on_unknown으로 간다
+    assert ko.attach("Kubernetes", "은/는") == "Kubernetes은(는)"
+    assert ko.judge("Kubernetes") == Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+    assert asked == ["Galaxy", "S24", "Slack", "Kubernetes", "Kubernetes"]
+
+
+def test_resolver_is_called_only_when_unknown() -> None:
+    def resolver(chunk: str) -> str:
+        raise AssertionError(chunk)
+
+    ko = Eunneun(resolver=resolver, readings={"google": "구글"})
+    assert ko.attach("책", "은/는") == "책은"
+    assert ko.attach("Google", "은/는") == "Google은"
+    assert ko.attach("Slack", "은/는", reading="슬랙") == "Slack은"
+    assert ko.attach("Slack", "에서") == "Slack에서"
+    # 숫자와 추정으로 읽은 말도 묻지 않는다
+    assert ko.attach("2024", "은/는") == "2024는"
+    assert ko.attach("10kg", "은/는") == "10kg은"
+
+
+@pytest.mark.parametrize("answer", BAD_READINGS, ids=ascii)
+def test_unreadable_answer(answer: object) -> None:
+    ko = Eunneun(resolver=lambda chunk: answer)  # type: ignore[arg-type, return-value]
+    for call in (lambda: ko.attach("Slack", "은/는"), lambda: ko.judge("Slack")):
+        with pytest.raises(ReadingError):
+            call()
+
+
+def test_resolver_exception_is_not_caught() -> None:
+    def resolver(chunk: str) -> str:
+        raise TimeoutError(chunk)
+
+    with pytest.raises(TimeoutError, match="Slack"):
+        Eunneun(resolver=resolver).attach("Slack", "은/는")
+
+
+# ── 추정 끄기 ───────────────────────────────────────────────────────────────
+
+
+def test_estimates_are_used_by_default() -> None:
+    assert attach("10kg", "은/는") == "10kg은"
+    assert attach("C++", "은/는") == "C++는"
+
+
+def test_estimates_can_be_treated_as_unknown() -> None:
+    ko = Eunneun(estimate=False)
+    assert ko.pick("10kg", "은/는") == "은(는)"
+    assert ko.attach("10kg", "은/는") == "10kg은(는)"
+    assert Eunneun(estimate=False, on_unknown="without_final").attach("10kg", "은/는") == "10kg는"
+    # 확실 등급은 그대로다
+    assert ko.attach("10km", "은/는") == "10km는"
+    # judge는 추정한 결과를 그대로 알려 준다
+    assert ko.judge("10kg") == Judgment(Final.OTHER, Grade.ESTIMATED, Source.NUMBER)
+
+
+def test_on_unknown_receives_the_estimate_when_estimates_are_off() -> None:
+    judgments: list[Judgment] = []
+
+    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+        judgments.append(judgment)
+        return forms[0]
+
+    assert Eunneun(estimate=False, on_unknown=on_unknown).attach("C#", "은/는") == "C#은"
+    assert judgments == [Judgment(Final.OTHER, Grade.ESTIMATED, Source.ALNUM)]
+
+
+def test_resolver_is_asked_when_estimates_are_off() -> None:
+    ko = Eunneun(estimate=False, resolver={"10kg": "십 킬로", "C#": "시샵"}.get)
+    assert ko.attach("10kg", "은/는") == "10kg는"
+    assert ko.judge("무게 10kg") == Judgment(Final.NONE, Grade.CERTAIN, Source.RESOLVER)
+    # 콜백도 모르면 추정은 추정으로 남고 붙일 때는 모름이다
+    assert ko.judge("C++").grade is Grade.ESTIMATED
+    assert ko.attach("C++", "은/는") == "C++은(는)"

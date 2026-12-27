@@ -1,0 +1,198 @@
+"""읽기. 앞말의 끝소리와 읽은 자리를 구한다. 조사와 설정은 모른다.
+
+한글로 끝나는 앞말은 바로 답한다. 그 밖에는 건너뛰기가 정한 자리의 글자로 읽는 방법을 고른다.
+"""
+
+from __future__ import annotations
+
+from unicodedata import category, decomposition, normalize
+
+from ._hangul import hangul_final, is_jamo
+from ._numbers import (
+    DIGITS,
+    MAX_NUMBER,
+    SQUARED_UNITS,
+    SYMBOLS,
+    UNITS,
+    read_number,
+    read_symbol,
+    read_unit,
+)
+from ._skipping import LOOKBACK, enclosed, find_end, is_silent
+from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
+
+# 끝소리 → 판정 값. 한글로 끝나지 않으면(UNKNOWN) 읽지 못한 것이다.
+_HANGUL: tuple[Verdict, ...] = (
+    (NONE, Grade.CERTAIN, Source.HANGUL),
+    (RIEUL, Grade.CERTAIN, Source.HANGUL),
+    (OTHER, Grade.CERTAIN, Source.HANGUL),
+    UNREADABLE,
+)
+
+_ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+# 끝 글자를 읽을 때 보는 글의 길이. 숫자 토큰의 상한에 단위와 앞 글자를 볼 여유를 더한 것이다
+_WINDOW = MAX_NUMBER + 20
+# 풀지 않는 글자의 분해 종류. 위·아래 첨자(5²)와 분수(½)는 풀면 읽는 법이 달라진다
+_NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
+# 닫는 따옴표 → 여는 따옴표
+_QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
+# 끝 덩어리를 끊는 ASCII 글자
+_CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
+
+
+def read(word: str) -> tuple[Verdict, int]:
+    """(판정 값, 읽은 자리의 끝)을 돌려준다. 읽을 자리가 없으면 끝은 0이다."""
+    final = hangul_final(word)
+    if final != UNKNOWN:
+        return _HANGUL[final], len(word)
+    start, end = find_end(word)
+    return (_read_at(word, start, end) if end else UNREADABLE), end
+
+
+def last_chunk(word: str, end: int) -> str:
+    """`end`에서 끝나는 끝 덩어리. 콜백에 넘길 때만 구한다.
+
+    공백, 괄호, 따옴표처럼 건너뛰는 글자에서 끊는다. 낱말 안에 쓰는 문장부호(`Node.js`,
+    `Wi-Fi`)에서는 끊지 않는다. 되돌아보는 상한보다 길면 낱말로 보지 않고 빈 문자열을 돌려준다.
+    """
+    if not end:
+        return ""
+    start, floor = end - 1, max(end - LOOKBACK, 0)
+    while start > floor and not _breaks_chunk(word[start - 1]):
+        start -= 1
+    if start and start == floor:
+        return ""
+    while start < end - 1 and (word[start] in "'_~" or category(word[start])[0] == "M"):
+        start += 1
+    return word[start:end]
+
+
+def _breaks_chunk(char: str) -> bool:
+    if not char.isascii():
+        plain = normalize("NFKC", char)
+        if len(plain) > 1 or not plain.isascii():
+            return char != "’" and category(char) not in ("Pd", "Mn") and is_silent(char)
+        char = plain
+    return char in _CHUNK_BREAKS
+
+
+# ── 덩어리 분류 ─────────────────────────────────────────────────────────────
+
+
+def _read_at(word: str, start: int, end: int) -> Verdict:
+    """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
+    char = word[end - 1]
+    text = word[max(start, end - _WINDOW) : end]
+    if not char.isascii():
+        verdict = _read_as_it_is(char, text)
+        if verdict is not None:
+            return verdict
+        text = enclosed(char) or text
+    if not text.isascii():
+        text = _expand(text).rstrip(".,")  # '⒈'은 풀면 '1.'이다
+    last = text[-1]
+    if last in DIGITS:
+        return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text)
+    if last in _ASCII_LETTERS:
+        return _read_letters(text)
+    if last in SYMBOLS:
+        return read_symbol(text)
+    # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
+    return _HANGUL[hangul_final(text)]
+
+
+def _has_inch_mark(word: str, start: int, end: int) -> bool:
+    """숫자 바로 뒤에 짝이 없는 따옴표가 있는가. 인치나 피트로 읽을 수 있다(`27"`)."""
+    mark = word[end : end + 1]
+    if mark not in _QUOTES:
+        return False
+    before = word[max(start, end - LOOKBACK) : end]
+    return mark not in before and _QUOTES[mark] not in before
+
+
+def _read_letters(text: str) -> Verdict:
+    """영문으로 끝나는 글. 영어 단어와 약어는 아직 읽지 않는다."""
+    start = english_start(text)
+    if start < 0:
+        return UNREADABLE
+    return read_unit(text[:start], text[start:]) or UNREADABLE
+
+
+def english_start(text: str) -> int:
+    """글 끝에 있는 영어 토큰(이어진 ASCII 영문)의 시작.
+
+    ASCII가 아닌 로마자나 결합 부호와 한 낱말이면(`Nguyễn`) 영어로 읽지 않는다. -1이다.
+    토큰이 너무 길어서 시작을 알 수 없을 때도 -1이다.
+    """
+    start = len(text.rstrip(_ASCII_LETTERS))
+    before = text[start - 1 : start]
+    if not before:
+        return start if len(text) < _WINDOW else -1
+    if before.isascii() or is_jamo(before):
+        return start
+    return -1 if category(before) in ("Lu", "Ll", "Lt", "Lm", "Mn", "Mc", "Me") else start
+
+
+# ── ASCII와 한글 음절이 아닌 글자 ───────────────────────────────────────────
+
+
+def _read_as_it_is(char: str, text: str) -> Verdict | None:
+    """풀어 쓰지 않고 정하는 판정(한글, 낱자모, `㎏` 같은 단위 문자). 풀어서 봐야 하면 None."""
+    final = hangul_final(text)
+    if final != UNKNOWN:
+        return _HANGUL[final]
+    plain = normalize("NFKC", char)
+    if is_jamo(plain):
+        if "\u1100" <= char <= "\u11ff":
+            return UNREADABLE  # 음절이 되지 않은 조합형 자모
+        before = text[-2:-1]
+        alone = not before or not (before.isalnum() or category(before)[0] == "M")
+        return _HANGUL[_jamo_name_final(plain)] if alone else UNREADABLE
+    kind = decomposition(char)
+    if kind.startswith("<square>") or char in "℃℉":
+        return UNITS.get(plain) or SQUARED_UNITS.get(plain)
+    # 풀리지 않고 읽는 기호도 아닌 글자(한자 등)는 더 볼 것이 없다
+    return None if kind or char in SYMBOLS else UNREADABLE
+
+
+def _jamo_name_final(jamo: str) -> int:
+    """낱자모 이름(기역, 리을, 아)의 끝소리. 옛한글 자모는 UNKNOWN. 호환 자모를 푼 꼴로 받는다."""
+    if "\u1161" <= jamo <= "\u1175":
+        return NONE
+    if jamo == "\u1105":
+        return RIEUL
+    # 홑자음과 쌍자음, 겹받침(ㅀ과 ㅄ은 초성 쪽 코드로 풀린다)
+    if "\u1100" <= jamo <= "\u1112" or "\u11a8" <= jamo <= "\u11c2" or jamo in "\u111a\u1121":
+        return OTHER
+    return UNKNOWN
+
+
+def _expand(text: str) -> str:
+    """전각·호환 문자를 한 글자씩 풀고 보이지 않는 글자를 뺀 글. 판정에만 쓴다.
+
+    마지막 한글보다 앞에 있는 글자는 판정에 쓰이지 않으므로 거기까지만 남긴다.
+    """
+    parts: list[str] = []
+    for char in reversed(text):
+        if char.isascii():
+            parts.append(char)
+        elif "가" <= char <= "힣":
+            parts.append(char)
+            break
+        elif "！" <= char <= "～":
+            parts.append(chr(ord(char) - 0xFEE0))  # 전각 ASCII
+        elif not _is_invisible(char):
+            parts.append(_expand_char(char))
+    return "".join(reversed(parts))
+
+
+def _is_invisible(char: str) -> bool:
+    return char in "™℠®©" or (category(char) in ("Cf", "Mn") and is_silent(char))
+
+
+def _expand_char(char: str) -> str:
+    kind = decomposition(char)
+    # 풀면 읽는 법이 달라지는 글자(로마 숫자, 첨자, 분수)와 낱자모는 그대로 둔다
+    if kind.startswith(_NOT_EXPANDED) or category(char) == "Nl" or is_jamo(char):
+        return char
+    return normalize("NFKC", char) if kind else char

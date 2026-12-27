@@ -19,20 +19,25 @@ extend-exclude = ["vectors"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# 전각 문자와 비슷하게 생긴 기호는 읽기의 대상이라 코드와 테스트에 그대로 적는다
+ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
 strict = true
 python_version = "3.10"
-files = ["src", "tests"]
+files = ["src", "tests", "tools"]
+mypy_path = "tools"
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.10"
-include = ["src", "tests"]
+include = ["src", "tests", "tools"]
+extraPaths = ["tools"]
 
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["tests", "README.md"]
+pythonpath = ["tools"]
 addopts = ["--import-mode=importlib", "--doctest-glob=README.md"]
 strict = true
 

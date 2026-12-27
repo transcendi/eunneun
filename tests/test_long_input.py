@@ -1,0 +1,129 @@
+"""긴 입력에서도 호출 한 번이 하는 일에 상한이 있다(Q1, E7).
+
+시간 검사는 자릿수가 틀어진 회귀만 잡도록 느슨하게 둔다. 개발 기계에서는 가장 느린 입력도 1 ms 안에
+끝난다.
+"""
+
+import time
+from collections.abc import Callable
+
+import pytest
+
+from eunneun import Eunneun, Final, attach, judge
+from eunneun._skipping import LOOKBACK
+
+SIZE = 100_000
+LIMIT_SECONDS = 0.05
+
+LONG_WORDS = {
+    "한글 토큰": "가" * SIZE,
+    "조합형 한글 토큰": "\u1100\u1161" * (SIZE // 2),
+    "영문 토큰": "a" * SIZE,
+    "숫자 토큰": "1" * SIZE,
+    "0으로 끝나는 숫자": "1" + "0" * SIZE,
+    "쉼표 묶음": "1" + ",000" * (SIZE // 4),
+    "하이픈 묶음": "1-" * (SIZE // 2) + "1",
+    "전각 숫자": "１" * SIZE,
+    "한자": "漢" * SIZE,
+    "낱자모": "ㅋ" * SIZE,
+    "결합 부호": "a" + "\u0301" * SIZE,
+    "겹친 괄호": "(" * (SIZE // 2) + "책" + ")" * (SIZE // 2),
+    "종류를 섞어 겹친 괄호": "([{" * (SIZE // 6) + "책" + "}])" * (SIZE // 6),
+    "어긋나게 겹친 괄호": "([{" * (SIZE // 6) + "책" + ")]}" * (SIZE // 6),
+    "짝 없는 닫는 괄호": "책" + ")" * SIZE,
+    "짝 없는 닫는 괄호의 반복": "책)" * (SIZE // 2),
+    "짝 없는 여는 괄호": "책" + "(" * SIZE,
+    "빈 괄호": "책" + "()" * (SIZE // 2),
+    "링크": "[책](/x)" * (SIZE // 7),
+    "글이 없는 링크": "책" + "[](/x)" * (SIZE // 6),
+    "겹친 링크": "[" * (SIZE // 6) + "책" + "](/x)" * (SIZE // 6),
+    "공백 뒤의 대괄호": "책" + " []" * (SIZE // 3),
+    "태그": "책" + "<b>" * (SIZE // 3),
+    "긴 태그": "책<a " + "x" * SIZE + ">",
+    "닫는 화살괄호": "책" + ">" * SIZE,
+    "화살괄호 쌍": "책" + "<>" * (SIZE // 2),
+    "공백": "책" + " " * SIZE,
+    "문장부호": "책" + "…" * SIZE,
+    "이모지": "책" + "🍎" * SIZE,
+    "폭 없는 공백": "책" + "\u200b" * SIZE,
+    "호환 괄호 문자": "책" + "㈜" * SIZE,
+    "읽는 기호": "A" + "+" * SIZE,
+    "플레이스홀더": "{" * (SIZE // 2) + "x" + "}" * (SIZE // 2),
+    "짝 없는 따옴표": "가 " * (SIZE // 2) + '5"',
+}
+# 상한 바로 안쪽이라 끝까지 훑는 입력
+FULL_SCANS = {
+    "겹친 괄호": "(" * (LOOKBACK // 2 - 1) + "책" + ")" * (LOOKBACK // 2 - 1),
+    "짝 없는 닫는 괄호": ")]}" * (LOOKBACK // 3),
+    "닫는 화살괄호 앞의 여는 화살괄호": "<" + ">" * (LOOKBACK - 1),
+    "이모지": "🍎" * LOOKBACK,
+}
+
+
+def best_seconds(call: Callable[[], object], times: int = 1) -> float:
+    """다섯 번 잰 것 중 가장 빠른 호출당 시간."""
+    results: list[float] = []
+    for _ in range(5):
+        start = time.perf_counter()
+        for _ in range(times):
+            call()
+        results.append((time.perf_counter() - start) / times)
+    return min(results)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [*LONG_WORDS.values(), *FULL_SCANS.values()],
+    ids=[*LONG_WORDS, *(f"상한까지: {name}" for name in FULL_SCANS)],
+)
+def test_long_input_ends_in_time(word: str) -> None:
+    ko = Eunneun(readings={"galaxy s24": "갤럭시"}, resolver=lambda chunk: None)
+    for instance in (Eunneun(), ko):
+        assert instance.attach(word, "은/는").startswith(word)
+        assert best_seconds(lambda ko=instance: ko.attach(word, "은/는")) < LIMIT_SECONDS  # type: ignore[misc]
+
+
+def test_length_of_a_hangul_word_does_not_matter() -> None:
+    long_word = "가" * 10_000
+    for josa in ("은/는", "이/가"):
+        short = best_seconds(lambda josa=josa: attach("사과", josa), 2000)  # type: ignore[misc]
+        long = best_seconds(lambda josa=josa: attach(long_word, josa), 2000)  # type: ignore[misc]
+        assert long < short * 10
+
+
+# ── 상한 ────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("filler", [" ", ".", "🍎", "\u200b"], ids=ascii)
+def test_skipping_stops_at_the_limit(filler: str) -> None:
+    assert judge("책" + filler * (LOOKBACK - 1)).final is Final.OTHER
+    assert judge("책" + filler * LOOKBACK).final is Final.UNKNOWN
+
+
+@pytest.mark.parametrize(("opening", "closing"), [("(", ")"), ("[", "]"), ("<a ", ">")])
+def test_matching_stops_at_the_limit(opening: str, closing: str) -> None:
+    inside = LOOKBACK - len(opening) - len(closing)
+    assert judge(f"책{opening}{'x' * (inside - 1)}{closing}").final is Final.OTHER
+    assert judge(f"책{opening}{'x' * inside}{closing}").final is Final.UNKNOWN
+
+
+def test_unmatched_bracket_is_skipped_only_when_the_whole_word_was_seen() -> None:
+    assert judge("가" * (LOOKBACK - 2) + "책)").final is Final.OTHER
+    # 상한보다 앞에 짝이 있을지 알 수 없다
+    assert judge("가" * LOOKBACK + "책)").final is Final.UNKNOWN
+
+
+def test_text_before_the_limit_is_not_seen() -> None:
+    sentence = "문장이 길어도 조사 바로 앞만 본다. " * 100
+    assert len(sentence) > LOOKBACK
+    for word, final in (("책", Final.OTHER), ("책(도서)", Final.OTHER), ("'2024'", Final.NONE)):
+        assert judge(sentence + word).final is final
+
+
+def test_resolver_is_not_asked_about_a_chunk_longer_than_the_limit() -> None:
+    asked: list[int] = []
+    ko = Eunneun(resolver=lambda chunk: asked.append(len(chunk)))
+    ko.judge("a" * LOOKBACK)
+    ko.judge("a" * (LOOKBACK + 1))
+    ko.judge("Java" + " " * LOOKBACK)
+    assert asked == [LOOKBACK]
