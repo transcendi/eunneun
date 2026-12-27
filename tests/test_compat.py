@@ -1,4 +1,4 @@
-"""호환 문자, 범위 밖 문자(R10, R11)."""
+"""호환 문자, 낱자모, 범위 밖 문자(R10, R11)."""
 
 import pytest
 
@@ -59,6 +59,58 @@ def test_expanded_characters(word: str, same_as: str) -> None:
 )
 def test_unit_characters(word: str, final: Final, grade: Grade) -> None:
     assert judge(word) == Judgment(final, grade, Source.NUMBER)
+
+
+NAMES = {
+    **dict(
+        zip("ㄱㄴㄷㄹㅁㅂㅅ", ["기역", "니은", "디귿", "리을", "미음", "비읍", "시옷"], strict=True)
+    ),
+    **dict(
+        zip("ㅇㅈㅊㅋㅌㅍㅎ", ["이응", "지읒", "치읓", "키읔", "티읕", "피읖", "히읗"], strict=True)
+    ),
+    **dict(zip("ㄲㄸㅃㅆㅉ", ["쌍기역", "쌍디귿", "쌍비읍", "쌍시옷", "쌍지읒"], strict=True)),
+    **dict(zip("ㄳㄵㄶㄺㄻㄼ", ["시옷", "지읒", "히읗", "기역", "미음", "비읍"], strict=True)),
+    **dict(zip("ㄽㄾㄿㅀㅄ", ["시옷", "티읕", "피읖", "히읗", "시옷"], strict=True)),
+    **dict(zip("ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ", "아야어여오요우유으이", strict=True)),
+    **dict(zip("ㅐㅒㅔㅖㅘㅙㅚㅝㅞㅟㅢ", "애얘에예와왜외워웨위의", strict=True)),
+    **dict(zip("㉠㉡㉢㉣㉭", ["기역", "니은", "디귿", "리을", "히읗"], strict=True)),
+}
+
+
+def test_every_letter_name_is_covered() -> None:
+    assert {chr(code) for code in range(0x3131, 0x3164)} <= set(NAMES)
+
+
+@pytest.mark.parametrize("jamo", NAMES)
+def test_single_jamo_is_read_by_its_name(jamo: str) -> None:
+    final = judge("가" + NAMES[jamo]).final
+    for word in (jamo, f"'{jamo}'", f"자음 {jamo}", f"{jamo}!", f"ㄱ, {jamo}"):
+        assert judge(word) == Judgment(final, Grade.CERTAIN, Source.HANGUL)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 이어지거나 다른 글자에 붙어 있다
+        *(
+            "ㅋㅋ",
+            "ㅋㅋㅋ!",
+            "ㄱㄴ",
+            "사과ㅋ",
+            "사과ㅠㅠ",
+            "ㅇㅇ",
+            "Aㄱ",
+            "1ㄱ",
+            "보기㉠",
+            "가\u11a8ㄱ",
+        ),
+        # 옛한글 자모, 채움 문자, 음절이 되지 않은 조합형 자모
+        *("ㆍ", "ㅿ", "ㆆ", "\u3164", "\uffa0", "\u1100", "\u1161", "\u11a8", "'\u1100'"),
+    ],
+    ids=ascii,
+)
+def test_jamo_that_is_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
 
 
 @pytest.mark.parametrize(

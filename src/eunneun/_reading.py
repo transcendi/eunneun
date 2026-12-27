@@ -132,14 +132,32 @@ def english_start(text: str) -> int:
 
 
 def _read_as_it_is(char: str, text: str) -> Verdict | None:
-    """풀어 쓰지 않고 읽는 글자(한글, `㎏` 같은 단위 문자)의 판정. 해당하지 않으면 None."""
+    """풀어 쓰지 않고 읽는 글자(한글, 낱자모, `㎏` 같은 단위 문자)의 판정. 해당하지 않으면 None."""
     final = hangul_final(text)
     if final != UNKNOWN:
         return _HANGUL[final]
     plain = normalize("NFKC", char)
+    if is_jamo(plain):
+        if "\u1100" <= char <= "\u11ff":
+            return UNREADABLE  # 음절이 되지 않은 조합형 자모
+        before = text[-2:-1]
+        alone = not before or not (before.isalnum() or category(before)[0] == "M")
+        return _HANGUL[_jamo_name_final(plain)] if alone else UNREADABLE
     if decomposition(char).startswith("<square>") or char in "℃℉":
         return UNITS.get(plain) or SQUARED_UNITS.get(plain)
     return None
+
+
+def _jamo_name_final(jamo: str) -> int:
+    """낱자모 이름(기역, 리을, 아)의 끝소리. 옛한글 자모는 UNKNOWN. 호환 자모를 푼 꼴로 받는다."""
+    if "\u1161" <= jamo <= "\u1175":
+        return NONE
+    if jamo == "\u1105":
+        return RIEUL
+    # 홑자음과 쌍자음, 겹받침(ㅀ과 ㅄ은 초성 쪽 코드로 풀린다)
+    if "\u1100" <= jamo <= "\u1112" or "\u11a8" <= jamo <= "\u11c2" or jamo in "\u111a\u1121":
+        return OTHER
+    return UNKNOWN
 
 
 def _expand(text: str) -> str:

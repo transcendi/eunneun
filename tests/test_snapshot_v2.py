@@ -56,6 +56,11 @@ def test_wrapping_does_not_change_the_josa(scored: dict[str, dict[str, Any]]) ->
     assert hangul == ["pass"] * 75
 
 
+def test_single_jamo_is_read_by_its_name(scored: dict[str, dict[str, Any]]) -> None:
+    verdicts = {x["word"]: x["verdict"] for x in scored["default"]["words"]}
+    assert [verdicts[jamo] for jamo in "ㄱㄴㄹㅎㅏㅣ"] == ["pass"] * 6
+
+
 def test_certain_answers_are_never_wrong(scored: dict[str, dict[str, Any]]) -> None:
     for item in build_items(scored, CASES):
         for setting, outcome in item.outcomes.items():
