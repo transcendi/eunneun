@@ -1,6 +1,7 @@
 """조사 표기와 조사 모델(J1 ~ J4, R2)."""
 
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -80,6 +81,59 @@ def test_every_two_form_notation_means_the_same(pair: tuple[str, str, str]) -> N
     assert forms((a, b)) == pair
     if a.endswith(b) and a != "이가":  # (이)가는 이/가다
         assert forms(f"({a.removesuffix(b)}){b}") == pair
+
+
+@pytest.mark.parametrize("style", BOTH_STYLES)
+@pytest.mark.parametrize("pair", PAIRS, ids="/".join)
+def test_both_forms_are_read_back(pair: tuple[str, str, str], style: str) -> None:
+    # 병기로 내보낸 표기를 다시 조사로 넘기면 같은 조사다
+    both = resolve_josa(f"{pair[0]}/{pair[1]}").both[style]
+    if both != "(이)가" or pair[0] == "이":  # 이가/가의 병기는 이/가의 병기와 글자가 같다
+        assert forms(both) == pair
+        assert resolve_josa(both).both == resolve_josa(pair[0] + "/" + pair[1]).both
+
+
+@pytest.mark.parametrize(
+    ("notation", "expected"),
+    [
+        ("은(는)커녕", ("은커녕", "는커녕", "은커녕")),
+        ("(은)는커녕", ("은커녕", "는커녕", "은커녕")),
+        ("는(은)커녕", ("은커녕", "는커녕", "은커녕")),
+        ("(는)은커녕", ("은커녕", "는커녕", "은커녕")),
+        ("이에(예)요", ("이에요", "예요", "이에요")),
+        ("(이에)예요", ("이에요", "예요", "이에요")),
+        ("(예)이에요", ("이에요", "예요", "이에요")),
+        ("(이었)였습니다", ("이었습니다", "였습니다", "이었습니다")),
+        ("(와)과의", ("과의", "와의", "과의")),
+        # 괄호 안이 붙거나 빠지는 표기
+        ("(이)라고는", ("이라고는", "라고는", "이라고는")),
+        ("(으)로부터의", ("으로부터의", "로부터의", "로부터의")),
+    ],
+)
+def test_letters_after_the_parentheses(notation: str, expected: tuple[str, str, str]) -> None:
+    assert forms(notation) == expected
+
+
+@pytest.mark.parametrize(
+    "josa", ["은", "은/는", "은(는)커녕", "(으)로", "에서는", ("관", "완")], ids=str
+)
+def test_nfd_notation_is_composed(josa: str | tuple[str, str]) -> None:
+    def nfd(text: str) -> str:
+        return unicodedata.normalize("NFD", text)
+
+    decomposed = nfd(josa) if isinstance(josa, str) else (nfd(josa[0]), nfd(josa[1]))
+    assert decomposed != josa
+    # 형태와 병기 표기는 합친 글자로 나온다
+    assert forms(decomposed) == forms(josa)
+    assert pick("", decomposed) == pick("", josa)
+
+
+def test_error_keeps_the_notation_as_given() -> None:
+    for josa in ("야", "관/완", "이였다", "으면"):
+        decomposed = unicodedata.normalize("NFD", josa)
+        with pytest.raises(JosaNotationError) as caught:
+            pick("", decomposed)
+        assert caught.value.josa == decomposed
 
 
 @pytest.mark.parametrize("pair", PAIRS, ids="/".join)
@@ -165,10 +219,13 @@ def test_tuple_can_name_any_pair() -> None:
         "(은/는)",
         "[을/를]",
         "은/는/을",
-        "은(는)커녕",
+        "은(는)커녕(은)",
+        "은(는)커녕!",
+        "(은)",
         "은(는",
         "은)는",
-        "\u110b\u1173\u11ab",  # NFD로 적은 '은'
+        "\u110b\u1173",  # NFD로 적은 '으'
+        ("\u11ab", "는"),  # 합쳐도 음절이 되지 않는 자모
         "관/완",
         "은/은",
         "은/를",

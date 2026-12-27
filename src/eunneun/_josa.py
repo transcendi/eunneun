@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from unicodedata import normalize
 
 from ._errors import JosaNotationError
 from ._types import NONE, OTHER
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from typing import TypeAlias, TypeGuard
+    from typing import NoReturn, TypeAlias, TypeGuard
 
 # (받침형, 무받침형)
 Pair: TypeAlias = "tuple[str, str]"
@@ -131,76 +132,98 @@ def resolve_josa(josa: object) -> Josa:
     if isinstance(josa, str):
         # str의 하위 클래스(문자열 열거형 등)는 내용만 쓴다
         return _parse(josa if type(josa) is str else str.__str__(josa))
-    if _is_form_pair(josa):
+    if _is_string_pair(josa):
         with_final, without_final = josa
         return _parse_tuple(str.__str__(with_final), str.__str__(without_final))
-    raise JosaNotationError(
-        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {josa!r}", josa
+    raise _not_a_form_pair(josa)
+
+
+def _is_string_pair(josa: object) -> TypeGuard[Pair]:
+    return (
+        _is_tuple(josa) and len(josa) == 2 and isinstance(josa[0], str) and isinstance(josa[1], str)
     )
-
-
-def _is_form_pair(josa: object) -> TypeGuard[Pair]:
-    return _is_tuple(josa) and len(josa) == 2 and _is_hangul(josa[0]) and _is_hangul(josa[1])
 
 
 def _is_tuple(value: object) -> TypeGuard[tuple[object, ...]]:
     return isinstance(value, tuple)
 
 
-def _is_hangul(form: object) -> TypeGuard[str]:
+def _not_a_form_pair(josa: object) -> JosaNotationError:
+    return JosaNotationError(
+        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {josa!r}", josa
+    )
+
+
+def _is_hangul(form: str) -> bool:
     """한글 음절로만 이루어진, 비어 있지 않은 문자열인가."""
-    return isinstance(form, str) and form != "" and all("가" <= char <= "힣" for char in form)
+    return form != "" and all("가" <= char <= "힣" for char in form)
 
 
 @lru_cache(maxsize=256)
 def _parse_tuple(with_final: str, without_final: str) -> Josa:
-    return Josa((with_final, without_final), with_final, without_final)
+    notation = (with_final, without_final)
+    # NFD로 들어온 표기는 합쳐서 해석한다
+    with_final, without_final = normalize("NFC", with_final), normalize("NFC", without_final)
+    if not (_is_hangul(with_final) and _is_hangul(without_final)):
+        raise _not_a_form_pair(notation)
+    return Josa(notation, with_final, without_final)
 
 
 @lru_cache(maxsize=256)
 def _parse(notation: str) -> Josa:
-    if _is_hangul(notation):
-        pair = _from_single(notation)
+    composed = normalize("NFC", notation)
+    if _is_hangul(composed):
+        pair = _from_single(notation, composed)
+    elif "/" in composed:
+        pair = _from_slash(notation, composed)
     else:
-        pair = _from_two(notation, *_split(notation))
+        pair = _from_parentheses(notation, composed)
     with_final, without_final = pair
     if with_final == "이" + without_final:
         _reject_misspelled_copula(notation, without_final)
     return Josa(notation, with_final, without_final)
 
 
-def _split(notation: str) -> tuple[str, str, bool]:
-    """`A/B`, `A(B)`, `(A)B`를 (A, B, 괄호가 앞에 있는가)로 나눈다."""
-    leading = notation.startswith("(")
-    if "/" in notation:
-        first, _, second = notation.partition("/")
-    elif leading:
-        first, _, second = notation[1:].partition(")")
-    elif notation.endswith(")"):
-        first, _, second = notation[:-1].partition("(")
-    else:
-        first = second = ""
-    if _is_hangul(first) and _is_hangul(second):
-        return first, second, leading
-    raise JosaNotationError(
+def _from_slash(notation: str, composed: str) -> Pair:
+    """`A/B`."""
+    first, _, second = composed.partition("/")
+    if not (_is_hangul(first) and _is_hangul(second)):
+        raise _unreadable(notation)
+    return _orient(first, second) or _raise_undirected(notation)
+
+
+def _from_parentheses(notation: str, composed: str) -> Pair:
+    """`A(B)`, `(A)B`와 뒤에 같은 글자가 이어진 꼴(`은(는)커녕`, `(은)는커녕`)."""
+    first, opened, rest = composed.partition("(")
+    second, closed, tail = rest.partition(")")
+    if not (opened and closed and _is_hangul(second) and _is_hangul(first + tail)):
+        raise _unreadable(notation)
+    if first:
+        return _orient(first + tail, second + tail) or _raise_undirected(notation)
+    # (은)는커녕은 은커녕/는커녕이다. 괄호 안의 형태와 짝이 되는 글자 수를 모르므로
+    # 긴 것부터 맞춰 본다
+    for size in range(len(tail), 0, -1):
+        pair = _orient(second + tail[size:], tail)
+        if pair is not None:
+            return pair
+    # (이)라고는 앞의 '이'가 붙거나 빠지는 표기다
+    return _orient(second + tail, tail) or _raise_undirected(notation)
+
+
+def _unreadable(notation: str) -> JosaNotationError:
+    return JosaNotationError(
         f"조사 표기를 알아볼 수 없다: {notation!r}. "
         "'은/는', '은(는)', '(으)로', '은'처럼 한글 음절로 적는다",
         notation,
     )
 
 
-def _from_two(notation: str, first: str, second: str, leading: bool) -> Pair:
-    pair = _orient(first, second)
-    if pair is None and leading:
-        # (은)는은 두 형태를 적은 것이고, (이)라고는 앞의 '이'가 붙거나 빠지는 표기다
-        pair = _orient(first + second, second)
-    if pair is None:
-        raise JosaNotationError(
-            f"어느 쪽이 받침형인지 알 수 없는 조사 표기다: {notation!r}. "
-            "(받침형, 무받침형) 튜플로 넘긴다",
-            notation,
-        )
-    return pair
+def _raise_undirected(notation: str) -> NoReturn:
+    raise JosaNotationError(
+        f"어느 쪽이 받침형인지 알 수 없는 조사 표기다: {notation!r}. "
+        "(받침형, 무받침형) 튜플로 넘긴다",
+        notation,
+    )
 
 
 def _orient(a: str, b: str) -> Pair | None:
@@ -223,26 +246,26 @@ def _is_pair(with_final: str, without_final: str) -> bool:
     )
 
 
-def _from_single(form: str) -> Pair:
+def _from_single(notation: str, form: str) -> Pair:
     """한 형태만 적은 표기. 내장 목록의 정확한 일치를 먼저 보고 그다음 규칙을 본다."""
     if form in INVARIANT_FORMS:
         return form, form
     if form in WITHOUT_FINAL_FORMS:
         return WITHOUT_FINAL_FORMS[form], form
     if form in AMBIGUOUS_FORMS:
-        raise _rejected(form, AMBIGUOUS_FORMS[form])
+        raise _rejected(notation, AMBIGUOUS_FORMS[form])
     pair = _from_single_by_rule(form)
     if pair is not None:
         return pair
     if form.startswith(MISTAKEN_PREFIXES):
-        raise _rejected(form, f"'이{form}/예{form[1:]}'")
+        raise _rejected(notation, f"'이{form}/예{form[1:]}'")
     if form.startswith(INVARIANT_FORMS):
         # 불변 조사 뒤에 글자가 이어진 꼴 (에서는, 까지도)
         return form, form
     raise JosaNotationError(
-        f"한 형태만으로는 알 수 없는 조사 표기다: {form!r}. "
+        f"한 형태만으로는 알 수 없는 조사 표기다: {notation!r}. "
         "'이라고/라고'처럼 '받침형/무받침형' 쌍으로 적는다",
-        form,
+        notation,
     )
 
 
