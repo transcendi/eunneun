@@ -1,0 +1,196 @@
+"""숫자, 단위, 읽는 기호의 끝소리. 숫자는 한자어 수사로 읽는다. 전각·호환 문자를 푼 글을 받는다."""
+
+from __future__ import annotations
+
+from unicodedata import category
+
+from ._hangul import hangul_final, is_jamo
+from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
+
+# ── 발음 표 ─────────────────────────────────────────────────────────────────
+# 흔히 읽는 법을 전부 적는다. 끝소리가 모두 같으면 확실, 갈리면 추정이고 첫 번째 것으로 읽는다.
+
+
+def _table(readings: dict[str, tuple[str, ...]]) -> dict[str, Verdict]:
+    table: dict[str, Verdict] = {}
+    for symbol, names in readings.items():
+        finals = [hangul_final(name) for name in names]
+        grade = Grade.CERTAIN if len(set(finals)) == 1 else Grade.ESTIMATED
+        table[symbol] = (finals[0], grade, Source.NUMBER)
+    return table
+
+
+# 숫자 뒤에 붙는 영문 단위. 대문자가 든 단위(L, GB)는 영어 토큰이라 여기에 두지 않는다
+UNITS = _table(
+    {
+        "m": ("미터",),
+        "cm": ("센티미터", "센티"),
+        "mm": ("밀리미터", "밀리"),
+        "km": ("킬로미터", "킬로"),
+        "g": ("그램", "지"),  # 5g은 이동 통신 세대이기도 하다
+        "mg": ("밀리그램", "밀리"),
+        "kg": ("킬로그램", "킬로"),
+        "t": ("톤", "티"),  # 5t는 두께이기도 하다
+        "l": ("리터",),
+        "ml": ("밀리리터", "밀리"),
+        "cc": ("시시",),
+        "cal": ("칼로리",),
+        "kcal": ("킬로칼로리", "칼로리"),
+        "°C": ("도", "도 씨"),
+        "°F": ("도", "도 에프"),
+    }
+)
+# 한 글자로 된 호환 단위 문자(㎡)를 풀었을 때만 쓰는 단위. ASCII로 적은 m2는 영문+숫자다
+SQUARED_UNITS = _table(
+    {
+        "m2": ("제곱미터", "평방미터"),
+        "cm2": ("제곱센티미터", "제곱센티"),
+        "mm2": ("제곱밀리미터", "제곱밀리"),
+        "km2": ("제곱킬로미터", "제곱킬로"),
+        "m3": ("세제곱미터", "입방미터"),
+        "cm3": ("세제곱센티미터", "시시"),
+    }
+)
+# 숫자 뒤에 붙는 기호
+_UNIT_SYMBOLS = _table(
+    {
+        "%": ("퍼센트", "프로"),
+        "‰": ("퍼밀", "프로밀"),
+        "°": ("도",),
+        "$": ("달러",),
+        "₩": ("원",),
+        "€": ("유로",),
+        "£": ("파운드",),
+        "¥": ("엔", "위안"),
+        "¢": ("센트",),
+    }
+)
+# 숫자 앞에 적고 뒤에서 읽는 기호($100 → 백 달러)
+_PREFIX_SYMBOLS = frozenset("$₩€£¥")
+# 이름에 붙는 기호. 읽지 않거나 달리 읽을 때가 있어서 언제나 추정이다
+_NAME_SYMBOLS: dict[str, Verdict] = {
+    symbol: (hangul_final(name), Grade.ESTIMATED, Source.ALNUM)
+    for symbol, name in {"+": "플러스", "#": "샵", "&": "앤드"}.items()
+}
+SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
+
+# ── 숫자 ────────────────────────────────────────────────────────────────────
+
+DIGITS = "0123456789"
+_NUMBER_CHARS = DIGITS + ",.+-"
+# 자리 이름의 끝소리: 영 일 이 삼 사 오 육 칠 팔 구
+_DIGIT_FINALS = tuple(hangul_final(name) for name in "영일이삼사오육칠팔구")
+# 끝에 붙은 0의 개수 → 마지막에 읽는 단위의 끝소리. 만부터는 네 자리마다 바뀐다
+_ZERO_FINALS = tuple(
+    hangul_final(name)
+    for name in "영십백천" + "".join(unit * 4 for unit in "만억조경해자양구간정재극")
+)
+# 숫자 토큰 길이의 상한. 단위 표의 끝(극, 10의 48제곱)에 쉼표를 넣어 적어도 70자를 넘지 않는다
+MAX_NUMBER = 100
+
+
+def read_number(text: str) -> Verdict:
+    """숫자로 끝나는 글."""
+    before = text.rstrip(_NUMBER_CHARS)
+    number = text[len(before) :].lstrip(",.+-")
+    if len(number) > MAX_NUMBER:
+        return UNREADABLE
+    final = _number_final(number)
+    if final == UNKNOWN:
+        return UNREADABLE
+    before = text[: len(text) - len(number)]
+    if _follows_letters(before):
+        return UNREADABLE  # 영문+숫자(MP3, F-16)는 아직 읽지 않는다
+    return _read_after(before, (final, Grade.CERTAIN, Source.NUMBER))
+
+
+def _number_final(number: str) -> int:
+    """숫자로 시작하고 끝나는 토큰의 끝소리. 아래에 적은 꼴이 아니면 UNKNOWN이다."""
+    by_digit = _DIGIT_FINALS[int(number[-1])]
+    if "-" in number:
+        # 하이픈으로 이어진 묶음(전화번호)은 한 자리씩 읽는다
+        return by_digit if all(group.isdigit() for group in number.split("-")) else UNKNOWN
+    whole, point, fraction = number.partition(".")
+    if "," in whole:
+        head, *groups = whole.split(",")
+        if len(head) > 3 or head[0] == "0" or any(len(group) != 3 for group in groups):
+            return UNKNOWN
+        whole = whole.replace(",", "")
+    if not whole.isdigit() or (point and not fraction.isdigit()):
+        return UNKNOWN
+    if point or whole[0] == "0":
+        # 소수점 아래와 0으로 시작하는 숫자도 한 자리씩 읽는다
+        return by_digit
+    zeros = len(whole) - len(whole.rstrip("0"))
+    if not zeros:
+        return by_digit
+    return _ZERO_FINALS[zeros] if zeros < len(_ZERO_FINALS) else UNKNOWN
+
+
+def _follows_letters(before: str) -> bool:
+    """숫자 바로 앞이나, 공백·`.`·`-` 하나 또는 `. ` 앞이 한글이 아닌 글자인가."""
+    if _is_foreign(before[-1:]):
+        return True
+    if not (before[-1:].isspace() or before[-1:] in tuple(".-+")):
+        return False
+    if before[-2:-1] == "." and before[-1:].isspace():
+        return _is_foreign(before[-3:-2])  # No. 1
+    return _is_foreign(before[-2:-1])
+
+
+def _is_foreign(char: str) -> bool:
+    """한글이 아닌 글자나 결합 부호, 풀지 않은 숫자(`Ⅲ`, `²`)인가."""
+    if char.isascii():
+        return char.isalpha()
+    return not ("가" <= char <= "힣" or is_jamo(char)) and category(char)[0] in "LMN"
+
+
+def _read_after(before: str, number: Verdict) -> Verdict:
+    """숫자 앞의 기호까지 본 판정. 통화 기호면 기호를 읽고, 다른 숫자에 이어진 꼴이면 모름이다."""
+    lead = before.rstrip("+-")
+    if lead[-1:].isspace():
+        lead = lead[:-1]
+    symbol, previous = lead[-1:], lead[-2:-1]
+    if symbol in _PREFIX_SYMBOLS:
+        return UNREADABLE if previous.isdigit() else _UNIT_SYMBOLS[symbol]
+    if symbol and category(symbol) == "Sc":
+        return UNREADABLE
+    # 1/2, 10:30, 1.2.3처럼 확실하게 읽는 꼴로 열거하지 않은 것
+    joined = before[-1:] and not (before[-1:].isalnum() or before[-1:].isspace())
+    return UNREADABLE if joined and before[-2:-1].isdigit() else number
+
+
+# ── 단위와 기호 ─────────────────────────────────────────────────────────────
+
+
+def read_unit(before: str, unit: str) -> Verdict | None:
+    """숫자 바로 뒤나 공백 하나 뒤의 영문 단위. 그런 꼴이 아니면 None."""
+    if before[-1:] == "°":
+        before, unit = before[:-1], "°" + unit
+    verdict = UNITS.get(unit)
+    if verdict is None:
+        return None
+    if before[-1:].isspace():
+        before = before[:-1]
+    head = before.rstrip(_NUMBER_CHARS)
+    if head == before or not before[-1:].isdigit():
+        return None
+    # A5m, $10m의 m은 단위가 아니다
+    lead = head.rstrip()[-1:]
+    if _is_foreign(head[-1:]) or (lead and category(lead) == "Sc"):
+        return None
+    return verdict
+
+
+def read_symbol(text: str) -> Verdict:
+    """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다."""
+    symbol = text[-1]
+    before = text.rstrip(symbol)
+    verdict = _NAME_SYMBOLS.get(symbol)
+    if verdict is None:
+        verdict = _UNIT_SYMBOLS[symbol]
+        if before[-1:].isspace():
+            before = before[:-1]
+        if _is_foreign(before[-1:]):
+            verdict = verdict[0], Grade.ESTIMATED, Source.ALNUM
+    return verdict if before[-1:].isalnum() else UNREADABLE

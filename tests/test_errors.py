@@ -24,11 +24,32 @@ from eunneun import (
 
 
 @pytest.mark.parametrize(
-    "word", [3, -1, 0, 2.0, float("nan"), float("inf"), Decimal("1.50"), Fraction(1, 2)], ids=repr
+    ("word", "expected"),
+    [
+        (3, "3은"),
+        (-1, "-1은"),
+        (4, "4는"),
+        (0, "0은"),
+        (10**12, "1000000000000는"),
+        (2.0, "2.0은"),
+        (2.5, "2.5는"),
+        (Decimal("1.50"), "1.50은"),
+        (Decimal("-1234.5"), "-1234.5는"),
+        # 확실하게 읽는 꼴이 아니다
+        (Fraction(1, 2), "1/2은(는)"),
+        (1e16, "1e+16은(는)"),
+        (1.5e-07, "1.5e-07은(는)"),
+        (Decimal("1E+3"), "1E+3은(는)"),
+        (float("nan"), "nan은(는)"),
+        (float("-inf"), "-inf은(는)"),
+    ],
+    ids=repr,
 )
-def test_numbers_are_written_as_str(word: int | float | Decimal | Fraction) -> None:
-    # 숫자를 읽는 것은 단계 2다. 지금은 받기만 하고 모름이다
-    assert attach(word, "은/는") == f"{word}은(는)"
+def test_numbers_are_read_as_their_str(
+    word: int | float | Decimal | Fraction, expected: str
+) -> None:
+    assert attach(word, "은/는") == expected
+    assert judge(word) == judge(str(word))
     assert attach(word, "에서") == f"{word}에서"
     assert attach(word, "은/는", reading="삼") == f"{word}은"
 

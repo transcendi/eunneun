@@ -3,7 +3,6 @@
 import pytest
 
 from eunneun import Eunneun, Final, Grade, Judgment, ReadingError, Source, attach, judge, pick
-from eunneun._types import NONE, UNREADABLE, Verdict
 
 BAD_READINGS = ["", "google", "구글!", "구글 ", "ㄱ", "\u11a8", "3", Final.UNKNOWN, 3, b"x", True]
 
@@ -167,10 +166,12 @@ def test_key_ending_with_a_skipped_letter_is_an_error(word: str) -> None:
 
 
 def test_key_can_end_with_a_symbol_that_is_read() -> None:
-    ko = Eunneun(readings={"c#": "시샵", "Disney+": "디즈니플러스", "{name}": "이름"})
+    ko = Eunneun(readings={"c#": "시샵", "Disney+": "디즈니플러스", "{name}": "이름", "50%": "반"})
     assert ko.judge("C#").source is Source.DICTIONARY
     assert ko.judge("Disney+").source is Source.DICTIONARY
     assert ko.attach("{name}", "은/는") == "{name}은"
+    assert ko.attach("전체의 50%", "은/는") == "전체의 50%은"
+    assert ko.attach("150%", "은/는") == "150%는"
 
 
 # ── resolver ────────────────────────────────────────────────────────────────
@@ -263,6 +264,9 @@ def test_resolver_is_called_only_when_unknown() -> None:
     assert ko.attach("Google", "은/는") == "Google은"
     assert ko.attach("Slack", "은/는", reading="슬랙") == "Slack은"
     assert ko.attach("Slack", "에서") == "Slack에서"
+    # 숫자와 추정으로 읽은 말도 묻지 않는다
+    assert ko.attach("2024", "은/는") == "2024는"
+    assert ko.attach("10kg", "은/는") == "10kg은"
 
 
 @pytest.mark.parametrize("answer", BAD_READINGS, ids=ascii)
@@ -282,42 +286,39 @@ def test_resolver_exception_is_not_caught() -> None:
 
 
 # ── 추정 끄기 ───────────────────────────────────────────────────────────────
-# 추정 등급을 내는 읽기는 단계 3에서 생긴다. 여기서는 읽기를 바꿔 끼워 인스턴스 쪽 경로만 본다.
-
-ESTIMATED: Verdict = (NONE, Grade.ESTIMATED, Source.ENGLISH)
 
 
-@pytest.fixture
-def estimating_reader(monkeypatch: pytest.MonkeyPatch) -> None:
-    def read(word: str) -> tuple[Verdict, int]:
-        return (ESTIMATED if word else UNREADABLE), len(word)
-
-    monkeypatch.setattr("eunneun._core.read", read)
-
-
-@pytest.mark.usefixtures("estimating_reader")
 def test_estimates_are_used_by_default() -> None:
-    def resolver(chunk: str) -> str:
-        raise AssertionError(chunk)
-
-    assert Eunneun(resolver=resolver).attach("Java", "은/는") == "Java는"
+    assert attach("10kg", "은/는") == "10kg은"
+    assert attach("C++", "은/는") == "C++는"
 
 
-@pytest.mark.usefixtures("estimating_reader")
 def test_estimates_can_be_treated_as_unknown() -> None:
     ko = Eunneun(estimate=False)
-    assert ko.pick("Java", "은/는") == "은(는)"
-    assert ko.attach("Java", "은/는") == "Java은(는)"
-    assert Eunneun(estimate=False, on_unknown="with_final").attach("Java", "은/는") == "Java은"
+    assert ko.pick("10kg", "은/는") == "은(는)"
+    assert ko.attach("10kg", "은/는") == "10kg은(는)"
+    assert Eunneun(estimate=False, on_unknown="without_final").attach("10kg", "은/는") == "10kg는"
+    # 확실 등급은 그대로다
+    assert ko.attach("10km", "은/는") == "10km는"
     # judge는 추정한 결과를 그대로 알려 준다
-    assert ko.judge("Java") == Judgment(Final.NONE, Grade.ESTIMATED, Source.ENGLISH)
+    assert ko.judge("10kg") == Judgment(Final.OTHER, Grade.ESTIMATED, Source.NUMBER)
 
 
-@pytest.mark.usefixtures("estimating_reader")
+def test_on_unknown_receives_the_estimate_when_estimates_are_off() -> None:
+    judgments: list[Judgment] = []
+
+    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+        judgments.append(judgment)
+        return forms[0]
+
+    assert Eunneun(estimate=False, on_unknown=on_unknown).attach("C#", "은/는") == "C#은"
+    assert judgments == [Judgment(Final.OTHER, Grade.ESTIMATED, Source.ALNUM)]
+
+
 def test_resolver_is_asked_when_estimates_are_off() -> None:
-    ko = Eunneun(estimate=False, resolver={"Java": "자바", "Slack": "슬랙"}.get)
-    assert ko.attach("Slack", "은/는") == "Slack은"
-    assert ko.judge("Slack") == Judgment(Final.OTHER, Grade.CERTAIN, Source.RESOLVER)
+    ko = Eunneun(estimate=False, resolver={"10kg": "십 킬로", "C#": "시샵"}.get)
+    assert ko.attach("10kg", "은/는") == "10kg는"
+    assert ko.judge("무게 10kg") == Judgment(Final.NONE, Grade.CERTAIN, Source.RESOLVER)
     # 콜백도 모르면 추정은 추정으로 남고 붙일 때는 모름이다
-    assert ko.judge("Go").grade is Grade.ESTIMATED
-    assert ko.attach("Go", "은/는") == "Go은(는)"
+    assert ko.judge("C++").grade is Grade.ESTIMATED
+    assert ko.attach("C++", "은/는") == "C++은(는)"

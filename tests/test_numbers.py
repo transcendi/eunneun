@@ -1,0 +1,290 @@
+"""숫자, 단위, 읽는 기호(R3)와 영문 토큰의 경계(R11)."""
+
+import unicodedata
+
+import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
+
+from eunneun import Final, Grade, Judgment, Source, attach, judge
+from eunneun._numbers import SQUARED_UNITS, UNITS
+from eunneun._reading import english_start
+
+UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+
+
+def final_of(reading: str) -> Final:
+    """구현과 다른 방법(NFD 분해 결과)으로 구한 끝소리."""
+    jamo = unicodedata.normalize("NFD", reading[-1])
+    if len(jamo) == 2:
+        return Final.NONE
+    return Final.RIEUL if jamo[2] == "\u11af" else Final.OTHER
+
+
+def certain(reading: str) -> Judgment:
+    return Judgment(final_of(reading), Grade.CERTAIN, Source.NUMBER)
+
+
+def estimated(reading: str, source: Source = Source.NUMBER) -> Judgment:
+    return Judgment(final_of(reading), Grade.ESTIMATED, source)
+
+
+# ── 숫자 ────────────────────────────────────────────────────────────────────
+
+
+def in_korean(number: int) -> str:
+    """정수를 한자어 수사로 다 읽은 글. 끝소리만 구하는 구현과 견주려고 전부 읽는다."""
+    if number == 0:
+        return "영"
+    parts: list[str] = []
+    for unit in ["", *"만억조경해자양구간정재극"]:
+        number, group = divmod(number, 10000)
+        text = ""
+        for place, name in enumerate(["", "십", "백", "천"]):
+            digit = group // 10**place % 10
+            if digit:
+                text = ("" if digit == 1 and name else "영일이삼사오육칠팔구"[digit]) + name + text
+        if text:
+            parts.append(text + unit)
+    return "".join(reversed(parts))
+
+
+def test_the_oracle() -> None:
+    assert in_korean(2024) == "이천이십사"
+    assert in_korean(10**8 + 10**4) == "일억일만"
+    assert in_korean(10**13) == "십조"
+
+
+def _with_zeros(number: int, zeros: int) -> int:
+    return int(f"{number}{'0' * zeros}")
+
+
+# 0으로 끝나는 수가 충분히 나오도록 0을 덧붙인다
+INTEGERS = st.builds(_with_zeros, st.integers(0, 10**20), st.integers(0, 31))
+
+
+@given(INTEGERS)
+@example(0)
+@example(10**51)
+def test_integers(number: int) -> None:
+    expected = certain(in_korean(number))
+    assert judge(number) == judge(str(number)) == judge(f"-{number}") == expected
+    assert judge(f"{number:,}") == expected
+    assert judge(f"모두 {number:,}") == expected
+
+
+@given(st.integers(0, 10**9), st.text("0123456789", min_size=1, max_size=8))
+def test_decimals(whole: int, fraction: str) -> None:
+    # 소수점 아래는 한 자리씩 읽는다
+    expected = certain("영일이삼사오육칠팔구"[int(fraction[-1])])
+    assert judge(f"{whole}.{fraction}") == judge(f"{whole:,}.{fraction}") == expected
+
+
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        ("20", "이십"),
+        ("1000000000000", "일조"),
+        ("2.0", "이점영"),
+        ("-3", "마이너스삼"),
+        ("+3", "플러스삼"),
+        ("\u22123", "마이너스삼"),
+        # 하이픈으로 이어졌거나 0으로 시작하면 한 자리씩 읽는다
+        ("010-1234-5678", "팔"),
+        ("+82-10-1234-5670", "공"),
+        ("1588-1000000000000", "공"),
+        ("3-1", "삼다시일"),
+        ("007", "공공칠"),
+        ("01000000000000", "공"),
+        # 앞의 문장부호와 한글은 숫자를 읽는 법을 바꾸지 않는다
+        ("아이폰 15", "십오"),
+        ("아이폰15", "십오"),
+        ("점수:30", "삼십"),
+        ("사과...3", "삼"),
+        ("서울,3", "삼"),
+        ("2024. 12. 24", "이십사"),
+        ("12월 25", "이십오"),
+        ("(주)3", "삼"),
+        ("★3", "삼"),
+        ("⭐️ 3", "삼"),
+        ("Apple, 3", "삼"),
+        ("'3'", "삼"),
+        ('"키 27"', "이십칠"),
+        ("(3)", "삼"),
+        ("3.", "삼"),
+        ("3(사과)", "삼"),
+    ],
+)
+def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
+    assert judge(word) == certain(reading)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 구분자에 따라 읽는 순서가 바뀐다
+        *("1/2", "1 1/2", "12/24", "10:30", "3:2", "10~20", "2^3", "1+1", "1\u20442", "½", "5½"),
+        *("3\u22121", "3×4", "1.2.3", "192.168.0.1", "2024.12.24", "1_000", "1--2", "(2)3"),
+        # 올바른 세 자리 묶음이 아니다
+        *("1,23", "1,2,3", "1000,000", "0,123", "1,,000", "1,000-2,000"),
+        # 지수 표기
+        *("1e3", "1E+3", "1e-07", "1.5e+20"),
+        # 단위 표를 벗어난다
+        *("1" + "0" * 52, "1" * 101),
+        # 위 첨자와 로마 숫자, 다른 문자의 숫자
+        *("5²", "²", "Ⅲ", "ⅲ", "Ⅲ3", "²3", "٣", "三", "〇", "❶"),
+        # 짝이 없는 따옴표는 인치나 피트, 분, 초일 수 있다
+        *('27"', "5'", "키 5'10\"", "5′", "5″"),
+    ],
+)
+def test_forms_that_are_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("MP3", "G7", "x86", "H2O 3", "iPhone15", "Python3", "S24", "1x3"),
+        *("No.1", "No. 1", "F-16", "COVID-19", "Level 3", "iPhone 15", "Claude 3.5", "AB-12-34"),
+        *("삼성 Galaxy 24", "S&P 500", "iPhone™ 15", "MP\u200b3", "№1", "ＭＰ３", "A①", "e-3"),
+        *("Level\u00a03", "café 3", "cafe\u0301 3", "東京 3", "α3"),
+    ],
+    ids=ascii,
+)
+def test_number_after_other_letters_is_not_read_yet(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+# ── 단위와 기호 ─────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("3m", certain("미터")),
+        ("5km", certain("킬로미터")),
+        ("5 km", certain("킬로미터")),
+        ("1,000.5km", certain("킬로미터")),
+        ("10-20km", certain("킬로미터")),
+        ("1/2m", certain("미터")),
+        ("180cm", certain("센티미터")),
+        ("500ml", certain("밀리리터")),
+        ("2ℓ", certain("리터")),
+        ("2000cc", certain("시시")),
+        ("300kcal", certain("칼로리")),
+        ("아이폰 6mm", certain("밀리미터")),
+        ("iPad 5mm", certain("밀리미터")),
+        ("25℃", certain("도")),
+        ("25°C", certain("도")),
+        ("25 °F", certain("도")),
+        # 읽는 법에 따라 끝소리가 갈린다
+        ("10kg", estimated("킬로그램")),
+        ("10 kg", estimated("킬로그램")),
+        ("５ｋｇ", estimated("킬로그램")),
+        ("500mg", estimated("밀리그램")),
+        ("5g", estimated("그램")),
+        ("5t", estimated("톤")),
+        # 대문자가 든 단위와 표에 없는 단위는 영어 토큰이다
+        *((word, UNKNOWN) for word in ("3M", "5G", "3D", "10KG", "5KM", "10GB", "2L", "60Hz")),
+        *((word, UNKNOWN) for word in ("1080p", "100km/h", "5pkg", "3 mm m", "84m2", "5²m")),
+        # 숫자 뒤가 아니다
+        *((word, UNKNOWN) for word in ("m", "kg", "높이m", "x5m", "A5m", "F-16m", "No.5m", "5é m")),
+        # 통화 기호가 앞에 있으면 백만(m)일 수 있다
+        *((word, UNKNOWN) for word in ("$10m", "$ 10m", "₹10m")),
+    ],
+)
+def test_units(word: str, expected: Judgment) -> None:
+    assert judge(word) == expected
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("50%", certain("퍼센트")),
+        ("99.9%", certain("퍼센트")),
+        ("50 %", certain("퍼센트")),
+        ("5~6%", certain("퍼센트")),
+        ("수십%", certain("퍼센트")),
+        ("５０％", certain("퍼센트")),
+        ("0.5‰", certain("퍼밀")),
+        ("45°", certain("도")),
+        ("100$", certain("달러")),
+        ("1,000₩", certain("원")),
+        ("$100", certain("달러")),
+        ("$ 100", certain("달러")),
+        ("-$100", certain("달러")),
+        ("$-100", certain("달러")),
+        ("US$100", certain("달러")),
+        ("가격은 $1,000.50", certain("달러")),
+        ("₩1,000", certain("원")),
+        ("￦１，０００", certain("원")),
+        ("€5", certain("유로")),
+        ("£5", certain("파운드")),
+        ("¥500", certain("엔")),
+        ("50¢", certain("센트")),
+        # 앞의 숫자에 붙은 기호인지 뒤의 숫자에 붙은 기호인지 알 수 없다
+        ("100$ 200", UNKNOWN),
+        ("₹100", UNKNOWN),
+        # 영문 뒤의 읽는 기호
+        ("C++", estimated("플러스", Source.ALNUM)),
+        ("A+", estimated("플러스", Source.ALNUM)),
+        ("C#", estimated("샵", Source.ALNUM)),
+        ("n%", estimated("퍼센트", Source.ALNUM)),
+        ("US$", estimated("달러", Source.ALNUM)),
+        # 이름에 붙는 기호는 한글이나 숫자 뒤에서도 읽지 않을 때가 있다
+        ("디즈니+", estimated("플러스", Source.ALNUM)),
+        ("1++", estimated("플러스", Source.ALNUM)),
+        ("Ｃ＋＋", estimated("플러스", Source.ALNUM)),
+        # 떨어져 있으면 이름에 붙은 기호가 아니다
+        ("사과 +", UNKNOWN),
+        ("C #", UNKNOWN),
+    ],
+)
+def test_symbols(word: str, expected: Judgment) -> None:
+    assert judge(word) == expected
+
+
+def test_grade_follows_the_readings_in_the_table() -> None:
+    estimates = {unit for unit, verdict in UNITS.items() if verdict[1] is Grade.ESTIMATED}
+    assert estimates == {"g", "mg", "kg", "t"}
+    assert all(verdict[1] is Grade.CERTAIN for verdict in SQUARED_UNITS.values())
+    # 대문자가 든 단위는 두지 않는다
+    assert all(unit.islower() or unit[0] == "°" for unit in UNITS)
+
+
+def test_josa_after_a_unit() -> None:
+    assert attach("10kg", "으로/로") == "10kg으로"
+    assert attach("100%", "이에요/예요") == "100%예요"
+    assert attach("₩1,000", "을/를") == "₩1,000을"
+    assert attach("0.5‰", "으로/로") == "0.5‰로"
+
+
+# ── 영문 토큰의 경계 ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("text", "token"),
+    [
+        ("Galaxy", "Galaxy"),
+        ("삼성 Galaxy", "Galaxy"),
+        ("한글English", "English"),
+        ("\u1100\u1161T", "T"),  # NFD '가' 뒤
+        ("São Paulo", "Paulo"),
+        ("東京Tower", "Tower"),
+        ("Node.js", "js"),
+        ("Wi-Fi", "Fi"),
+        ("10kg", "kg"),
+        ("α-beta", "beta"),
+        # ASCII가 아닌 로마자나 결합 부호와 한 낱말이면 영어로 읽지 않는다
+        ("Nguyễn", None),
+        ("Zürich", None),
+        ("Pokémon", None),
+        ("Poke\u0301mon", None),
+        ("αbeta", None),
+        # 너무 길어서 시작을 알 수 없다
+        ("a" * 120, None),
+    ],
+)
+def test_english_token(text: str, token: str | None) -> None:
+    start = english_start(text)
+    assert (text[start:] if start >= 0 else None) == token

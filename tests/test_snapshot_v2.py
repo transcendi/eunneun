@@ -33,9 +33,33 @@ def test_every_item_passes_when_the_reading_is_given(scored: dict[str, dict[str,
     assert result["total"]["pass"] == 716
 
 
-def test_hangul_words_are_all_right(scored: dict[str, dict[str, Any]]) -> None:
-    hangul = scored["default"]["by_category"]["hangul"]
-    assert hangul["pass"] == sum(hangul.values()) == 18
+@pytest.mark.parametrize(("cat", "count"), [("hangul", 18), ("number", 49)])
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_categories_that_are_all_right(
+    scored: dict[str, dict[str, Any]], setting: str, cat: str, count: int
+) -> None:
+    # 추정을 끄면 10kg만 병기로 바뀐다
+    rows = [x for x in scored[setting]["words"] if x["cat"] == cat]
+    wrong = [x["word"] for x in rows if x["verdict"] not in ("pass", "pass_alt")]
+    assert len(rows) == count
+    assert wrong == (["10kg"] if (setting, cat) == ("no_estimate", "number") else [])
+
+
+def test_wrapping_does_not_change_the_josa(scored: dict[str, dict[str, Any]]) -> None:
+    for setting in SETTINGS:
+        assert all(same == n for same, n in scored[setting]["wrap_invariance"].values())
+    hangul = [
+        x["verdict"]
+        for x in scored["default"]["words"]
+        if x["cat"] == "wrap" and x["meta"]["base"] in ("사과", "책", "물")
+    ]
+    assert hangul == ["pass"] * 75
+
+
+def test_certain_answers_are_never_wrong(scored: dict[str, dict[str, Any]]) -> None:
+    for item in build_items(scored, CASES):
+        for setting, outcome in item.outcomes.items():
+            assert outcome.grade != "certain" or outcome.tier == snapshot_v2.RIGHT, (setting, item)
 
 
 @pytest.mark.parametrize("setting", SETTINGS)

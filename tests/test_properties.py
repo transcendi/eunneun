@@ -65,8 +65,11 @@ def test_judgment_is_consistent(ko: Eunneun, word: str) -> None:
     assert ko.judge(word) == judgment
     unknown = judgment.final is Final.UNKNOWN
     assert unknown == (judgment.grade is Grade.UNKNOWN) == (judgment.source is Source.UNREADABLE)
-    if ko is INSTANCES["no_estimate"]:
-        assert judgment.source not in (Source.ENGLISH, Source.ACRONYM, Source.ALNUM)
+    if judgment.grade is Grade.ESTIMATED:
+        # judge는 추정한 것을 그대로 알려 주고, 추정을 끈 인스턴스는 붙일 때 모름으로 다룬다
+        unknown_topic = INSTANCES["no_estimate"].pick("", "은/는")
+        assert INSTANCES["no_estimate"].pick(word, "은/는") == unknown_topic
+        assert INSTANCES["default"].pick(word, "은/는") != unknown_topic
 
 
 @no_deadline
