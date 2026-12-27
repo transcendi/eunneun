@@ -2,8 +2,8 @@
 
 앞말에 맞는 한글 조사를 고르는 Python 라이브러리다.
 
-> 개발 중이고 PyPI에 올리지 않았다. 지금은 한글로 끝나는 앞말만 읽는다. 숫자, 영어, 괄호나 문장부호로
-> 끝나는 앞말은 두 형태를 함께 적는다.
+> 개발 중이고 PyPI에 올리지 않았다. 지금은 한글과 숫자로 끝나는 앞말을 읽는다. 영어와 영문 뒤의 숫자(`MP3`)는
+> 아직 읽지 않고 두 형태를 함께 적는다.
 
 ```pycon
 >>> from eunneun import Eunneun, attach, judge, pick
@@ -20,12 +20,36 @@
 
 ```
 
-설정은 인스턴스에 담는다.
+숫자는 한자어 수사로 읽고, 따옴표·괄호·태그·이모지처럼 소리 나지 않는 것은 건너뛴다. 앞말은 바꾸지 않는다.
 
 ```pycon
->>> ko = Eunneun(readings={"google": "구글"}, both_style="은/는")
+>>> attach("2024", "은/는"), attach("1,000", "은/는"), attach("$100", "을/를"), attach("5km", "이/가")
+('2024는', '1,000은', '$100를', '5km가')
+>>> attach("'사과'", "은/는"), attach("책(도서)", "은/는"), attach("<b>물</b>", "으로/로")
+("'사과'는", '책(도서)은', '<b>물</b>로')
+
+```
+
+읽는 법에 따라 끝소리가 달라지는 말(`10kg`: 킬로그램, 킬로)은 추정 등급이다. `estimate=False`면 추정한 말도
+두 형태를 함께 적는다.
+
+```pycon
+>>> attach("10kg", "은/는"), judge("10kg").grade
+('10kg은', <Grade.ESTIMATED: 'estimated'>)
+>>> Eunneun(estimate=False).attach("10kg", "은/는")
+'10kg은(는)'
+
+```
+
+설정은 인스턴스에 담는다. `readings`의 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀 자리에
+맞춘다.
+
+```pycon
+>>> ko = Eunneun(readings={"google": "구글", "Galaxy S24": "갤럭시 에스이십사"}, both_style="은/는")
 >>> ko.attach("Google", "으로/로"), ko.attach("Slack", "으로/로")
 ('Google로', 'Slack으로/로')
+>>> ko.attach("삼성 Galaxy S24(자급제)", "을/를")
+'삼성 Galaxy S24(자급제)를'
 
 ```
 
