@@ -110,7 +110,10 @@ def _number_final(number: str) -> int:
     by_digit = _DIGIT_FINALS[int(number[-1])]
     if "-" in number:
         # 하이픈으로 이어진 묶음(전화번호)은 한 자리씩 읽는다
-        return by_digit if all(group.isdigit() for group in number.split("-")) else UNKNOWN
+        groups = number.split("-")
+        if not all(group.isdigit() for group in groups) or _is_date(groups):
+            return UNKNOWN
+        return by_digit
     whole, point, fraction = number.partition(".")
     if "," in whole:
         head, *groups = whole.split(",")
@@ -126,6 +129,16 @@ def _number_final(number: str) -> int:
     if not zeros:
         return by_digit
     return _ZERO_FINALS[zeros] if zeros < len(_ZERO_FINALS) else UNKNOWN
+
+
+def _is_date(groups: list[str]) -> bool:
+    """연-월이나 연-월-일의 꼴인가. '이십사일'처럼 월과 일을 붙여 읽으면 끝소리가 달라진다."""
+    year, month, *days = groups
+    if len(year) != 4 and not (len(year) == 2 and days):
+        return False
+    if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
+        return False
+    return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
 
 
 def _follows_letters(before: str) -> bool:
