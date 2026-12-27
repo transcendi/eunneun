@@ -55,7 +55,7 @@ def test_pair_grid(pair: tuple[str, str, str]) -> None:
     assert attach("책", josa) == "책" + with_final
     assert attach("사과", josa) == "사과" + without_final
     assert attach("물", josa) == "물" + after_rieul
-    for unreadable in ("Google", "2024", "", "🍎"):
+    for unreadable in ("Google", "{name}", "", "🍎"):
         both = attach(unreadable, josa).removeprefix(unreadable)
         assert both == pick(unreadable, josa)
         assert both.replace("(", "").replace(")", "") != both

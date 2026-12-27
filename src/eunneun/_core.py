@@ -35,9 +35,10 @@ class Eunneun:
       `"without_final"`(무받침형), `"raise"`(`UnknownForewordError`)나 콜백이다. 콜백은 앞말,
       조사의 세 형태 `(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)`, 판정을 받아 붙일 문자열을 돌려준다.
     - `both_style`: 두 형태를 함께 적는 형식.
-    - `readings`: 낱말 → 발음 사전. 값은 한글로 끝나는 문자열이나 `Final`이다.
-    - `resolver`: 앞말을 읽지 못했을 때 끝 덩어리(마지막 공백 뒤 부분)를 받아 발음이나 `Final`을
-      돌려주는 콜백. 모르면 `None`을 돌려준다.
+    - `readings`: 낱말 → 발음 사전. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀
+      자리에 맞춘다. 값은 한글로 끝나는 문자열이나 `Final`이다.
+    - `resolver`: 앞말을 읽지 못했을 때 끝 덩어리(끝의 문장부호와 괄호를 뺀 마지막 낱말)를 받아
+      발음이나 `Final`을 돌려주는 콜백. 모르면 `None`을 돌려준다. 읽을 것이 없으면 부르지 않는다.
     """
 
     __slots__ = ("_both_style", "_estimate", "_irregular", "_on_unknown", "_readings", "_resolver")

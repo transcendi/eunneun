@@ -5,7 +5,8 @@ from __future__ import annotations
 from unicodedata import category
 
 from ._errors import ReadingError
-from ._hangul import hangul_final
+from ._hangul import hangul_final, is_jamo
+from ._reading import read
 from ._types import FINALS, UNKNOWN, Final, Grade, Source, Verdict
 
 TYPE_CHECKING = False
@@ -33,7 +34,8 @@ def verdict_from(reading: object, source: Source) -> Verdict:
 class ReadingTable:
     """낱말 → 발음 사전. 만들 때 복사하고 그 뒤로 바뀌지 않는다.
 
-    소문자로만 적은 키는 대소문자를 가리지 않고 맞추고, 대문자가 든 키는 그대로일 때만 맞춘다.
+    키는 여러 낱말이어도 된다(`Galaxy S24`). 소문자로만 적은 키는 대소문자를 가리지 않고 맞추고,
+    대문자가 든 키는 그대로일 때만 맞춘다.
     """
 
     __slots__ = ("_exact", "_folded", "_lengths")
@@ -64,9 +66,12 @@ class ReadingTable:
 def _check_key(word: object) -> None:
     if not isinstance(word, str) or not word:
         raise ReadingError(f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {word!r}")
+    # 건너뛰기를 마친 자리에 맞추므로 건너뛰는 글자로 끝나는 키는 맞을 수 없다. 조용히 받아 두지
+    # 않는다
     if word != word.strip():
-        # 앞말 끝의 공백은 읽지 않으므로 맞을 수 없는 키다. 조용히 받아 두지 않는다
         raise ReadingError(f"발음 사전의 키 앞뒤에는 공백을 넣을 수 없다: {word!r}")
+    if read(word)[1] != len(word):
+        raise ReadingError(f"발음 사전의 키는 끝의 문장부호와 괄호를 빼고 적어야 한다: {word!r}")
 
 
 def _is_boundary(before: str, after: str) -> bool:
@@ -86,4 +91,4 @@ def _is_letter(char: str) -> bool:
 
 
 def _is_hangul(char: str) -> bool:
-    return "가" <= char <= "힣" or "\u1100" <= char <= "\u11ff" or "\u3131" <= char <= "\u318e"
+    return "가" <= char <= "힣" or is_jamo(char)

@@ -37,3 +37,8 @@ def _conjoining_final(text: str, last: int) -> int:
 
 def _ends_with_choseong(char: str) -> bool:
     return "\u1100" <= char <= "\u1112"
+
+
+def is_jamo(char: str) -> bool:
+    """조합형 자모나 낱자모(호환 자모)인가."""
+    return "\u1100" <= char <= "\u11ff" or "\u3131" <= char <= "\u318e"

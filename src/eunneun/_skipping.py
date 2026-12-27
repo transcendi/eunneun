@@ -1,0 +1,177 @@
+"""건너뛰기. 앞말의 끝에서 소리 나지 않는 글자와 감싼 덩어리를 지나 읽을 자리를 찾는다."""
+
+from __future__ import annotations
+
+from unicodedata import category, normalize
+
+# 앞말의 끝에서 되돌아보는 거리의 상한(글자 수). 넘으면 읽지 않는다. 병기 괄호, 태그의 속성,
+# 마크다운 링크의 주소가 이 안에 들어오면 된다. 한 번의 호출이 하는 일의 상한이기도 하다
+LOOKBACK = 1000
+
+# ── 글자의 종류 ─────────────────────────────────────────────────────────────
+
+# 건너뛰는 ASCII 글자. 공백과 제어 문자, 문장부호, 따옴표, 마크다운 기호, 짝이 없는 여는 괄호다.
+# 여기에 없는 기호(% # + & $ @ =)는 소리 내어 읽으므로 건너뛰지 않는다
+_SILENT_ASCII = frozenset(
+    [*map(chr, range(0x21)), "\x7f", *"!?.,:;-/\\", *"\"'", *"*_~`|^", *"([{<"]
+)
+# 범주로는 문장부호나 기호지만 소리 내어 읽는 글자. 발음 표에 없으면 모름이다
+_SPOKEN = frozenset("°‰‱′″‴⁗♭")
+# NFKC로 풀면 글자가 되지만 소리 내지 않는 표시
+_SILENT_LETTERLIKE = frozenset("™℠")
+# 공백(Z), 폭 없는 문자와 방향 제어 문자(Cf), 제어 문자(Cc), 문장부호(P), 악센트 기호(Sk)
+_SILENT_CATEGORIES = frozenset(
+    ("Zs", "Zl", "Zp", "Cc", "Cf", "Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Sk")
+)
+# 이모지와 그림 기호(So)가 있는 범위. 그 밖의 So는 다른 문자의 글자(부수, 티베트 문자 등)다
+_PICTOGRAPHS = ((0xA0, 0xFF), (0x2100, 0x2BFF), (0x3000, 0x33FF), (0x1F000, 0x1FBFF))
+# 수학 기호(Sm) 가운데 그림으로 쓰는 화살표와 도형. 나머지(× ∞ 등)는 읽는 기호다
+_SHAPES = ((0x2190, 0x21FF), (0x25A0, 0x25FF), (0x27F0, 0x27FF), (0x2900, 0x297F))
+# 이형 선택자와 폭 없는 결합 문자(CGJ). 그 밖의 결합 부호는 앞 글자의 일부다
+_INVISIBLE_MARKS = ((0x034F, 0x034F), (0x180B, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
+
+_OPENING = {"(": ")", "[": "]", "{": "}", "（": ")", "［": "]", "｛": "}"}
+_CLOSING = {")": ")", "]": "]", "}": "}", "）": ")", "］": "]", "｝": "}"}
+
+# 읽을 자리가 없다. 읽을 것이 없거나 상한을 넘었다
+_NOWHERE = (0, 0)
+
+
+def is_silent(char: str) -> bool:
+    """소리 나지 않아서 건너뛰는 글자인가. 기준은 유니코드 범주이고 읽는 기호는 예외로 둔다."""
+    if char.isascii():
+        return char in _SILENT_ASCII
+    if char in _SILENT_LETTERLIKE:
+        return True
+    if char in _SPOKEN:
+        return False
+    kind = category(char)
+    if kind[0] == "M":
+        return _is_in(char, _INVISIBLE_MARKS)
+    if kind == "Cn":
+        # 이 Python의 유니코드 표보다 새로운 이모지. 버전마다 결과가 달라지지 않게 한다
+        return _is_in(char, ((0x1F000, 0x1FAFF),))
+    if kind not in _SILENT_CATEGORIES and kind not in ("So", "Sm"):
+        return False
+    plain = normalize("NFKC", char)
+    if plain.isascii():
+        # 전각·호환 기호는 풀어서 본다. '！'는 건너뛰고 '％'는 읽는다
+        return all(x in _SILENT_ASCII or x in ")]}>" for x in plain)
+    if kind == "So":
+        return plain == char and _is_in(char, _PICTOGRAPHS)
+    if kind == "Sm":
+        return char == "∼" or _is_in(char, _SHAPES)
+    return True
+
+
+def _is_in(char: str, ranges: tuple[tuple[int, int], ...]) -> bool:
+    code = ord(char)
+    return any(first <= code <= last for first, last in ranges)
+
+
+def enclosed(char: str) -> str:
+    """풀면 괄호로 감싼 글이 되는 한 글자(`㈜`, `⑴`)의 괄호 안. 아니면 빈 문자열."""
+    if char.isascii():
+        return ""
+    plain = normalize("NFKC", char)
+    return plain[1:-1] if plain[0] == "(" and plain[-1] == ")" else ""
+
+
+# ── 읽을 자리 찾기 ──────────────────────────────────────────────────────────
+
+
+def find_end(word: str) -> tuple[int, int]:
+    """읽을 글의 범위 `(시작, 끝)`. 읽을 글자는 `word[끝 - 1]`이다. 읽을 자리가 없으면 `(0, 0)`.
+
+    닫는 괄호와 태그는 짝을 찾아 통째로 건너뛴다. 건너뛰고 남는 것이 없으면 가장 앞쪽 덩어리의 안을
+    같은 방법으로 본다. 시작은 앞말의 처음이거나 들어간 덩어리의 처음이다.
+    """
+    start, end = 0, len(word)
+    floor = max(end - LOOKBACK, 0)
+    pairs: dict[int, int] = {}
+    while True:
+        inside: tuple[int, int] = _NOWHERE
+        limit = max(start, floor)
+        while end > limit:
+            char = word[end - 1]
+            if char in _CLOSING:
+                opening = _open_bracket(word, end - 1, floor, pairs)
+            elif char == ">":
+                opening = _open_tag(word, end - 1, start, limit)
+            elif is_silent(char):
+                end -= 1
+                continue
+            elif end - start > 1 and enclosed(char):
+                inside = end - 1, end
+                end -= 1
+                continue
+            else:
+                return start, end
+            if opening is None:
+                return _NOWHERE
+            if opening < start:
+                end -= 1  # 짝이 없으면 낱글자로 건너뛴다
+                continue
+            if _CLOSING.get(char) == "}":
+                return start, end  # 치환되지 않은 플레이스홀더. 덩어리로 남겨 두고 읽지 않는다
+            inside = opening + 1, end - 1
+            end = opening
+        if end > start or inside == _NOWHERE:
+            return _NOWHERE  # 건너뛰다가 상한에 닿았거나, 안을 읽을 덩어리도 없다
+        start, end = inside
+
+
+# 짝을 찾는 두 함수는 여는 쪽의 자리를 돌려준다. 짝이 없으면 -1, 상한 안에서 알 수 없으면 None이다
+
+
+def _open_bracket(word: str, close: int, floor: int, pairs: dict[int, int]) -> int | None:
+    """닫는 괄호의 짝.
+
+    지나가며 찾은 안쪽 괄호의 짝도 `pairs`에 남긴다. 같은 자리를 두 번 훑지 않는다.
+    """
+    if close in pairs:
+        return pairs[close]
+    waiting = [close]
+    counts = {")": 0, "]": 0, "}": 0}
+    counts[_CLOSING[word[close]]] = 1
+    for i in range(close - 1, floor - 1, -1):
+        char = word[i]
+        if char in _CLOSING:
+            waiting.append(i)
+            counts[_CLOSING[char]] += 1
+        elif char in _OPENING and counts[_OPENING[char]]:
+            # 종류가 다른 닫는 괄호가 사이에 있으면 그것은 짝이 없는 괄호다
+            while True:
+                last = waiting.pop()
+                kind = _CLOSING[word[last]]
+                counts[kind] -= 1
+                if kind == _OPENING[char]:
+                    pairs[last] = i
+                    break
+                pairs[last] = -1
+            if not waiting:
+                return i
+    if floor:
+        return None
+    pairs.update(dict.fromkeys(waiting, -1))
+    return -1
+
+
+def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
+    """`>`로 끝나는 HTML 태그나 주석의 `<`. 그런 꼴이 아니면(`<사과>`, `->`) -1이다."""
+    opening = word.rfind("<", limit, close)
+    if opening < 0:
+        return None if limit > start else -1
+    return opening if _is_tag(word[opening + 1 : close]) else -1
+
+
+def _is_tag(content: str) -> bool:
+    first = content[:1]
+    if first not in ("/", "!"):
+        if not (first.isascii() and first.isalpha()):
+            return False
+        if not content.isascii() and '"' not in content and "'" not in content:
+            return False  # <iPhone 케이스>는 제목이다. 태그의 한글은 속성의 따옴표 안에만 있다
+    # 앞의 '>'가 따옴표 안이 아니면 태그는 거기서 이미 끝났다
+    before, closed, _ = content.partition(">")
+    return not closed or before.count('"') % 2 == 1 or before.count("'") % 2 == 1

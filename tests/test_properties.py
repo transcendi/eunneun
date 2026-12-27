@@ -81,11 +81,11 @@ def test_form_follows_the_judgment(word: str, josa: str) -> None:
 
 
 @no_deadline
-@given(prefix=WORDS, word=WORDS.filter(bool))
+@given(prefix=WORDS, word=WORDS.filter(lambda word: word[-1:].isalnum()))
 def test_only_the_end_of_the_word_matters(prefix: str, word: str) -> None:
-    # 공백 뒤의 끝 덩어리가 같으면 앞에 무엇이 와도 끝소리가 같다
+    # 글자나 숫자로 끝나면 건너뛸 것이 없다. 한글과 공백 앞에는 무엇이 와도 끝소리가 같다
     ko = INSTANCES["readings"]
-    alone, after = ko.judge(word), ko.judge(f"{prefix} {word}")
+    alone, after = ko.judge(word), ko.judge(f"{prefix}가 {word}")
     assert (after.final, after.grade, after.source) == (alone.final, alone.grade, alone.source)
 
 

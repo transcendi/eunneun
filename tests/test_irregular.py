@@ -49,9 +49,7 @@ def test_regular_otherwise(word: str, josa: str, expected: str) -> None:
 
 @pytest.mark.parametrize("word", ["'나'", "나(본인)", "나 ", "나."])
 def test_wrapped_pronoun_is_not_changed(word: str) -> None:
-    # 건너뛰기가 없는 지금은 끝소리를 모르므로 병기다. 어느 쪽이든 앞말은 그대로다
-    assert attach(word, "이/가") == word + "이(가)"
-    assert attach(word, "이/가", reading="나") == word + "가"
+    assert attach(word, "이/가") == word + "가"
     assert judge(word).irregular is None
 
 

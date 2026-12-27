@@ -96,13 +96,21 @@ READINGS: dict[str, str | Final] = {
         ("삼성 Google", Final.RIEUL),
         ("Google\tPro", Final.NONE),
         ("Google Play", None),
-        ("Google ", None),
+        # 건너뛰기를 마친 자리에 맞춘다
+        ("Google ", Final.RIEUL),
+        ("'Google'", Final.RIEUL),
+        ("Google(검색)", Final.RIEUL),
+        ("[Google](https://a.example)", Final.RIEUL),
+        ("<b>Galaxy S24</b>!", Final.NONE),
+        ("(Galaxy S24)", Final.NONE),
+        ("Galaxy (S24)", None),
         # 낱말 경계
         ("한글Google", Final.RIEUL),
         ("my-google", Final.RIEUL),
         ("(google", Final.RIEUL),
         ("mygoogle", None),
         ("3google", None),
+        ("Air Max 197", None),
         ("\u0065\u0301google", None),  # NFD 'é' 뒤
         ("ASP.NET", Final.OTHER),
         ("C++", Final.RIEUL),
@@ -152,10 +160,83 @@ def test_key_that_can_never_match_is_an_error(word: object) -> None:
         Eunneun(readings={word: "구글"})  # type: ignore[dict-item]
 
 
+@pytest.mark.parametrize("word", ["Yahoo!", "Apple(사과)", "'Java'", "<b>", "🍎", "Java\u200b"])
+def test_key_ending_with_a_skipped_letter_is_an_error(word: str) -> None:
+    with pytest.raises(ReadingError, match="빼고 적어야"):
+        Eunneun(readings={word: "야후"})
+
+
+def test_key_can_end_with_a_symbol_that_is_read() -> None:
+    ko = Eunneun(readings={"c#": "시샵", "Disney+": "디즈니플러스", "{name}": "이름"})
+    assert ko.judge("C#").source is Source.DICTIONARY
+    assert ko.judge("Disney+").source is Source.DICTIONARY
+    assert ko.attach("{name}", "은/는") == "{name}은"
+
+
 # ── resolver ────────────────────────────────────────────────────────────────
 
 
-def test_resolver_receives_the_last_chunk() -> None:
+@pytest.mark.parametrize(
+    ("word", "chunk"),
+    [
+        ("Galaxy", "Galaxy"),
+        ("삼성 Galaxy", "Galaxy"),
+        ("한글English", "한글English"),
+        # 끝의 건너뛰는 글자와 괄호는 빠진다
+        ("Slack ", "Slack"),
+        ("Slack\n", "Slack"),
+        ("Slack!!", "Slack"),
+        ("Slack(메신저)", "Slack"),
+        ("Slack (메신저) (업무용)", "Slack"),
+        ("(주)LG", "LG"),
+        # 감싼 글자는 앞쪽에서도 빠진다
+        ("'Java'", "Java"),
+        ("“Java”", "Java"),
+        ("『Java』", "Java"),
+        ("**Java**", "Java"),
+        ("__Java__", "Java"),
+        ("~~Java~~", "Java"),
+        ("`Java`", "Java"),
+        ("<Java>", "Java"),
+        ("<b>Java</b>", "Java"),
+        ("[Java](https://a.example)", "Java"),
+        ("🍎Java🍎", "Java"),
+        ("\u202aJava\u202c", "Java"),
+        ("❤\ufe0fJava", "Java"),
+        # 낱말 안의 문장부호는 남는다
+        ("Node.js", "Node.js"),
+        ("Wi-Fi", "Wi-Fi"),
+        ("Wi\u2011Fi", "Wi\u2011Fi"),
+        ("user_name", "user_name"),
+        ("AT&T", "AT&T"),
+        ("Levi’s", "Levi’s"),
+        ("user@example.com", "user@example.com"),
+        (".NET", ".NET"),
+        ("No.1", "No.1"),
+        ("1/2", "1/2"),
+        ("ＡＢ－Ｃ", "ＡＢ－Ｃ"),
+        # 읽지 않는 글자도 콜백에는 넘긴다
+        ("大韓民國", "大韓民國"),
+        ("Beyoncé", "Beyoncé"),
+        ("Beyonce\u0301", "Beyonce\u0301"),
+        ("ㅋㅋ", "ㅋㅋ"),
+        ("안녕 {name}.", "{name}"),
+        # 물을 것이 없다
+        ("", None),
+        (" ", None),
+        ("...", None),
+        ("()", None),
+        ("🍎", None),
+    ],
+)
+def test_resolver_receives_the_last_token(word: str, chunk: str | None) -> None:
+    asked: list[str] = []
+    ko = Eunneun(resolver=lambda chunk: asked.append(chunk))
+    assert ko.attach(word, "은/는") == word + "은(는)"
+    assert asked == ([] if chunk is None else [chunk])
+
+
+def test_resolver_answers() -> None:
     answers: dict[str, str | Final] = {"Galaxy": "갤럭시", "S24": Final.NONE, "Slack": "슬랙"}
     asked: list[str] = []
 
@@ -182,9 +263,6 @@ def test_resolver_is_called_only_when_unknown() -> None:
     assert ko.attach("Google", "은/는") == "Google은"
     assert ko.attach("Slack", "은/는", reading="슬랙") == "Slack은"
     assert ko.attach("Slack", "에서") == "Slack에서"
-    # 끝 덩어리가 비어 있으면 물을 것이 없다
-    for word in ("", " ", "Slack ", "Slack\n"):
-        assert ko.attach(word, "은/는") == word + "은(는)"
 
 
 @pytest.mark.parametrize("answer", BAD_READINGS, ids=ascii)

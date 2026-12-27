@@ -19,6 +19,8 @@ extend-exclude = ["vectors"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+# 전각 문자와 비슷하게 생긴 기호는 읽기의 대상이라 코드와 테스트에 그대로 적는다
+ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
 strict = true

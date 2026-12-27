@@ -56,24 +56,14 @@ def test_precomposed_syllable_followed_by_conjoining_final() -> None:
         "\u1140\u1161",  # 옛한글 초성
         "\u1100\u1176",  # 옛한글 중성
         "가\u11c3",  # 옛한글 종성
-        "ㄱ",  # 낱자모는 단계 2에서 읽는다
         "\uabff",  # 한글 음절 바로 앞
         "\ud7a4",  # 한글 음절 바로 뒤
         "🍎",
-        "가\ufe0f",
     ],
 )
 def test_not_a_complete_syllable_is_unknown(word: str) -> None:
     # 한글 음절 범위를 검사하지 않고 나머지만 구하는 구현은 여기서 틀린 답을 낸다
     assert judge(word) == Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
-
-
-@pytest.mark.parametrize(
-    "word", ["", " ", "책 ", "사과(apple)", "책.", "Google", "3", "漢字", "{name}"]
-)
-def test_words_not_ending_in_hangul_are_unknown(word: str) -> None:
-    assert judge(word).final is Final.UNKNOWN
-    assert attach(word, "은/는") == word + "은(는)"
 
 
 def test_only_the_last_syllable_decides() -> None:
