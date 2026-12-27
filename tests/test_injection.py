@@ -63,6 +63,9 @@ READINGS: dict[str, str | Final] = {
     "c++": "시플플",
     ".net": "닷넷",
     "값": "갑",
+    "galaxy s24": "갤럭시 에스이십사",
+    "Air Max 97": "에어맥스 구칠",
+    "97": "구십칠이",
 }
 
 
@@ -80,7 +83,16 @@ READINGS: dict[str, str | Final] = {
         ("GET", Final.OTHER),
         ("get", None),
         ("Get", None),
-        # 끝 덩어리는 마지막 공백 뒤 부분이다
+        # 여러 낱말로 된 키
+        ("Galaxy S24", Final.NONE),
+        ("삼성 Galaxy S24", Final.NONE),
+        ("삼성Galaxy S24", Final.NONE),
+        ("MyGalaxy S24", None),
+        ("Galaxy  S24", None),
+        ("S24", None),
+        ("Nike Air Max 97", Final.RIEUL),
+        ("Nike air max 97", Final.NONE),
+        # 키 앞의 공백은 낱말 경계다
         ("삼성 Google", Final.RIEUL),
         ("Google\tPro", Final.NONE),
         ("Google Play", None),
@@ -134,7 +146,7 @@ def test_unreadable_value_is_an_error_when_created(reading: object) -> None:
         Eunneun(readings={"google": reading})  # type: ignore[dict-item]
 
 
-@pytest.mark.parametrize("word", ["", " ", "삼성 Galaxy", "google\n", 3, None])
+@pytest.mark.parametrize("word", ["", " ", " google", "google\n", "삼성 Galaxy ", 3, None])
 def test_key_that_can_never_match_is_an_error(word: object) -> None:
     with pytest.raises(ReadingError):
         Eunneun(readings={word: "구글"})  # type: ignore[dict-item]
@@ -199,8 +211,8 @@ ESTIMATED: Verdict = (NONE, Grade.ESTIMATED, Source.ENGLISH)
 
 @pytest.fixture
 def estimating_reader(monkeypatch: pytest.MonkeyPatch) -> None:
-    def read(word: str) -> tuple[Verdict, int, int]:
-        return (ESTIMATED if word else UNREADABLE), 0, len(word)
+    def read(word: str) -> tuple[Verdict, int]:
+        return (ESTIMATED if word else UNREADABLE), len(word)
 
     monkeypatch.setattr("eunneun._core.read", read)
 

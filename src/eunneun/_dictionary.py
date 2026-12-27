@@ -5,7 +5,7 @@ from __future__ import annotations
 from unicodedata import category
 
 from ._errors import ReadingError
-from ._reading import hangul_final
+from ._hangul import hangul_final
 from ._types import FINALS, UNKNOWN, Final, Grade, Source, Verdict
 
 TYPE_CHECKING = False
@@ -48,17 +48,14 @@ class ReadingTable:
         # 가장 긴 키가 이기도록 긴 것부터 본다
         self._lengths = sorted({len(word) for word in (*self._exact, *self._folded)}, reverse=True)
 
-    def find(self, chunk: str) -> Verdict | None:
-        """끝 덩어리가 키로 끝나고 그 앞이 낱말 경계이면 그 판정 값."""
-        size = len(chunk)
+    def find(self, word: str, end: int) -> Verdict | None:
+        """`word[:end]`가 키로 끝나고 그 앞이 낱말 경계이면 그 판정 값."""
         for length in self._lengths:
-            if length > size:
+            start = end - length
+            if start < 0 or (start and not _is_boundary(word[start - 1], word[start])):
                 continue
-            start = size - length
-            if start and not _is_boundary(chunk[start - 1], chunk[start]):
-                continue
-            word = chunk[start:]
-            found = self._exact.get(word) or self._folded.get(word.lower())
+            key = word[start:end]
+            found = self._exact.get(key) or self._folded.get(key.lower())
             if found is not None:
                 return found
         return None
@@ -67,11 +64,9 @@ class ReadingTable:
 def _check_key(word: object) -> None:
     if not isinstance(word, str) or not word:
         raise ReadingError(f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {word!r}")
-    if any(char.isspace() for char in word):
-        # 끝 덩어리에는 공백이 없다. 맞을 수 없는 키를 조용히 받아 두지 않는다
-        raise ReadingError(
-            f"발음 사전의 키에는 공백을 넣을 수 없다. 마지막 낱말만 적는다: {word!r}"
-        )
+    if word != word.strip():
+        # 앞말 끝의 공백은 읽지 않으므로 맞을 수 없는 키다. 조용히 받아 두지 않는다
+        raise ReadingError(f"발음 사전의 키 앞뒤에는 공백을 넣을 수 없다: {word!r}")
 
 
 def _is_boundary(before: str, after: str) -> bool:

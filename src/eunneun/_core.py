@@ -5,7 +5,7 @@ from __future__ import annotations
 from ._dictionary import ReadingTable, verdict_from
 from ._errors import ForewordTypeError, UnknownForewordError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
-from ._reading import read
+from ._reading import last_chunk, read
 from ._types import FINALS, UNKNOWN, Grade, Judgment, Source, Verdict
 
 TYPE_CHECKING = False
@@ -121,13 +121,14 @@ class Eunneun:
         """세 공개 함수가 함께 쓰는 판정. 순서는 reading → readings → 읽기 → resolver다."""
         if reading is not None:
             return verdict_from(reading, Source.GIVEN)
-        verdict, start, end = read(word)
+        verdict, end = read(word)
         if self._readings is not None:
-            found = self._readings.find(word[start:end])
+            found = self._readings.find(word, end)
             if found is not None:
                 return found
-        if self._resolver is not None and start < end and not self._is_usable(verdict):
-            answer = self._resolver(word[start:end])
+        if self._resolver is not None and not self._is_usable(verdict):
+            chunk = last_chunk(word, end)
+            answer = self._resolver(chunk) if chunk else None
             if answer is not None:
                 return verdict_from(answer, Source.RESOLVER)
         return verdict

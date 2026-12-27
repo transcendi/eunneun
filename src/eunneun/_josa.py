@@ -101,7 +101,8 @@ class Josa:
 
 def irregular_subject(word: str) -> str | None:
     """이/가가 붙을 때 앞말까지 바뀌는 대명사면 그 전체(`내가`)."""
-    return _IRREGULAR_SUBJECTS.get(word)
+    # 긴 앞말은 해시를 구하는 데에도 길이만큼 시간이 든다. 가장 긴 키가 NFD로 적은 '누구'다
+    return _IRREGULAR_SUBJECTS.get(word) if len(word) <= 4 else None
 
 
 def _both_forms(with_final: str, without_final: str) -> dict[str, str]:
