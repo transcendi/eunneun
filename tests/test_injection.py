@@ -201,6 +201,7 @@ def test_key_can_end_with_a_symbol_that_is_read() -> None:
         ("<Java>", "Java"),
         ("<b>Java</b>", "Java"),
         ("[Java](https://a.example)", "Java"),
+        ("사과 [Java](https://a.example)", "Java"),
         ("🍎Java🍎", "Java"),
         ("\u202aJava\u202c", "Java"),
         ("❤\ufe0fJava", "Java"),
@@ -228,6 +229,8 @@ def test_key_can_end_with_a_symbol_that_is_read() -> None:
         ("...", None),
         ("()", None),
         ("🍎", None),
+        # 어디를 읽을지 알 수 없다
+        ("공지 [Java]", None),
     ],
 )
 def test_resolver_receives_the_last_token(word: str, chunk: str | None) -> None:

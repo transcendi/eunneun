@@ -85,12 +85,16 @@ def find_end(word: str) -> tuple[int, int]:
 
     닫는 괄호와 태그는 짝을 찾아 통째로 건너뛴다. 건너뛰고 남는 것이 없으면 가장 앞쪽 덩어리의 안을
     같은 방법으로 본다. 시작은 앞말의 처음이거나 들어간 덩어리의 처음이다.
+
+    마크다운 링크는 건너뛰지 않고 대괄호 안을 본다. 공백 뒤의 대괄호는 앞의 말에 붙인 설명인지
+    (`책 [도서]`) 따로 읽는 말인지(`공지 [사과]`) 알 수 없으므로, 앞에 다른 말이 있으면 읽지 않는다.
     """
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
     pairs: dict[int, int] = {}
     while True:
         inside: tuple[int, int] = _NOWHERE
+        unsure = False  # 공백 뒤의 대괄호를 건너뛰었다
         limit = max(start, floor)
         while end > limit:
             char = word[end - 1]
@@ -101,6 +105,8 @@ def find_end(word: str) -> tuple[int, int]:
             elif is_silent(char):
                 end -= 1
                 continue
+            elif unsure:
+                return _NOWHERE
             elif end - start > 1 and enclosed(char):
                 inside = end - 1, end
                 end -= 1
@@ -112,9 +118,24 @@ def find_end(word: str) -> tuple[int, int]:
             if opening < start:
                 end -= 1  # 짝이 없으면 낱글자로 건너뛴다
                 continue
+            if unsure:
+                return _NOWHERE
             if _CLOSING.get(char) == "}":
                 return start, end  # 치환되지 않은 플레이스홀더. 덩어리로 남겨 두고 읽지 않는다
             inside = opening + 1, end - 1
+            if char == ")" and opening > start and word[opening - 1] == "]":
+                text = _open_bracket(word, opening - 1, floor, pairs)
+                if text is None:
+                    return _NOWHERE
+                if text >= start and _is_link(word, text, opening, end - 1):
+                    inside = text + 1, opening - 1
+                    end = start
+                    break
+            unsure = (
+                _CLOSING.get(char) == "]"
+                and word[opening - 1 : opening].isspace()
+                and not _is_blank(word[opening + 1 : end - 1])
+            )
             end = opening
         if end > start or inside == _NOWHERE:
             return _NOWHERE  # 건너뛰다가 상한에 닿았거나, 안을 읽을 덩어리도 없다
@@ -155,6 +176,24 @@ def _open_bracket(word: str, close: int, floor: int, pairs: dict[int, int]) -> i
         return None
     pairs.update(dict.fromkeys(waiting, -1))
     return -1
+
+
+def _is_link(word: str, text: int, opening: int, close: int) -> bool:
+    """`[글](주소)`인가. `text`는 `[`, `opening`은 `(`, `close`는 `)`의 자리다.
+
+    `서울[수도](대한민국)`처럼 괄호 안이 주소의 꼴이 아니면 이어서 붙인 설명이다.
+    이미지(`![글](주소)`)와 읽을 글이 없는 링크도 아니다.
+    """
+    if word[text] != "[" or word[text - 1 : text] == "!":
+        return False
+    address, _, title = word[opening + 1 : close].strip().partition(" ")
+    if not any(char in "/#:.?" for char in address) or title.strip()[:1] not in ("", '"', "'"):
+        return False
+    return not _is_blank(word[text + 1 : opening - 1])
+
+
+def _is_blank(text: str) -> bool:
+    return all(is_silent(char) for char in text)
 
 
 def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:

@@ -63,7 +63,12 @@ def test_wrapping_does_not_change_the_josa(wrapper: str) -> None:
         ("책[사과]", Final.OTHER),
         ("책［사과］", Final.OTHER),
         ("책(apple)(사과)", Final.OTHER),
-        ("책(사과) [사과] (사과)!", Final.OTHER),
+        ("책(사과)[사과] (사과)!", Final.OTHER),
+        ("책[사과](물)", Final.OTHER),
+        ("책[사과](예: 물)", Final.OTHER),
+        ("책[1](2)", Final.OTHER),
+        ("책 []", Final.OTHER),
+        ("책 [🍎]", Final.OTHER),
         ("책(사과(물))", Final.OTHER),
         ("책(사과[물)", Final.OTHER),
         ("책(사과]물)", Final.OTHER),
@@ -112,6 +117,56 @@ def test_wrapping_does_not_change_the_josa(wrapper: str) -> None:
 )
 def test_groups(word: str, final: Final) -> None:
     assert judge(word) == hangul(final)
+
+
+@pytest.mark.parametrize(
+    ("word", "final"),
+    [
+        # 화면에 보이는 글은 대괄호 안이다
+        ("사과 [책](https://a.example)", Final.OTHER),
+        ("사과[책](https://a.example/a_(b))", Final.OTHER),
+        ("사과 [책](/x) (물)!", Final.OTHER),
+        ("사과 [책](#물)", Final.OTHER),
+        ("사과 [책](page.html)", Final.OTHER),
+        ('사과 [책](/x "물")', Final.OTHER),
+        ("사과 [**책**(도서)](/x)", Final.OTHER),
+        ("사과 [(주)책](/x)", Final.OTHER),
+        ("[사과](/x) [책](/y)", Final.OTHER),
+        # 이미지와 글이 없는 링크는 읽을 것이 없으므로 건너뛴다
+        ("책 ![사과](a.png)", Final.OTHER),
+        ("책 [](/x)", Final.OTHER),
+        ("책 [🍎](/x)", Final.OTHER),
+    ],
+)
+def test_markdown_link_is_read_by_its_text(word: str, final: Final) -> None:
+    assert judge(word) == hangul(final)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *(
+            "공지 [사과]",
+            "책 [도서]",
+            "책 [1]",
+            "책 ［도서］",
+            "책\n[도서]",
+            "책\u00a0[도서]",
+            "2024 [책]",
+        ),
+        *("책 [도서].", "책 [도서](구매)", "책 [도서] (구매)", "책 (도서) [구매]", "[공지] [사과]"),
+        *("㈜ [사과]", "[공지 [사과]]", "책 [사과][1]"),
+    ],
+    ids=ascii,
+)
+def test_square_brackets_after_a_space_are_ambiguous(word: str) -> None:
+    # 앞의 말에 붙인 설명인지 따로 읽는 말인지 알 수 없다
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize("word", ["[책]", " [책]", "- [책]", ":) [책]", "\n[책]!", "책[사과]"])
+def test_square_brackets_that_are_not_ambiguous(word: str) -> None:
+    assert judge(word) == hangul(Final.OTHER)
 
 
 @pytest.mark.parametrize(
