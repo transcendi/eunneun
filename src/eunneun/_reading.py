@@ -34,6 +34,8 @@ _ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 _WINDOW = MAX_NUMBER + 20
 # 풀지 않는 글자의 분해 종류. 위·아래 첨자(5²)와 분수(½)는 풀면 읽는 법이 달라진다
 _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
+# 닫는 따옴표 → 여는 따옴표
+_QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
@@ -102,7 +104,10 @@ def _read_at(word: str, start: int, end: int) -> Verdict:
 def _has_inch_mark(word: str, start: int, end: int) -> bool:
     """숫자 바로 뒤에 짝이 없는 따옴표가 있는가. 인치나 피트로 읽을 수 있다(`27"`)."""
     mark = word[end : end + 1]
-    return mark in ('"', "'") and word.find(mark, max(start, end - LOOKBACK), end) < 0
+    if mark not in _QUOTES:
+        return False
+    before = word[max(start, end - LOOKBACK) : end]
+    return mark not in before and _QUOTES[mark] not in before
 
 
 def _read_letters(text: str) -> Verdict:
@@ -132,7 +137,7 @@ def english_start(text: str) -> int:
 
 
 def _read_as_it_is(char: str, text: str) -> Verdict | None:
-    """풀어 쓰지 않고 읽는 글자(한글, 낱자모, `㎏` 같은 단위 문자)의 판정. 해당하지 않으면 None."""
+    """풀어 쓰지 않고 정하는 판정(한글, 낱자모, `㎏` 같은 단위 문자). 풀어서 봐야 하면 None."""
     final = hangul_final(text)
     if final != UNKNOWN:
         return _HANGUL[final]
@@ -143,9 +148,11 @@ def _read_as_it_is(char: str, text: str) -> Verdict | None:
         before = text[-2:-1]
         alone = not before or not (before.isalnum() or category(before)[0] == "M")
         return _HANGUL[_jamo_name_final(plain)] if alone else UNREADABLE
-    if decomposition(char).startswith("<square>") or char in "℃℉":
+    kind = decomposition(char)
+    if kind.startswith("<square>") or char in "℃℉":
         return UNITS.get(plain) or SQUARED_UNITS.get(plain)
-    return None
+    # 풀리지 않고 읽는 기호도 아닌 글자(한자 등)는 더 볼 것이 없다
+    return None if kind or char in SYMBOLS else UNREADABLE
 
 
 def _jamo_name_final(jamo: str) -> int:
@@ -172,6 +179,8 @@ def _expand(text: str) -> str:
         elif "가" <= char <= "힣":
             parts.append(char)
             break
+        elif "！" <= char <= "～":
+            parts.append(chr(ord(char) - 0xFEE0))  # 전각 ASCII
         elif not _is_invisible(char):
             parts.append(_expand_char(char))
     return "".join(reversed(parts))

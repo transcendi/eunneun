@@ -110,6 +110,8 @@ def test_decimals(whole: int, fraction: str) -> None:
         ("Apple, 3", "삼"),
         ("'3'", "삼"),
         ('"키 27"', "이십칠"),
+        ("“키 27”", "이십칠"),
+        ("”27”", "이십칠"),
         ("(3)", "삼"),
         ("3.", "삼"),
         ("3(사과)", "삼"),
@@ -134,7 +136,7 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
         # 위 첨자와 로마 숫자, 다른 문자의 숫자
         *("5²", "²", "Ⅲ", "ⅲ", "Ⅲ3", "²3", "٣", "三", "〇", "❶"),
         # 짝이 없는 따옴표는 인치나 피트, 분, 초일 수 있다
-        *('27"', "5'", "키 5'10\"", "5′", "5″"),
+        *('27"', "5'", "키 5'10\"", "27”", "5’", "5′", "5″"),
     ],
 )
 def test_forms_that_are_not_read(word: str) -> None:
@@ -147,7 +149,8 @@ def test_forms_that_are_not_read(word: str) -> None:
         *("MP3", "G7", "x86", "H2O 3", "iPhone15", "Python3", "S24", "1x3"),
         *("No.1", "No. 1", "F-16", "COVID-19", "Level 3", "iPhone 15", "Claude 3.5", "AB-12-34"),
         *("삼성 Galaxy 24", "S&P 500", "iPhone™ 15", "MP\u200b3", "№1", "ＭＰ３", "A①", "e-3"),
-        *("Level\u00a03", "café 3", "cafe\u0301 3", "東京 3", "α3"),
+        *("Level\u00a03", "café 3", "cafe\u0301 3", "東京 3", "α3", "user_1"),
+        "\u08703",  # Python 3.10의 유니코드 표에 없는 글자
     ],
     ids=ascii,
 )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from unicodedata import category
 
 from ._hangul import hangul_final, is_jamo
+from ._skipping import is_silent
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -128,13 +129,13 @@ def _number_final(number: str) -> int:
 
 
 def _follows_letters(before: str) -> bool:
-    """숫자 바로 앞이나, 공백·`.`·`-` 하나 또는 `. ` 앞이 한글이 아닌 글자인가."""
+    """숫자 앞에 한글이 아닌 글자가 있는가. 바로 앞이나 공백·`.`·`-`·`_` 하나를 둔 앞을 본다."""
     if _is_foreign(before[-1:]):
         return True
-    if not (before[-1:].isspace() or before[-1:] in tuple(".-+")):
+    if not (before[-1:].isspace() or before[-1:] in tuple(".-_+")):
         return False
     if before[-2:-1] == "." and before[-1:].isspace():
-        return _is_foreign(before[-3:-2])  # No. 1
+        return _is_foreign(before[-3:-2])  # 점을 찍고 띄어 쓴 꼴(No. 1)
     return _is_foreign(before[-2:-1])
 
 
@@ -142,7 +143,11 @@ def _is_foreign(char: str) -> bool:
     """한글이 아닌 글자나 결합 부호, 풀지 않은 숫자(`Ⅲ`, `²`)인가."""
     if char.isascii():
         return char.isalpha()
-    return not ("가" <= char <= "힣" or is_jamo(char)) and category(char)[0] in "LMN"
+    if "가" <= char <= "힣" or is_jamo(char):
+        return False
+    # 이 Python의 유니코드 표에 없는 글자(Cn)도 글자로 본다
+    kind = category(char)[0]
+    return kind in "LMN" or (kind == "C" and not is_silent(char))
 
 
 def _read_after(before: str, number: Verdict) -> Verdict:
