@@ -38,11 +38,11 @@ def test_every_item_passes_when_the_reading_is_given(scored: dict[str, dict[str,
 def test_categories_that_are_all_right(
     scored: dict[str, dict[str, Any]], setting: str, cat: str, count: int
 ) -> None:
-    # 추정을 끄면 10kg만 병기로 바뀐다
+    # 추정을 끄면 읽는 법이 갈리는 $100(달러, 불)과 10kg(킬로그램, 킬로)만 병기로 바뀐다
     rows = [x for x in scored[setting]["words"] if x["cat"] == cat]
     wrong = [x["word"] for x in rows if x["verdict"] not in ("pass", "pass_alt")]
     assert len(rows) == count
-    assert wrong == (["10kg"] if (setting, cat) == ("no_estimate", "number") else [])
+    assert wrong == (["$100", "10kg"] if (setting, cat) == ("no_estimate", "number") else [])
 
 
 def test_wrapping_does_not_change_the_josa(scored: dict[str, dict[str, Any]]) -> None:

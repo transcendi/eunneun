@@ -48,7 +48,7 @@
 {"cat": "number", "word": "2.0", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},
 {"cat": "number", "word": "-1", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},
 {"cat": "number", "word": "50%", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},
-{"cat": "number", "word": "$100", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},
+{"cat": "number", "word": "$100", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "number", "word": "10kg", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "number", "word": "5km", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},
 {"cat": "number", "word": "3m", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},

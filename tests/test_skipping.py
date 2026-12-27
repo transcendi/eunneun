@@ -156,6 +156,8 @@ def test_markdown_link_is_read_by_its_text(word: str, final: Final) -> None:
         ),
         *("책 [도서].", "책 [도서](구매)", "책 [도서] (구매)", "책 (도서) [구매]", "[공지] [사과]"),
         *("㈜ [사과]", "[공지 [사과]]", "책 [사과][1]"),
+        # 공백과 대괄호 사이에 따옴표나 강조 기호가 끼어도 같다
+        *('공지 "[사과]"', "책 '[도서]'", "공지 “[사과]”", "공지 **[사과]**", "공지 <[사과]>"),
     ],
     ids=ascii,
 )
@@ -164,8 +166,38 @@ def test_square_brackets_after_a_space_are_ambiguous(word: str) -> None:
     assert judge(word) == UNKNOWN
 
 
-@pytest.mark.parametrize("word", ["[책]", " [책]", "- [책]", ":) [책]", "\n[책]!", "책[사과]"])
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("[책]", " [책]", "- [책]", ":) [책]", "\n[책]!", "책[사과]"),
+        *('"[책]"', '책"[사과]"', "책.[사과]"),
+    ],
+)
 def test_square_brackets_that_are_not_ambiguous(word: str) -> None:
+    assert judge(word) == hangul(Final.OTHER)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 닫는 태그가 없는 여는 태그 꼴은 홑화살괄호로 감싼 제목일 수 있다
+        *("영화 <Titanic>", "영화<Titanic>", "책 <b>", "책<span>", "영화 <Titanic> (1997)"),
+        *("영화 '<Titanic>'", "(책) <Titanic>", "책 <b><i>"),
+    ],
+)
+def test_opening_tag_after_a_word_is_ambiguous(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 닫는 태그가 뒤에 있거나 속성이 있으면 태그다
+        *("책<i></i>", '책 <i class="icon"></i>', "책<b> </b>", '책<span class="x">', "<b>책</b>"),
+        *("<p><b>책</b></p>", "<b>(책)</b>", "책<br>", "책<BR>", "책<hr/>", "책</b>", "<b></b>책"),
+    ],
+)
+def test_html_tags_are_skipped(word: str) -> None:
     assert judge(word) == hangul(Final.OTHER)
 
 

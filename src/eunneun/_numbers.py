@@ -58,7 +58,7 @@ _UNIT_SYMBOLS = _table(
         "%": ("퍼센트", "프로"),
         "‰": ("퍼밀", "프로밀"),
         "°": ("도",),
-        "$": ("달러",),
+        "$": ("달러", "불"),
         "₩": ("원",),
         "€": ("유로",),
         "£": ("파운드",),
@@ -132,8 +132,11 @@ def _number_final(number: str) -> int:
 
 
 def _is_date(groups: list[str]) -> bool:
-    """연-월이나 연-월-일의 꼴인가. '이십사일'처럼 월과 일을 붙여 읽으면 끝소리가 달라진다."""
+    """날짜의 꼴(연-월, 연-월-일, 월-일)인가. '이십사일'처럼 붙여 읽으면 끝소리가 달라진다."""
     year, month, *days = groups
+    if not days and len(year) <= 2 and len(month) <= 2:
+        # 연도 없이 적은 월-일일 수 있다(12-24). 범위나 번호와 꼴이 같아서 어느 쪽인지 알 수 없다
+        return 1 <= int(year) <= 12 and 1 <= int(month) <= 31
     if len(year) != 4 and not (len(year) == 2 and days):
         return False
     if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
@@ -173,6 +176,8 @@ def _read_after(before: str, number: Verdict) -> Verdict:
         return UNREADABLE if previous.isdigit() else _UNIT_SYMBOLS[symbol]
     if symbol and category(symbol) == "Sc":
         return UNREADABLE
+    if symbol == "#":
+        return number[0], Grade.ESTIMATED, number[2]  # '넘버원'으로도 읽는다
     # 1/2, 10:30, 1.2.3처럼 확실하게 읽는 꼴로 열거하지 않은 것
     joined = before[-1:] and not (before[-1:].isalnum() or before[-1:].isspace())
     return UNREADABLE if joined and before[-2:-1].isdigit() else number
