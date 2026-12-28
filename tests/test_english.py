@@ -683,7 +683,8 @@ def test_same_word_can_differ_by_case(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_readings_of_the_instance_come_before_the_lexicon() -> None:
     ko = Eunneun(readings={"type": "타이프", "google": "구그"})
-    assert ko.judge("type") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    assert ko.judge("type") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.READINGS)
+    assert judge("type").source is Source.DICTIONARY
     assert ko.judge("Google").batchim is Batchim.NONE
     assert judge("type").batchim is Batchim.OTHER
 

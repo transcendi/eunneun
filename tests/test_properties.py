@@ -9,7 +9,7 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from eunneun import Batchim, Eunneun, Grade, Judgment, Source, judge
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, TemplateError, judge
 from eunneun._josa import INVARIANT_FORMS, WITHOUT_BATCHIM_FORMS
 from eunneun._lexicon import read_entries
 
@@ -369,26 +369,53 @@ FIELDS = st.builds(
         st.sampled_from(["", "", "0", "1", "9", "x", "missing", " "]),
         st.sampled_from(["", "", "", ".real", ".missing", "[0]", "[k]", "[", ".", "[]"]),
         st.sampled_from(["", "", "", "!r", "!s", "!a", "!z", "!"]),
-        st.sampled_from(["", ":", ":>5", ":,", ":,.2f", ":가>3", ":x", ":{}", ":>{0}", ":{x:{0}}"]),
+        st.sampled_from(
+            [
+                "",
+                ":",
+                ":>5",
+                ":,",
+                ":,.2f",
+                ":가>3",
+                ":x",
+                ":{}",
+                ":>{0}",
+                ":{x:{0}}",
+                ":,은",
+                ": 은",
+            ]
+        ),
         st.sampled_from(["}", "}", "}", "}}", ""]),
     ),
 )
 TEMPLATES = st.lists(st.one_of(FIELDS, FIELDS, st.sampled_from(["책", " ", "은"])), max_size=4)
+SPEC_ERROR = "포맷 스펙으로 값을 포맷할 수 없다: "
 VALUES = st.sampled_from([0, 3, 12345, 2.5, "책", "가나", True, None, ["a"], {"k": "v"}, "}", ">4"])
 
 
 @settings(deadline=None, max_examples=500)
 @given(pieces=TEMPLATES, args=st.lists(VALUES, max_size=3), x=VALUES)
 @example(pieces=["{.real}", "{[0]}"], args=[3, "책"], x=None)
+@example(pieces=["{0:가>3", "책", "{0}", "}"], args=[3], x=None)
+@example(pieces=["{0:,은}"], args=["책"], x=None)
 def test_template_without_josa_behaves_like_str_format(
     pieces: list[str], args: list[object], x: object
 ) -> None:
     template = "".join(pieces)
 
-    def outcome(function: Callable[..., str]) -> object:
+    def outcome(function: Callable[..., str]) -> str | tuple[type[Exception], str]:
         try:
             return function(template, *args, x=x)
         except Exception as error:
             return type(error), str(error)
 
-    assert outcome(INSTANCES["default"].format) == outcome(str.format)
+    ours, standard = outcome(INSTANCES["default"].format), outcome(str.format)
+    if isinstance(ours, tuple) and ours[0] is TemplateError:
+        # 한글이 든 스펙으로 포맷하지 못했을 때만 다르다. 원래 오류의 메시지는 그대로 들어 있다
+        assert isinstance(standard, tuple) and standard[0] is ValueError
+        field, _, rest = ours[1].removeprefix(SPEC_ERROR).partition(f" ({standard[1]}). ")
+        assert rest
+        spec = field.partition(":")[2]
+        assert any("가" <= char <= "힣" for char in spec)
+    else:
+        assert ours == standard

@@ -10,8 +10,17 @@ if TYPE_CHECKING:
 
 
 class Batchim(Enum):
-    """앞말의 끝소리."""
+    """앞말의 끝소리.
 
+    - `NONE`: 받침 없음
+    - `RIEUL`: ㄹ 받침
+    - `OTHER`: ㄹ이 아닌 받침
+    - `UNKNOWN`: 모름
+
+    참·거짓으로 쓰면 `TypeError`다. `is`나 `==`로 비교한다.
+    """
+
+    # 값마다 적은 문자열은 편집기가 보여 주고, help()에는 위의 목록이 나온다
     NONE = "none"
     """받침 없음"""
     RIEUL = "rieul"
@@ -29,25 +38,56 @@ class Batchim(Enum):
 
 
 class Grade(Enum):
-    """끝소리를 얼마나 믿을 수 있는지."""
+    """끝소리를 얼마나 믿을 수 있는지.
+
+    - `CERTAIN`: 확실. 한글, 숫자, 예외 사전에 있는 낱말, 호출하는 쪽이 준 발음
+    - `ESTIMATED`: 추정. 철자로 읽은 영어나 읽는 법이 갈리는 단위처럼 틀릴 수 있다
+    - `UNKNOWN`: 모름. 읽지 못했다
+    """
 
     CERTAIN = "certain"
+    """확실. 한글, 숫자, 예외 사전에 있는 낱말, 호출하는 쪽이 준 발음"""
     ESTIMATED = "estimated"
+    """추정. 철자로 읽은 영어나 읽는 법이 갈리는 단위처럼 틀릴 수 있다"""
     UNKNOWN = "unknown"
+    """모름. 읽지 못했다"""
 
 
 class Source(Enum):
-    """끝소리를 어떻게 알았는지."""
+    """끝소리를 어떻게 알았는지.
+
+    - `HANGUL`: 한글
+    - `NUMBER`: 숫자와 숫자에 붙은 단위(`2024`, `10kg`, `50%`)
+    - `DICTIONARY`: 패키지에 든 예외 사전(`type`)
+    - `GIVEN`: 호출할 때 `reading`으로 준 발음
+    - `READINGS`: 인스턴스의 `readings`에 등록한 발음
+    - `RESOLVER`: `resolver` 콜백이 돌려준 발음
+    - `ENGLISH`: 철자 규칙으로 읽은 영어 낱말(`Google`)
+    - `ACRONYM`: 글자 이름으로 읽은 영문(`API`)
+    - `ALNUM`: 영문 뒤의 숫자와 이름 뒤의 기호(`MP3`, `C#`)
+    - `UNREADABLE`: 읽지 못했다
+    """
 
     HANGUL = "hangul"
+    """한글"""
     NUMBER = "number"
+    """숫자와 숫자에 붙은 단위(`2024`, `10kg`, `50%`)"""
     DICTIONARY = "dictionary"
+    """패키지에 든 예외 사전(`type`)"""
     GIVEN = "given"
+    """호출할 때 `reading`으로 준 발음"""
+    READINGS = "readings"
+    """인스턴스의 `readings`에 등록한 발음"""
     RESOLVER = "resolver"
+    """`resolver` 콜백이 돌려준 발음"""
     ENGLISH = "english"
+    """철자 규칙으로 읽은 영어 낱말(`Google`)"""
     ACRONYM = "acronym"
+    """글자 이름으로 읽은 영문(`API`)"""
     ALNUM = "alnum"
+    """영문 뒤의 숫자와 이름 뒤의 기호(`MP3`, `C#`)"""
     UNREADABLE = "unreadable"
+    """읽지 못했다"""
 
 
 # 패키지 안에서는 끝소리를 정수로 다룬다. 조사의 형태를 튜플에서 바로 꺼내기 위해서다.

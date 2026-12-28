@@ -13,6 +13,7 @@ from eunneun._josa import (
     BOTH_STYLES,
     INVARIANT_FORMS,
     MAX_NOTATION,
+    SINGLE_FORMS,
     WITHOUT_BATCHIM_FORMS,
     _parse,  # pyright: ignore[reportPrivateUsage]
     _parse_tuple,  # pyright: ignore[reportPrivateUsage]
@@ -461,6 +462,15 @@ def test_built_in_lists_do_not_overlap() -> None:
     assert len(everything) == len(set(everything))
 
 
+def test_a_single_form_belongs_to_one_pair() -> None:
+    pairs: dict[str, tuple[str, str]] = {}
+    for form, pair in SINGLE_FORMS:
+        assert pairs.setdefault(form, pair) == pair, form
+        assert form in pair
+    # 두 쌍에 걸치는 형태는 받지 않고 어느 쌍인지 적게 한다
+    assert not pairs.keys() & AMBIGUOUS_FORMS.keys()
+
+
 def test_built_in_lists_cover_the_vectors() -> None:
     assert set(CASES["invariant"]) <= set(INVARIANT_FORMS)
     by_rule = {
@@ -534,6 +544,38 @@ def test_reversed_tuple_is_an_error(pair: tuple[str, str, str]) -> None:
             assert repr(right) in str(caught.value)
     # 문자열은 순서와 상관없이 받는다
     assert attach("책", "/".join(reversed_)) == attach("책", right)
+
+
+@pytest.mark.parametrize(
+    ("josa", "instead"),
+    [
+        (("에요", "이에요"), "이에요/예요"),
+        (("예요", "이예요"), "이에요/예요"),
+        (("에용", "이에용"), "이에용/예용"),
+        (("예용", "이예용"), "이에용/예용"),
+        (("에여", "이에여"), "이에여/예여"),
+        (("어서", "이어서"), "이어서/여서"),
+        (("여서", "이여서"), "이어서/여서"),
+        (("어도", "이어도"), "이어도/여도"),
+        (("여도", "이여도"), "이어도/여도"),
+        (("어요", "이어요"), "이어요/여요"),
+        (("여요", "이여요"), "이어요/여요"),
+        (("었다", "이었다"), "이었다/였다"),
+        (("였다", "이였다"), "이었다/였다"),
+        (("었고", "이었고"), "이었고/였고"),
+        (("였고", "이였고"), "이었고/였고"),
+        (("었어요", "이었어요"), "이었어요/였어요"),
+        (("였어요", "이였어요"), "이었어요/였어요"),
+        (("입니다", "이입니다"), "입니다"),
+    ],
+)
+def test_reversed_tuple_of_a_misspelled_copula(josa: tuple[str, str], instead: str) -> None:
+    # 순서만 바꾸면 `사과에요`가 된다. 문자열로 적었을 때와 같은 표기를 알려 준다
+    with pytest.raises(JosaNotationError, match=f"대신 이렇게 적는다: '{instead}'$") as caught:
+        attach("사과", josa)
+    assert caught.value.josa == josa
+    # 안내한 대로 적으면 된다. 마지막 조각이 무받침형이다
+    assert attach("사과", instead) == "사과" + instead.rpartition("/")[2]
 
 
 def test_reversed_tuple_in_nfd_is_an_error() -> None:

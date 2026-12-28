@@ -6,7 +6,7 @@ from collections import namedtuple
 from functools import lru_cache
 from unicodedata import normalize
 
-from ._errors import JosaNotationError
+from ._errors import JosaNotationError, describe, shorten_text
 from ._hangul import hangul_batchim
 from ._types import NONE, OTHER
 
@@ -89,6 +89,30 @@ _CONTRACTED_FORMS = frozenset(
     )
 )
 
+# 한 형태로 받는 조사와 그 쌍. 뒤에 다른 조사를 이어 적을 수 있는지는 아래 `_TAILS`가 정한다
+SINGLE_FORMS: tuple[tuple[str, Pair], ...] = (
+    *((form, (form, form)) for form in INVARIANT_FORMS),
+    *(
+        (form, pair)
+        for pair in (*_BASIC_PAIRS, ("으로", "로"), ("으론", "론"))
+        for form in pair
+        if form != "야"  # AMBIGUOUS_FORMS에 있다
+    ),
+    *(
+        (form, (with_batchim, without_batchim))
+        for without_batchim, with_batchim in WITHOUT_BATCHIM_FORMS.items()
+        for form in (with_batchim, without_batchim)
+    ),
+    *(
+        (form, (form, b + form[len(a) :]))
+        for a, b in _CONTRACTED_PAIRS
+        for form in _CONTRACTED_FORMS
+        if form.startswith(a)
+    ),
+    ("이야", ("이야", "야")),
+)
+_HEADS = dict(SINGLE_FORMS)
+
 # ── 이어 적은 조사(에서는, 로부터, 까지도) ──────────────────────────────────
 # 앞 조각마다 뒤에 올 수 있는 조각을 적는다. 조각마다 다시 이 표를 본다(에서 + 부터 + 는).
 # 흔히 이어 적는 것만 둔다. 빠진 것은 쌍이나 튜플로 적을 수 있지만, 잘못 받은 것은 오류 없이 틀린다.
@@ -168,7 +192,13 @@ else:
 
 
 class JosaForms(_Forms):
-    """조사의 형태. `on_unknown` 콜백이 두 번째 인자로 받는다."""
+    """조사의 형태. `on_unknown` 콜백이 두 번째 인자로 받는다.
+
+    - `with_batchim`: 받침 뒤에 오는 형태(`은`, `으로`)
+    - `without_batchim`: 받침 없는 말 뒤에 오는 형태(`는`, `로`)
+    - `after_rieul`: ㄹ 받침 뒤에 오는 형태(`은`, `로`)
+    - `both`: 두 형태를 함께 적은 표기(`은(는)`, `(으)로`). 인스턴스의 `both_style`을 따른다
+    """
 
     __slots__ = ()
 
@@ -248,8 +278,14 @@ def _is_tuple(value: object) -> TypeGuard[tuple[object, ...]]:
 
 
 def _not_a_form_pair(josa: object) -> JosaNotationError:
+    found = describe(josa)
+    if _is_tuple(josa):
+        if len(josa) == 2:
+            found = shorten_text(f"({describe(josa[0])}, {describe(josa[1])})")
+        else:
+            found = f"값이 {len(josa)}개인 {found}"
     return JosaNotationError(
-        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {josa!r}", josa
+        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {found}", josa
     )
 
 
@@ -288,6 +324,11 @@ def _parse_tuple(with_batchim: str, without_batchim: str) -> Josa:
         raise _not_a_form_pair(notation)
     # 규칙이 방향을 모르는 쌍은 적은 순서대로 받는다
     if _orient(with_batchim, without_batchim) == (without_batchim, with_batchim):
+        if without_batchim == "이" + with_batchim:
+            # 순서만 바꾸면 맞춤법에 어긋나는 쌍이다(에요, 이에요)
+            instead = _correct_copula(with_batchim)
+            if instead is not None:
+                raise _rejected(notation, instead)
         raise JosaNotationError(
             f"튜플의 순서가 반대다: {notation!r}. "
             f"(받침형, 무받침형) 순서로 적는다: {notation[::-1]!r}",
@@ -324,9 +365,9 @@ def _from_slash(notation: str, composed: str) -> Pair:
 
 def _from_parentheses(notation: str, composed: str) -> Pair:
     """`A(B)`, `(A)B`와 뒤에 같은 글자가 이어진 꼴(`은(는)커녕`, `(은)는커녕`)."""
-    first, opened, rest = composed.partition("(")
+    first, _, rest = composed.partition("(")
     second, closed, tail = rest.partition(")")
-    if not (opened and closed and _is_hangul(second) and _is_hangul(first + tail)):
+    if not (closed and _is_hangul(second) and _is_hangul(first + tail)):
         raise _unreadable(notation)
     if first:
         return _orient(first + tail, second + tail) or _raise_undirected(notation)
@@ -379,19 +420,13 @@ def _is_pair(with_batchim: str, without_batchim: str) -> bool:
 
 def _from_single(notation: str, form: str) -> Pair:
     """한 형태만 적은 표기. 내장 목록에 있거나 알려진 조사를 이어 적은 꼴만 받는다."""
-    if form in INVARIANT_FORMS:
-        return form, form
-    if form in WITHOUT_BATCHIM_FORMS:
-        return WITHOUT_BATCHIM_FORMS[form], form
     if form in AMBIGUOUS_FORMS:
         raise _rejected(notation, AMBIGUOUS_FORMS[form])
     if form.startswith(MISTAKEN_PREFIXES):
         raise _rejected(notation, f"'이{form}/예{form[1:]}'")
-    pair = _from_variable_form(form)
+    pair = _from_known_form(form)
     if pair is not None:
         return pair
-    if _is_josa_chain(form, INVARIANT_FORMS):
-        return form, form
     if form.startswith("이"):
         # 이예요, 이였다처럼 잘못 적은 꼴이면 맞는 표기를 알려 준다. 이어폰은 잘못 적은 꼴이 아니다
         instead = _correct_copula(form[1:])
@@ -405,27 +440,16 @@ def _from_single(notation: str, form: str) -> Pair:
     )
 
 
-def _from_variable_form(form: str) -> Pair | None:
-    """받침에 따라 바뀌는 조사의 한 형태에서 구한 쌍. 알려진 꼴이 아니면 None."""
-    if form in _CONTRACTED_FORMS:
-        return next((form, b + form[len(a) :]) for a, b in _CONTRACTED_PAIRS if form.startswith(a))
-    if form in ("으론", "론"):
-        return "으론", "론"
-    if _is_josa_chain(form, ("으로",)):
+def _from_known_form(form: str) -> Pair | None:
+    """한 형태로 받는 조사와 그 뒤에 이어 적은 조사에서 구한 쌍. 알려진 꼴이 아니면 None."""
+    for size in range(len(form), 0, -1):
+        head, tail = form[:size], form[size:]
+        if head in _HEADS and _is_tail(head, tail):
+            with_batchim, without_batchim = _HEADS[head]
+            return with_batchim + tail, without_batchim + tail
+    # 이름 뒤의 '이'(영숙이에게)
+    if form.startswith("이") and _is_josa_chain(form[1:], INVARIANT_FORMS):
         return form, form[1:]
-    if _is_josa_chain(form, ("로",)):
-        return "으" + form, form
-    for a, b in _BASIC_PAIRS:
-        # 이/가와 아/야 뒤에는 다른 조사를 이어 적지 않는다. 표에 없으므로 그 자체만 맞는다
-        if _is_josa_chain(form, (a, b)):
-            return a + form[1:], b + form[1:]
-    if form[0] == "이":
-        # 이라고, 이라고는, 이야와 이름 뒤의 '이'(영숙이에게)
-        rest = form[1:]
-        if _is_josa_chain(form, ("이야", *WITHOUT_BATCHIM_FORMS.values())):
-            return form, rest
-        if _is_josa_chain(rest, INVARIANT_FORMS):
-            return form, rest
     return None
 
 
@@ -460,7 +484,7 @@ def _correct_copula(rest: str) -> str | None:
     return f"'{a}{rest[1:]}/{b}{rest[1:]}'"
 
 
-def _rejected(notation: str, instead: str) -> JosaNotationError:
+def _rejected(notation: object, instead: str) -> JosaNotationError:
     return JosaNotationError(
         f"받지 않는 조사 표기다: {notation!r}. 대신 이렇게 적는다: {instead}", notation
     )

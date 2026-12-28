@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 from string import Formatter
+from unicodedata import normalize
 
-from ._errors import TemplateError, WordTypeError
+from ._errors import TemplateError, WordTypeError, shorten, shorten_text
 from ._josa import looks_like_josa, resolve_josa
 
 TYPE_CHECKING = False
@@ -34,13 +35,14 @@ def render(
     kwargs: Mapping[str, object],
     attach: Attach,
     reach: int,
+    attribute_access: bool,
 ) -> str:
     """포맷 문자열을 조립한다.
 
     조사 자리에서는 그때까지 조립한 글의 끝에서 `reach`자까지만 `attach`에 넘긴다. 자리마다 글
     전체를 다시 이어 붙이지 않는다.
     """
-    fields = _Fields(args, kwargs)
+    fields = _Fields(args, kwargs, attribute_access)
     parts: list[str] = []
     # 앞 조사 자리까지 조립한 글의 끝부분과, 거기까지 넣은 조각의 수
     before, seen = "", 0
@@ -54,7 +56,7 @@ def render(
         is_site = _first_name(name) == _SITE
         if is_site and (name != _SITE or conversion or standard or not notation):
             raise TemplateError(
-                f"'{{~}}'에는 '{{~:은}}'처럼 조사만 적는다: {_source(name, conversion, spec)!r}"
+                f"'{{~}}'에는 '{{~:은}}'처럼 조사만 적는다: {_source(name, conversion, spec)}"
             )
         if not notation:
             parts.append(fields.format(name, conversion, spec))
@@ -67,10 +69,10 @@ def render(
             if value is None or isinstance(value, bool):
                 raise WordTypeError(
                     "조사를 붙일 값은 None이나 bool이 아니어야 한다: "
-                    f"{_source(name, conversion, spec)!r}의 값 {value!r}"
+                    f"{_source(name, conversion, spec)}의 값 {value!r}"
                 )
             value = _FORMATTER.convert_field(value, conversion)
-            text = _FORMATTER.format_field(value, fields.expand(standard))
+            text = fields.apply(value, standard, (name, conversion, spec))
         before = (before + "".join(parts[seen:]))[-reach:]
         seen = len(parts)
         parts.append(attach(before, josa, text, value))
@@ -78,19 +80,32 @@ def render(
 
 
 class _Fields:
-    """인자에서 값을 찾아 포맷한다. 동작과 오류가 `str.format`과 같다."""
+    """인자에서 값을 찾아 포맷한다. 동작과 오류가 `str.format`과 같다.
 
-    __slots__ = ("_args", "_automatic", "_count", "_kwargs")
+    조사를 잘못 적어서 난 것으로 보이는 오류만 `TemplateError`로 바꾼다. `attribute_access`가
+    거짓이면 속성·인덱스 접근도 `TemplateError`다.
+    """
 
-    def __init__(self, args: tuple[object, ...], kwargs: Mapping[str, object]) -> None:
+    __slots__ = ("_args", "_attribute_access", "_automatic", "_count", "_kwargs")
+
+    def __init__(
+        self, args: tuple[object, ...], kwargs: Mapping[str, object], attribute_access: bool
+    ) -> None:
         self._args = args
         self._kwargs = kwargs
+        self._attribute_access = attribute_access
         self._count = 0  # 자동 번호
         self._automatic: bool | None = None  # 첫 번호가 나오면 정해진다
 
     def find(self, name: str) -> object:
         """필드 이름(`0`, `name`, `user.name`, `a[0]`, 빈 문자열)이 가리키는 값."""
         first = _first_name(name)
+        # 본문의 필드와 스펙 안의 중첩 필드가 모두 여기를 지난다. 값을 찾기 전에 막는다
+        if not self._attribute_access and first != name:
+            raise TemplateError(
+                "attribute_access=False이면 필드에 속성이나 인덱스 접근을 적을 수 없다: "
+                f"{shorten(name)}"
+            )
         if not first or first.isdecimal():
             name = self._numbered(name, automatic=not first)
         try:
@@ -101,6 +116,12 @@ class _Fields:
                 raise IndexError(
                     f"Replacement index {int(first)} out of range for positional args tuple"
                 ) from None
+            raise
+        except KeyError as error:
+            if _looks_like_site(name):
+                raise TemplateError(
+                    f"값이 없는 조사 자리는 공백 없이 '{{~:은}}'처럼 적는다: {shorten(name)}"
+                ) from error
             raise
         return value
 
@@ -120,7 +141,24 @@ class _Fields:
     def format(self, name: str, conversion: str | None, spec: str, depth: int = 1) -> str:
         """값을 찾아 변환과 표준 포맷 스펙을 적용한 문자열."""
         value = _FORMATTER.convert_field(self.find(name), conversion)
-        text: str = _FORMATTER.format_field(value, self.expand(spec, depth))
+        return self.apply(value, spec, (name, conversion, spec), depth)
+
+    def apply(
+        self, value: object, standard: str, field: tuple[str, str | None, str], depth: int = 1
+    ) -> str:
+        """표준 포맷 스펙을 적용한 문자열. `field`는 오류에 적을 필드의 이름, 변환, 스펙이다."""
+        filled = self.expand(standard, depth)
+        try:
+            text: str = _FORMATTER.format_field(value, filled)
+        except ValueError as error:
+            if not _has_hangul_text(standard):
+                raise
+            # 조사를 잘못 적은 것일 가능성이 크다
+            raise TemplateError(
+                f"포맷 스펙으로 값을 포맷할 수 없다: {_source(*field)} "
+                f"({shorten_text(str(error))}). 조사를 적은 것이면 마지막 콜론 뒤에 공백 없이 "
+                "적는다('{name:은}', '{price:,:은}'). 그 밖의 한글은 필드 밖 본문에 적는다"
+            ) from error
         return text
 
     def expand(self, spec: str, depth: int = 1) -> str:
@@ -138,7 +176,7 @@ class _Fields:
             if _first_name(name) == _SITE or _split_spec(inner)[1]:
                 raise TemplateError(
                     "포맷 스펙 안의 필드에는 조사를 적을 수 없다: "
-                    f"{_source(name, conversion, inner)!r}"
+                    f"{_source(name, conversion, inner)}"
                 )
             parts.append(self.format(name, conversion, inner, depth - 1))
         return "".join(parts)
@@ -153,6 +191,23 @@ def _split_spec(spec: str) -> tuple[str, str]:
     return (standard, last) if looks_like_josa(last) else (spec, "")
 
 
+def _has_hangul_text(spec: str) -> bool:
+    """적은 그대로의 스펙에 한글 음절이 있는가. 중첩 필드의 이름(`{x:>{너비}}`)은 보지 않는다."""
+    if spec.isascii():
+        return False
+    return any(
+        "가" <= char <= "힣"
+        for literal, *_ in _FORMATTER.parse(spec)
+        for char in normalize("NFC", literal)
+    )
+
+
+def _looks_like_site(name: str) -> bool:
+    """값이 없는 조사 자리(`{~:은}`)를 잘못 적은 이름인가(`{~은}`, `{ ~:은}`)."""
+    mark, notation = name.strip()[:1], name.strip()[1:].strip()
+    return mark == _SITE and (not notation or looks_like_josa(notation))
+
+
 def _first_name(name: str) -> str:
     """필드 이름에서 속성·인덱스 접근을 뺀 앞부분. `user.name` → `user`."""
     return name.partition(".")[0].partition("[")[0]
@@ -160,6 +215,6 @@ def _first_name(name: str) -> str:
 
 def _source(name: str, conversion: str | None, spec: str) -> str:
     """오류 메시지에 넣을 필드의 원문."""
-    return (
+    return shorten(
         "{" + name + (f"!{conversion}" if conversion else "") + (f":{spec}" if spec else "") + "}"
     )

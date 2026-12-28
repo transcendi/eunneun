@@ -45,7 +45,8 @@ Judgment(batchim=Batchim.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregu
 | `format(template, ...)` | 조사를 붙여 채운 문장. [문장 안에서 붙이기](#문장-안에서-붙이기)를 본다 |
 
 앞말은 문자열이나 수(`int`, `float`, `Decimal`, `Fraction`)다. `None`이나 `bool` 같은 다른 값은
-`WordTypeError`다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
+`WordTypeError`다. 지연 번역 문자열(Django의 `gettext_lazy`)처럼 글을 나타내지만 `str`이 아닌 객체는 `str()`로
+바꿔 넘긴다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
 
 ```pycon
 >>> eunneun.attach(1000, "은/는"), eunneun.attach("나", "이/가"), eunneun.attach("누구", "이/가")
@@ -128,7 +129,8 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 
 타입 힌트가 들어 있다. 자주 쓰는 쌍은 편집기의 자동 완성에 뜨고, 그 밖의 문자열도 타입 오류 없이 받는다. 이
 라이브러리를 감싸는 함수의 타입 힌트에는 `eunneun.typing`의 이름(`Word`, `JosaNotation`, `Reading`, `Resolver` 등)을
-쓴다. `JosaNotation`으로 적은 인자에도 자동 완성이 뜬다.
+쓴다. `import eunneun`은 이 모듈을 불러오지 않으므로 `from eunneun.typing import …`로 따로 불러온다. `JosaNotation`으로
+적은 인자에도 자동 완성이 뜬다.
 
 ```pycon
 >>> from eunneun.typing import JosaNotation, Word
@@ -151,13 +153,34 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 | `Grade.UNKNOWN` | 그 밖의 문자, 읽을 것이 없는 앞말, 읽는 법을 정할 수 없는 꼴 |
 
 ```pycon
->>> from eunneun import judge
+>>> from eunneun import Eunneun, judge
 >>> judge("물")
 Judgment(batchim=Batchim.RIEUL, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
 >>> judge("Google")
 Judgment(batchim=Batchim.RIEUL, grade=Grade.ESTIMATED, source=Source.ENGLISH, irregular=None)
 >>> judge("東京")
 Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irregular=None)
+
+```
+
+근거는 끝소리를 어떻게 알았는지다. 등록한 발음이 적용됐는지도 근거로 확인한다.
+
+| 근거 | 뜻 |
+|---|---|
+| `Source.HANGUL` | 한글 |
+| `Source.NUMBER` | 숫자와 숫자에 붙은 단위(`2024`, `10kg`, `50%`) |
+| `Source.DICTIONARY` | 패키지에 든 예외 사전(`type`) |
+| `Source.GIVEN` | 호출할 때 `reading`으로 준 발음 |
+| `Source.READINGS` | 인스턴스의 `readings`에 등록한 발음 |
+| `Source.RESOLVER` | `resolver` 콜백이 돌려준 발음 |
+| `Source.ENGLISH` | 철자 규칙으로 읽은 영어 낱말(`Google`) |
+| `Source.ACRONYM` | 글자 이름으로 읽은 영문(`API`) |
+| `Source.ALNUM` | 영문 뒤의 숫자와 이름 뒤의 기호(`MP3`, `C#`) |
+| `Source.UNREADABLE` | 읽지 못했다 |
+
+```pycon
+>>> judge("type").source, Eunneun(readings={"type": "타입"}).judge("type").source
+(<Source.DICTIONARY: 'dictionary'>, <Source.READINGS: 'readings'>)
 
 ```
 
@@ -178,10 +201,25 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 설정은 `Eunneun` 인스턴스에 담고, 모듈의 함수는 기본 설정을 쓴다. 인스턴스는 만든 뒤에 바뀌지 않는다.
 
 ```pycon
->>> from eunneun import Eunneun
 >>> ko = Eunneun(estimate=False)
 >>> ko.attach("Google", "은/는"), ko.attach("10kg", "은/는"), ko.attach("2024", "은/는")
 ('Google은(는)', '10kg은(는)', '2024는')
+
+```
+
+`judge`는 추정을 꺼도 추정한 끝소리와 등급을 그대로 알려 준다. `resolver`가 있으면 `pick`과 같은 조건에서 부르고, 돌려준
+발음으로 판정한다. 그 설정에서 실제로 조사를 고르는지는 같은 설정에 `on_unknown="raise"`를 더한 인스턴스의 `pick`이
+`UnknownWordError`를 내는지로 알아본다.
+
+```pycon
+>>> ko.judge("Google").grade
+<Grade.ESTIMATED: 'estimated'>
+>>> Eunneun(estimate=False, resolver={"Google": "구글"}.get).judge("Google").grade
+<Grade.CERTAIN: 'certain'>
+>>> Eunneun(estimate=False, on_unknown="raise").pick("Google", "은/는")
+Traceback (most recent call last):
+    ...
+eunneun._errors.UnknownWordError: 앞말의 끝소리를 알 수 없다: 'Google' + '은/는'. 발음을 알면 pick과 attach의 reading이나 Eunneun의 readings, resolver로 알려 준다
 
 ```
 
@@ -240,12 +278,25 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 ```
 
 자주 나오는 말은 `readings`에 등록한다. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀 자리에
-맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다.
+맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다. 낱말의
+중간에는 맞지 않는다. 키 `kg`은 `10kg`에 맞고 `pkg`에는 맞지 않는다. 키 `7`은 `윈도우 7`에 맞고 `2.7`에는 맞지 않는다.
+숫자 바로 뒤의 한 글자는 대소문자까지 같아야 맞는다. 키 `g`는 `5g`에 맞고 `5G`에는 맞지 않는다. 키와 앞말의 정규화
+꼴(NFC와 NFD)은 달라도 된다.
 
 ```pycon
 >>> ko = Eunneun(readings={"datadog": "데이터독", "Galaxy S24": "갤럭시 에스이십사"})
 >>> ko.attach("Datadog", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
 ('Datadog은', '삼성 Galaxy S24(자급제)를')
+
+```
+
+키는 숫자 바로 뒤에 붙은 영문에도 맞으므로, 단위와 철자가 같은 약어는 대문자로 등록한다. 대문자가 든 키는 그대로일
+때만 맞는다. `{"ml": "머신러닝"}`으로 등록하면 `500ml`도 "머신러닝"으로 읽는다.
+
+```pycon
+>>> ko = Eunneun(readings={"ML": "머신러닝"})
+>>> ko.attach("ML", "은/는"), ko.attach("500ml", "은/는")
+('ML은', '500ml는')
 
 ```
 
@@ -305,11 +356,14 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 
 - 스펙의 마지막 콜론 뒤가 한글 음절과 `/`, `(`, `)`뿐이면 조사로 본다. 조사로 해석할 수 없으면
   `JosaNotationError`다. 그래서 `{t:%H:시}`처럼 콜론 뒤에 한글만 오는 시각 스펙은 쓸 수 없다.
+- 콜론을 빠뜨리거나(`{price:,은}`) 공백을 넣으면(`{name: 은}`) 조사가 아니라 표준 포맷 스펙으로 본다. 값을 그 스펙으로
+  포맷할 수 없으면 `TemplateError`가 고칠 방법을 알려 준다. `{t:%H시}`처럼 한글이 든 스펙도 포맷할 수 있으면 그대로 쓴다.
 - 조사를 적은 필드의 값이 `None`이나 `bool`이면 `WordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
   문자열을 읽는다.
 - `{who:이}`에 `나`를 넣으면 `내가`가 된다. 바로 앞의 글이 글자나 숫자로 끝나면 낱말의 일부로 보고 바꾸지 않는다.
-- 포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다(`{user.name}`). 믿을 수 없는 곳에서 받은 문자열을
-  포맷 문자열로 쓰지 않는다. 사용자가 입력한 글은 값으로 넘긴다.
+- 포맷 문자열은 `str.format`처럼 값의 속성과 인덱스에 접근할 수 있다(`{user.name}`, `{items[0]}`). 그래서 포맷 문자열을
+  쓰는 사람은 넘긴 객체에서 이어지는 값을 전부 읽을 수 있다. 사용자가 입력한 글은 포맷 문자열로 쓰지 않고 값으로
+  넘긴다. 번역 파일을 외부에서 받는다면 [외부에서 받은 번역 파일](#외부에서-받은-번역-파일)을 본다.
 
 ## 번역 파일(gettext)에서 쓰기
 
@@ -332,6 +386,33 @@ msgstr "{name:은} {item:을} 샀습니다."
 ```
 
 Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므로 주석이 필요 없다.
+
+### 외부에서 받은 번역 파일
+
+외부 번역가나 번역 플랫폼이 고칠 수 있는 `msgstr`은 믿을 수 없는 포맷 문자열이다. `{name:은}`을 `{user.password:은}`으로
+바꾸면 비밀번호가 문장에 나오고, `{user.__init__.__globals__[SECRET]}`처럼 모듈의 전역 변수까지 읽을 수도 있다. 이런
+문자열은 `attribute_access=False`인 인스턴스로 채운다. 속성이나 인덱스 접근이 있으면 값을 찾기 전에 `TemplateError`를 낸다.
+
+```pycon
+>>> class User:
+...     name, password = "철수", "pw-1234"
+>>> eunneun.format("{user.password:은} 로그인했습니다.", user=User())
+'pw-1234는 로그인했습니다.'
+>>> ko = Eunneun(attribute_access=False)
+>>> ko.format("{user.password:은} 로그인했습니다.", user=User())
+Traceback (most recent call last):
+    ...
+eunneun._errors.TemplateError: attribute_access=False이면 필드에 속성이나 인덱스 접근을 적을 수 없다: 'user.password'
+>>> ko.format("{name:은} 로그인했습니다.", name=User().name)
+'철수는 로그인했습니다.'
+
+```
+
+이 옵션이 막지 못하는 것이 있다.
+
+- `{user}`와 `{user!r}`은 값의 `__format__`과 `__repr__`을 부른다. 객체를 넘기지 말고 문자열과 수만 넘긴다.
+- 넘긴 이름은 전부 쓸 수 있다. 문장에 나오면 안 되는 값은 넘기지 않는다.
+- 폭과 정밀도로 큰 문자열을 만들 수 있다(`{name:>1000000000}`). `str.format`과 같고 길이를 제한하지 않는다.
 
 ## 읽는 범위
 
@@ -402,13 +483,27 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 
 | 예외 | 언제 |
 |---|---|
-| `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기 |
+| `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기, 순서를 뒤집은 튜플 |
 | `WordTypeError` (`TypeError`) | 앞말이 문자열도 수도 아님 |
 | `ReadingError` (`ValueError`) | 준 발음이 한글로 끝나지 않음 |
-| `TemplateError` (`ValueError`) | 포맷 문자열의 조사 자리를 잘못 적음 |
+| `TemplateError` (`ValueError`) | 포맷 문자열에 조사를 잘못 적음 |
 | `UnknownWordError` | `on_unknown="raise"`일 때 앞말을 읽지 못함 |
 
-`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다.
+잘못된 입력은 예외의 속성에 들어 있다. `ReadingError`는 `word`(낱말)와 `reading`(그 낱말의 발음), `JosaNotationError`는
+`josa`, `UnknownWordError`는 `word`와 `josa`다. `ReadingError`의 `word`는 `readings`의 키나 `resolver`에 넘긴 낱말이라서,
+큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다. 메시지에는 긴 입력을 줄여 싣고, 문자열이 아닌
+객체를 잘못 넘겼으면 값 대신 타입만 적는다.
+
+```pycon
+>>> Eunneun(readings={"datadog": "데이터독", "slack": "slack"})
+Traceback (most recent call last):
+    ...
+eunneun._errors.ReadingError: 'slack'의 발음을 읽을 수 없다: 'slack'. 발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Batchim이어야 한다
+
+```
+
+`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다. 켜고 끄는 옵션(`estimate`, `irregular`,
+`attribute_access`)은 `True`와 `False`만 받는다. 환경 변수에서 읽은 `"false"`를 그대로 넘기면 `TypeError`다.
 
 ## 버전
 

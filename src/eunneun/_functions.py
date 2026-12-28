@@ -30,8 +30,9 @@ def attach(word: Word, josa: JosaNotation, *, reading: Reading | None = None) ->
 def judge(word: Word, *, reading: Reading | None = None) -> Judgment:
     """앞말의 끝소리와 그것을 어떻게 알았는지를 돌려준다.
 
-    `irregular`와 `on_unknown`은 결과에 영향을 주지 않는다. `estimate`를 꺼도 추정한 끝소리와
-    등급을 그대로 알려 준다.
+    `irregular`와 `on_unknown`은 결과에 영향을 주지 않는다. `resolver`를 부르는 조건은 `pick`과
+    같고, `resolver`가 발음을 돌려주면 그 발음의 판정이다. 돌려주지 않으면 `estimate`를 꺼도
+    추정한 끝소리와 등급을 그대로 알려 준다.
     """
     return _default.judge(word, reading=reading)
 
@@ -48,7 +49,9 @@ def format(template: str, /, *args: object, **kwargs: object) -> str:
     같다. 앞말을 읽지 못하면 `on_unknown` 콜백과 `UnknownWordError`는 포맷한 값을 앞말로
     받고, `{~:은}`에서는 조립된 글의 끝부분을 받는다.
 
-    포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다. 믿을 수 없는 곳에서 받은 문자열을
-    포맷 문자열로 쓰지 않는다.
+    포맷 문자열은 `str.format`처럼 값의 속성을 따라가 비밀 값까지 읽을 수 있다. 외부에서 받은
+    번역 파일처럼 믿을 수 없는 포맷 문자열은 `Eunneun(attribute_access=False)`의 `format`에
+    넘기고, 값은 문자열과 수만 넘긴다. 그래도 넘긴 이름은 전부 쓸 수 있고, 폭과 정밀도로 큰
+    문자열을 만들 수 있다.
     """
     return _default.format(template, *args, **kwargs)

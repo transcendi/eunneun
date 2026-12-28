@@ -13,8 +13,15 @@ from check_dist import REQUIRED, check
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git이 없다")
 
 
-def build(root: Path, *, wheel_extra: str = "", sdist_extra: str = "", leave_out: str = "") -> None:
-    """추적하는 파일로 만든 배포본. 더 넣거나 뺄 파일을 정할 수 있다."""
+def build(
+    root: Path,
+    *,
+    wheel_extra: str = "",
+    sdist_extra: str = "",
+    leave_out: str = "",
+    empty: str = "",
+) -> None:
+    """추적하는 파일로 만든 배포본. 더 넣거나 뺄 파일, 비워 둘 파일을 정할 수 있다."""
     dist = root / "dist"
     dist.mkdir()
     wheel = [name for name in REQUIRED if name != leave_out]
@@ -22,7 +29,7 @@ def build(root: Path, *, wheel_extra: str = "", sdist_extra: str = "", leave_out
     with zipfile.ZipFile(dist / "eunneun-1.0-py3-none-any.whl", "w") as archive:
         for name in (*wheel, "eunneun-1.0.dist-info/METADATA", wheel_extra):
             if name:
-                archive.writestr(name, "내용")
+                archive.writestr(name, "" if name == empty else "내용")
     with tarfile.open(dist / "eunneun-1.0.tar.gz", "w:gz") as archive:
         for name in (*sdist, "PKG-INFO", sdist_extra):
             if name:
@@ -65,7 +72,22 @@ def test_without_a_repository_only_the_comparison_is_skipped(
 ) -> None:
     build(root, wheel_extra="eunneun/secret.env", leave_out="eunneun/py.typed")
     assert check(root) == ["wheel에 없는 파일: eunneun/py.typed"]
-    assert "검사하지 않았다" in capsys.readouterr().out
+    assert "git 저장소가 아니어서 커밋하지 않은 파일이 들었는지는" in capsys.readouterr().out
+
+
+def test_without_git_only_the_comparison_is_skipped(
+    root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (root / ".git").mkdir()
+    build(root, wheel_extra="eunneun/secret.env", leave_out="eunneun/py.typed")
+    monkeypatch.setenv("PATH", str(root))
+    assert check(root) == ["wheel에 없는 파일: eunneun/py.typed"]
+    assert "git 명령이 없어서 커밋하지 않은 파일이 들었는지는" in capsys.readouterr().out
+
+
+def test_empty_lexicon_is_reported(root: Path) -> None:
+    build(root, empty="eunneun/_lexicon_data.py")
+    assert check(root) == ["wheel의 eunneun/_lexicon_data.py가 비어 있다"]
 
 
 def test_one_wheel_and_one_sdist_are_needed(root: Path) -> None:

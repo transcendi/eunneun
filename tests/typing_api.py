@@ -131,6 +131,7 @@ ko = Eunneun(
     both_style="은/는",
     readings={"google": "구글", "slack": Batchim.OTHER},
     resolver=resolver,
+    attribute_access=False,
 )
 Eunneun(on_unknown=on_unknown_with_a_tuple)  # type: ignore[arg-type]
 assert_type(ko.pick("책", "은/는"), str)
@@ -139,9 +140,16 @@ assert_type(ko.judge("책"), Judgment)
 assert_type(ko.format("{:은}", "책"), str)
 only_strings: dict[str, str] = {"google": "구글"}
 Eunneun(readings=only_strings, resolver=only_strings.get, on_unknown="raise")
+Eunneun(readings=[("google", "구글")])  # type: ignore[arg-type]
 Eunneun(on_unknown="ignore")  # type: ignore[arg-type]
 Eunneun(both_style="을(를)")  # type: ignore[arg-type]
+Eunneun(estimate="false")  # type: ignore[arg-type]
+Eunneun(irregular=0)  # type: ignore[arg-type]
+Eunneun(attribute_access="no")  # type: ignore[arg-type]
 Eunneun(False)  # type: ignore[call-arg]
 
 # 예외가 싣는 입력
 assert_type(eunneun.UnknownWordError("", "Google", "은/는").word, str)
+assert_type(eunneun.ReadingError("", "slack", "slack").word, object)
+assert_type(eunneun.ReadingError("", "slack", "slack").reading, object)
+_ = eunneun.ReadingError("").josa  # type: ignore[attr-defined]

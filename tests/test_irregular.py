@@ -1,10 +1,11 @@
 """대명사 불규칙(J5)."""
 
 import unicodedata
+from typing import Any
 
 import pytest
 
-from eunneun import Eunneun, attach, judge, pick
+from eunneun import Eunneun, attach, format, judge, pick
 
 IRREGULAR = {"나": "내가", "저": "제가", "너": "네가", "누구": "누가"}
 
@@ -59,6 +60,17 @@ def test_option_turns_it_off() -> None:
         assert ko.attach(word, "이/가") == word + "가"
         # judge는 설정과 상관없이 불규칙형이 있다는 것을 알려 준다
         assert ko.judge(word).irregular == irregular
+
+
+def test_number_written_as_a_pronoun() -> None:
+    # 붙이기, 포맷, 판정이 같은 글을 본다
+    class Name(int):
+        def __str__(self) -> str:
+            return "나"
+
+    word: Any = Name(1)
+    assert attach(word, "이/가") == format("{!s:이}", word) == judge(word).irregular == "내가"
+    assert Eunneun(irregular=False).attach(word, "이/가").startswith("나")
 
 
 def test_reading_does_not_change_the_rule() -> None:
