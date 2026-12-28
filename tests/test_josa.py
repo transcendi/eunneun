@@ -16,7 +16,7 @@ from eunneun._josa import (
     WITHOUT_BATCHIM_FORMS,
     resolve_josa,
 )
-from eunneun._typing import CommonJosa
+from eunneun.typing import CommonJosa
 
 CASES = json.loads(
     (Path(__file__).parent.parent / "vectors" / "v2" / "cases.json").read_text(encoding="utf-8")

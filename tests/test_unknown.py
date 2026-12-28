@@ -16,7 +16,7 @@ from eunneun import (
 )
 from eunneun._core import _UNKNOWN_ACTIONS  # pyright: ignore[reportPrivateUsage]
 from eunneun._josa import BOTH_STYLES
-from eunneun._typing import BothStyle, UnknownAction
+from eunneun.typing import BothStyle, UnknownAction
 
 UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 

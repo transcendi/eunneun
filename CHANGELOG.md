@@ -81,4 +81,6 @@
 
 - Python 3.10 ~ 3.15를 지원한다. 자유 스레드 빌드(3.14t)에서도 테스트한다. 런타임 의존성이 없다.
 - 타입 힌트(`py.typed`)가 들어 있다. 자주 쓰는 조사 쌍 39개가 편집기의 자동 완성에 뜬다.
+  타입 힌트에 쓰는 이름(`Word`, `JosaNotation`, `Reading`, `Resolver` 등)은 `eunneun.typing`에 있다. `import eunneun`은
+  이 모듈을 불러오지 않는다.
 - 잘못 읽거나 읽지 못하는 것으로 알려진 입력은 `docs/unresolved.md`에 적는다.

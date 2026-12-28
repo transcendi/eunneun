@@ -13,7 +13,16 @@ from typing_extensions import assert_type
 
 import eunneun
 from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, judge, pick
-from eunneun._typing import CommonJosa
+from eunneun.typing import (
+    BothStyle,
+    CommonJosa,
+    JosaNotation,
+    Reading,
+    Resolver,
+    UnknownAction,
+    UnknownCallback,
+    Word,
+)
 
 # 앞말
 assert_type(pick("책", "은/는"), str)
@@ -43,6 +52,26 @@ def with_common_josa(josa: CommonJosa) -> str:
 
 with_common_josa("은/는")
 with_common_josa("관/완")  # type: ignore[arg-type]
+
+
+# 이 라이브러리를 감싸는 함수
+def wrap(word: Word, josa: JosaNotation, reading: Reading | None = None) -> str:
+    return attach(word, josa, reading=reading)
+
+
+def make(resolver: Resolver, action: UnknownAction | UnknownCallback, style: BothStyle) -> Eunneun:
+    return Eunneun(resolver=resolver, on_unknown=action, both_style=style)
+
+
+assert_type(wrap(3, "은/는", Batchim.OTHER), str)
+assert_type(wrap("책", ("관", "완")), str)
+wrap(None, "은/는")  # type: ignore[arg-type]
+wrap("책", 3)  # type: ignore[arg-type]
+assert_type(make({"google": "구글"}.get, "raise", "은/는"), Eunneun)
+make(len, "raise", "은/는")  # type: ignore[arg-type]
+make({"google": "구글"}.get, "ignore", "은/는")  # type: ignore[arg-type]
+make({"google": "구글"}.get, "raise", "을(를)")  # type: ignore[arg-type]
+
 # 함수를 값으로 넘길 때
 attach_function: Callable[[str, str], str] = attach
 attach_method: Callable[[str, str], str] = Eunneun().attach

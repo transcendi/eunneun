@@ -6,6 +6,7 @@ import pickle
 import pytest
 
 import eunneun
+import eunneun.typing
 from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, judge, pick
 
 
@@ -27,8 +28,24 @@ def test_public_names() -> None:
         "judge",
         "pick",
     ]
-    public = {name for name in vars(eunneun) if not name.startswith("_")}
+    # typing은 `eunneun.typing`을 불러온 프로세스에서만 속성으로 보인다
+    public = {name for name in vars(eunneun) if not name.startswith("_")} - {"typing"}
     assert public == set(eunneun.__all__)
+
+
+def test_public_type_names() -> None:
+    assert sorted(eunneun.typing.__all__) == [
+        "BothStyle",
+        "CommonJosa",
+        "JosaNotation",
+        "Reading",
+        "Resolver",
+        "UnknownAction",
+        "UnknownCallback",
+        "Word",
+    ]
+    for name in eunneun.typing.__all__:
+        assert hasattr(eunneun.typing, name), name
 
 
 def test_enum_members() -> None:

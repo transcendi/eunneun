@@ -124,7 +124,18 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 
 ```
 
-타입 힌트가 들어 있다. 자주 쓰는 쌍은 편집기의 자동 완성에 뜨고, 그 밖의 문자열도 타입 오류 없이 받는다.
+타입 힌트가 들어 있다. 자주 쓰는 쌍은 편집기의 자동 완성에 뜨고, 그 밖의 문자열도 타입 오류 없이 받는다. 이
+라이브러리를 감싸는 함수의 타입 힌트에는 `eunneun.typing`의 이름(`Word`, `JosaNotation`, `Reading`, `Resolver` 등)을
+쓴다. `JosaNotation`으로 적은 인자에도 자동 완성이 뜬다.
+
+```pycon
+>>> from eunneun.typing import JosaNotation, Word
+>>> def bold(word: Word, josa: JosaNotation) -> str:
+...     return f"<b>{word}</b>{eunneun.pick(word, josa)}"
+>>> bold("책", "은/는")
+'<b>책</b>은'
+
+```
 
 ## 확실, 추정, 모름
 
