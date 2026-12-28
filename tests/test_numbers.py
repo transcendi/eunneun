@@ -299,6 +299,32 @@ def test_forms_that_are_not_read(word: str) -> None:
         ("500mg", estimated("밀리그램")),
         ("5g", estimated("그램")),
         ("5t", estimated("톤")),
+        # 공백은 여러 개여도 된다
+        ("5  km", certain("킬로미터")),
+        ("10 \t kg", estimated("킬로그램")),
+        # 표준 표기나 관용으로 대문자를 쓰는 단위
+        ("500mL", certain("밀리리터")),
+        ("5Km", certain("킬로미터")),
+        ("300Kcal", certain("킬로칼로리")),
+        ("300KCAL", certain("칼로리")),
+        ("10KG", estimated("킬로그램")),
+        ("10 Kg", estimated("킬로그램")),
+        ("500MG", estimated("밀리그램")),
+        ("5KM", estimated("킬로미터")),
+        ("30CM", estimated("센티미터")),
+        ("6MM", estimated("밀리미터")),
+        ("2L", estimated("리터")),
+        ("500ML", estimated("밀리리터")),
+        ("5dL", estimated("데시리터")),
+        ("5dl", estimated("데시리터")),
+        ("60dB", estimated("데시벨")),
+        ("60㏈", estimated("데시벨")),
+        ("1013hPa", estimated("헥토파스칼")),
+        ("24MPa", estimated("메가파스칼")),
+        ("101.3 kPa", estimated("킬로파스칼")),
+        ("3nm", estimated("나노미터")),
+        ("10um", estimated("마이크로미터")),
+        ("3sec", estimated("초")),
     ],
 )
 def test_units(word: str, expected: Judgment) -> None:
@@ -308,11 +334,13 @@ def test_units(word: str, expected: Judgment) -> None:
 @pytest.mark.parametrize(
     "word",
     [
-        # 대문자가 든 단위와 표에 없는 단위
-        *("3M", "5G", "3D", "10KG", "5KM", "10GB", "2L", "60Hz", "1080p", "100km/h", "5pkg"),
+        # 뜻이 갈리는 표기와 표에 없는 단위
+        *("3M", "5M", "5G", "2T", "16px", "5in"),
+        *("3D", "10GB", "60Hz", "1080p", "100km/h", "5pkg"),
         *("3 mm m", "5²m"),
         # 숫자 뒤가 아니다
         *("m", "kg", "높이m", "x5m", "A5m", "F-16m", "No.5m", "5é m"),
+        *("L", "KG", "KM", "dB", "sec", "XL", "사이즈 L", "A5L"),
         # 통화 기호가 앞에 있으면 백만(m)일 수 있다
         *("$10m", "$ 10m", "₹10m"),
     ],
@@ -388,10 +416,13 @@ def test_symbols(word: str, expected: Judgment) -> None:
 
 def test_grade_follows_the_readings_in_the_table() -> None:
     estimates = {unit for unit, verdict in UNITS.items() if verdict[1] is Grade.ESTIMATED}
-    assert estimates == {"g", "mg", "kg", "t"}
+    assert UNITS.keys() - estimates == {
+        *("m", "cm", "mm", "km", "Km", "l", "ml", "mL", "cc", "cal", "kcal", "Kcal", "KCAL"),
+        *("°C", "°F"),
+    }
     assert all(verdict[1] is Grade.CERTAIN for verdict in SQUARED_UNITS.values())
-    # 대문자가 든 단위는 두지 않는다
-    assert all(unit.islower() or unit[0] == "°" for unit in UNITS)
+    # 숫자 뒤에서도 단위가 아닌 뜻으로 흔히 쓰는 표기는 두지 않는다(3M, 5G)
+    assert not UNITS.keys() & {"M", "G", "T", "px", "in"}
 
 
 def test_josa_after_a_unit() -> None:
