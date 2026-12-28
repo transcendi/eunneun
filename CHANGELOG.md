@@ -10,20 +10,24 @@
 ### 조사 붙이기
 
 - `pick`(조사만 고르기), `attach`(붙이기), `judge`(끝소리와 근거 알려 주기), `format`(문장 안에서 붙이기)과
-  설정을 담는 `Eunneun`.
+  설정을 담는 `Eunneun`. 모듈의 함수 넷은 평범한 함수라 템플릿 필터(Django의 `register.filter("josa", eunneun.attach)`)로
+  바로 등록할 수 있다.
 - `format`: `str.format` 문법의 포맷 문자열에 조사를 적는다.
   - `{name:은}`은 값 + 조사, `{price:,:을}`은 표준 포맷 스펙으로 포맷한 값 + 조사, `{~:은}`은 값이 없는 조사
     자리다. 조사가 없는 필드는 `str.format`과 같다.
   - 조사는 그 자리까지 조립된 글에 맞춘다. 값 안의 글자와 본문의 글자는 조사로 해석하지 않는다.
   - 대명사 불규칙은 조사를 적은 필드의 포맷한 값이 정확히 `나`·`저`·`너`·`누구`이고 바로 앞의 글이 글자나
     숫자로 끝나지 않을 때만 적용한다. `{a}{b:이}`에 `안`과 `나`를 넣으면 `안나가`다.
-  - 조사를 적은 필드의 값이 `None`이나 `bool`이면 `ForewordTypeError`, `{~}`에 조사가 없거나 다른 것이 붙으면
-    `TemplateError`다.
+  - 조사를 적은 필드의 값이 `None`이나 `bool`이면 `WordTypeError`, `{~}`에 조사가 없거나 다른 것이 붙으면
+    `TemplateError`다. 콜론을 빠뜨리거나(`{price:,은}`) 공백을 넣어(`{name: 은}`) 조사가 표준 포맷 스펙으로 읽혔고
+    포맷할 수 없으면 `TemplateError`가 고칠 방법을 알려 준다.
   - gettext의 `msgstr`에 조사를 적고 번역 함수가 돌려준 문자열을 `format`에 넘길 수 있다.
+  - `attribute_access=False`인 인스턴스는 포맷 문자열의 속성·인덱스 접근(`{user.name}`, `{items[0]}`)을 `TemplateError`로
+    막는다. 외부에서 받은 번역 파일에 쓴다. 기본값은 `str.format`처럼 허용한다.
 - 조사 표기: `은/는`, `는/은`, `은(는)`, `(은)는`, `(으)로`, `(이)라고`, 한 형태(`은`, `로`, `라고`, `에서는`),
   `(받침형, 무받침형)` 튜플. 병기로 내는 표기(`은(는)커녕`, `이에(예)요`)도 받고, NFD로 적은 표기는 합쳐서
   해석한다. 알아볼 수 없는 표기와 다른 조사를 잘못 적었을 가능성이 큰 표기(`야`, `에요`, `이예요`,
-  `이에요/에요`), 100자가 넘는 표기는 `JosaNotationError`다.
+  `이에요/에요`), 순서를 뒤집은 튜플(`("는", "은")`), 100자가 넘는 표기는 `JosaNotationError`다.
   - 쌍은 규칙으로 받고, 한 형태는 알려진 조사(`은`, `라고`, `에서`)와 그것을 이어 적은 꼴(`는커녕`,
     `로부터`, `에서는`)만 받는다. `은행`이나 `이름`처럼 조사로 시작하는 다른 낱말은 오류다.
 - 대명사 불규칙: `나`·`저`·`너`·`누구` + 이/가 → `내가`·`제가`·`네가`·`누가`. `irregular=False`로 끈다.
@@ -75,16 +79,25 @@
 
 ### 모를 때와 발음 주입
 
-- 모를 때의 동작: `on_unknown`(`"both"`, `"with_final"`, `"without_final"`, `"raise"`, 콜백)과 병기 형식
-  `both_style`. 기본은 `은(는)`, `(으)로`다.
+- 모를 때의 동작: `on_unknown`(`"both"`, `"with_batchim"`, `"without_batchim"`, `"raise"`, 콜백)과 병기 형식
+  `both_style`. 기본은 `은(는)`, `(으)로`다. 콜백은 앞말, 조사의 형태를 담은 `JosaForms`(`with_batchim`,
+  `without_batchim`, `after_rieul`, `both`), 판정을 받는다. `forms.both`는 `both_style`을 따른 병기 표기다.
 - 발음 주입: 호출할 때 주는 `reading`, 인스턴스의 `readings` 사전과 `resolver` 콜백. `readings`의 키는 여러
   낱말이어도 되고(`Galaxy S24`), 앞뒤의 공백이나 끝의 문장부호·괄호가 든 키는 `ReadingError`다. `resolver`는
-  끝의 문장부호와 괄호를 뺀 마지막 낱말을 받는다.
+  끝의 문장부호와 괄호를 뺀 마지막 낱말을 받는다. 발음이 한글로 끝나지 않으면 `ReadingError`이고, 어느 낱말의
+  어떤 발음인지가 메시지와 속성(`word`, `reading`)에 있다. `readings`에 매핑이 아닌 값을 주면 `TypeError`다.
 - `estimate` 옵션. 끄면 추정 등급으로 읽은 앞말도 모름으로 다룬다.
-- 판정 타입 `Final`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들.
+- `Eunneun`의 `repr`은 기본값과 다른 설정만 적는다(`Eunneun(estimate=False, on_unknown='raise')`).
+- 판정 타입 `Batchim`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들. `Batchim`을 참·거짓으로 쓰면
+  `TypeError`다. `Source`는 발음의 출처를 `GIVEN`(`reading`), `READINGS`, `RESOLVER`, `DICTIONARY`(패키지에 든 예외
+  사전)로 나눈다.
+- 예외 메시지에는 입력을 200자까지만 싣고(긴 입력은 가운데를 줄인다) 전체는 예외의 속성에 둔다. 앞말로 받지 않는
+  객체는 비밀 값이 로그에 남지 않도록 타입만 적는다.
 
 ### 품질
 
 - Python 3.10 ~ 3.15를 지원한다. 자유 스레드 빌드(3.14t)에서도 테스트한다. 런타임 의존성이 없다.
 - 타입 힌트(`py.typed`)가 들어 있다. 자주 쓰는 조사 쌍 39개가 편집기의 자동 완성에 뜬다.
+  타입 힌트에 쓰는 이름(`Word`, `JosaNotation`, `Reading`, `Resolver` 등)은 `eunneun.typing`에 있다. `import eunneun`은
+  이 모듈을 불러오지 않는다.
 - 잘못 읽거나 읽지 못하는 것으로 알려진 입력은 `docs/unresolved.md`에 적는다.

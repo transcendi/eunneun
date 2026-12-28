@@ -8,7 +8,7 @@ from __future__ import annotations
 from unicodedata import category, decomposition, normalize
 
 from ._english import english_start, read_english
-from ._hangul import hangul_final, is_jamo
+from ._hangul import hangul_batchim, is_jamo
 from ._numbers import (
     DIGITS,
     SQUARED_UNITS,
@@ -58,9 +58,9 @@ def read(word: str, is_number: bool = False) -> tuple[Verdict, int]:
     `is_number`는 앞말이 수 타입의 값이거나 그 값으로 끝날 때 참이다. 참이면 연.월일 수 있는 꼴
     (`2024.12`)도 소수로 읽는다.
     """
-    final = hangul_final(word)
-    if final != UNKNOWN:
-        return _HANGUL[final], len(word)
+    batchim = hangul_batchim(word)
+    if batchim != UNKNOWN:
+        return _HANGUL[batchim], len(word)
     start, end = find_end(word)
     return (_read_at(word, start, end, is_number) if end else UNREADABLE), end
 
@@ -121,7 +121,7 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     if last in SYMBOLS:
         return read_symbol(text)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
-    return _HANGUL[hangul_final(text)]
+    return _HANGUL[hangul_batchim(text)]
 
 
 def _has_inch_mark(word: str, start: int, end: int) -> bool:
@@ -162,16 +162,16 @@ def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:
 
 def _read_as_it_is(char: str, text: str) -> Verdict | None:
     """풀어 쓰지 않고 정하는 판정(한글, 낱자모, `㎏` 같은 단위 문자). 풀어서 봐야 하면 None."""
-    final = hangul_final(text)
-    if final != UNKNOWN:
-        return _HANGUL[final]
+    batchim = hangul_batchim(text)
+    if batchim != UNKNOWN:
+        return _HANGUL[batchim]
     plain = normalize("NFKC", char)
     if is_jamo(plain):
         if "\u1100" <= char <= "\u11ff":
             return UNREADABLE  # 음절이 되지 않은 조합형 자모
         before = text[-2:-1]
         alone = not before or not (before.isalnum() or category(before)[0] == "M")
-        return _HANGUL[_jamo_name_final(plain)] if alone else UNREADABLE
+        return _HANGUL[_jamo_name_batchim(plain)] if alone else UNREADABLE
     kind = decomposition(char)
     if kind.startswith("<square>") or char in "℃℉":
         return UNITS.get(plain) or SQUARED_UNITS.get(plain)
@@ -179,7 +179,7 @@ def _read_as_it_is(char: str, text: str) -> Verdict | None:
     return None if kind or char in SYMBOLS else UNREADABLE
 
 
-def _jamo_name_final(jamo: str) -> int:
+def _jamo_name_batchim(jamo: str) -> int:
     """낱자모 이름(기역, 리을, 아)의 끝소리. 옛한글 자모는 UNKNOWN. 호환 자모를 푼 꼴로 받는다."""
     if "\u1161" <= jamo <= "\u1175":
         return NONE

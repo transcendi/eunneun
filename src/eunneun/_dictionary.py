@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from unicodedata import category
 
-from ._errors import ReadingError
-from ._hangul import hangul_final, is_jamo
+from ._errors import ReadingError, shorten
+from ._hangul import hangul_batchim, is_jamo
 from ._reading import read
 from ._skipping import LOOKBACK
-from ._types import FINALS, UNKNOWN, Final, Grade, Source, Verdict
+from ._types import BATCHIMS, UNKNOWN, Batchim, Grade, Source, Verdict
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -17,20 +17,26 @@ if TYPE_CHECKING:
 # 글자 하나에 붙은 것으로 보는 결합 부호의 상한. 유니코드의 Stream-Safe Text Format(UAX #15)과 같다
 _MAX_MARKS = 30
 
-_CODES = {final: code for code, final in enumerate(FINALS)}
+_CODES = {batchim: code for code, batchim in enumerate(BATCHIMS)}
 
 
-def verdict_from(reading: object, source: Source) -> Verdict:
-    """발음(한글로 끝나는 문자열이나 Final)을 확실 등급의 판정 값으로 바꾼다."""
-    if isinstance(reading, Final):
+def verdict_from(reading: object, source: Source, word: str) -> Verdict:
+    """발음(한글로 끝나는 문자열이나 Batchim)을 확실 등급의 판정 값으로 바꾼다.
+
+    `word`는 발음이 가리키는 낱말이다. 오류에만 쓴다.
+    """
+    if isinstance(reading, Batchim):
         code = _CODES[reading]
     elif isinstance(reading, str):
-        code = hangul_final(reading)
+        code = hangul_batchim(reading)
     else:
         code = UNKNOWN
     if code == UNKNOWN:
         raise ReadingError(
-            f"발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Final이어야 한다: {reading!r}"
+            f"{shorten(word)}의 발음을 읽을 수 없다: {shorten(reading)}. "
+            "발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Batchim이어야 한다",
+            word,
+            reading,
         )
     return code, Grade.CERTAIN, source
 
@@ -44,15 +50,18 @@ class ReadingTable:
 
     __slots__ = ("_exact", "_folded", "_lengths")
 
-    def __init__(self, readings: Mapping[str, str | Final]) -> None:
+    def __init__(self, readings: Mapping[str, str | Batchim]) -> None:
         self._exact: dict[str, Verdict] = {}
         self._folded: dict[str, Verdict] = {}
         for word, reading in readings.items():
             _check_key(word)
             table = self._folded if word == word.lower() else self._exact
-            table[word] = verdict_from(reading, Source.DICTIONARY)
+            table[word] = verdict_from(reading, Source.READINGS, word)
         # 가장 긴 키가 이기도록 긴 것부터 본다
         self._lengths = sorted({len(word) for word in (*self._exact, *self._folded)}, reverse=True)
+
+    def __len__(self) -> int:
+        return len(self._exact) + len(self._folded)
 
     @property
     def reach(self) -> int:
@@ -74,13 +83,17 @@ class ReadingTable:
 
 def _check_key(word: object) -> None:
     if not isinstance(word, str) or not word:
-        raise ReadingError(f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {word!r}")
+        raise ReadingError(
+            f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {shorten(word)}", word
+        )
     # 건너뛰기를 마친 자리에 맞추므로 건너뛰는 글자로 끝나는 키는 맞을 수 없다. 조용히 받아 두지
     # 않는다
     if word != word.strip():
-        raise ReadingError(f"발음 사전의 키 앞뒤에는 공백을 넣을 수 없다: {word!r}")
+        raise ReadingError(f"발음 사전의 키 앞뒤에는 공백을 넣을 수 없다: {shorten(word)}", word)
     if read(word)[1] != len(word):
-        raise ReadingError(f"발음 사전의 키는 끝의 문장부호와 괄호를 빼고 적어야 한다: {word!r}")
+        raise ReadingError(
+            f"발음 사전의 키는 끝의 문장부호와 괄호를 빼고 적어야 한다: {shorten(word)}", word
+        )
 
 
 def _is_boundary(word: str, start: int) -> bool:

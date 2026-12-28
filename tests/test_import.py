@@ -6,7 +6,10 @@ import sys
 
 import pytest
 
-HEAVY = ("dataclasses", "decimal", "fractions", "inspect", "typing", "re", "importlib.resources")
+HEAVY = (
+    *("dataclasses", "decimal", "fractions", "inspect", "typing", "re", "importlib.resources"),
+    "eunneun.typing",
+)
 # 문장 포맷에만 쓰므로 처음 format을 부를 때 불러온다
 LAZY = ("string", "eunneun._format")
 CALLS = "eunneun.attach('책', '은/는'), eunneun.pick(3, ('은', '는')), eunneun.judge('나')"
@@ -22,6 +25,24 @@ def test_import_does_not_load_heavy_modules(statement: str) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
+
+
+def test_type_names_can_be_imported_at_run_time() -> None:
+    # 하위 모듈의 이름이 표준 모듈과 같아도 패키지 안팎의 `typing`은 표준 모듈이다
+    code = """
+from eunneun.typing import JosaNotation, Resolver
+import sys, typing, eunneun
+
+def make(resolver: Resolver, josa: JosaNotation) -> str: ...
+
+print(eunneun.typing is not typing, sys.modules["typing"] is typing)
+print(typing.get_type_hints(make)["resolver"] == Resolver, typing.Literal is eunneun.typing.Literal)
+"""
+    result = subprocess.run(
+        [sys.executable, "-W", "error", "-c", code], capture_output=True, encoding="utf-8"
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True"] * 4
 
 
 def test_format_does_not_load_what_it_does_not_need() -> None:
@@ -91,7 +112,7 @@ def state():
 before, modules = state(), set(sys.modules)
 import eunneun
 public = {name: id(value) for name, value in vars(eunneun).items()}
-ko = eunneun.Eunneun(on_unknown="with_final", readings={"google": "구그"}, irregular=False)
+ko = eunneun.Eunneun(on_unknown="with_batchim", readings={"google": "구그"}, irregular=False)
 for instance in (ko, eunneun):
     instance.attach("Google", "은/는"), instance.format("{:이}", "나"), instance.judge("東京")
 added = {name.partition(".")[0] for name in set(sys.modules) - modules}

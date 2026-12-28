@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from ._hangul import hangul_final
+from ._hangul import hangul_batchim
 from ._types import Grade, Source, Verdict
 
 # (대문자가 든 키 → 판정, 소문자 키 → 판정). 읽기 전에는 None이다
@@ -32,7 +32,7 @@ def _load() -> tuple[dict[str, Verdict], dict[str, Verdict]]:
     folded: dict[str, Verdict] = {}
     for word, reading, _ in read_entries():
         table = folded if word == word.lower() else exact
-        table[word] = (hangul_final(reading), Grade.CERTAIN, Source.DICTIONARY)
+        table[word] = (hangul_batchim(reading), Grade.CERTAIN, Source.DICTIONARY)
     # 여러 스레드가 함께 처음 읽어도 같은 내용이 만들어진다. 다 만든 뒤에 한 번에 바꾼다
     _tables = exact, folded
     return _tables

@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from eunneun import Eunneun, Final, JosaNotationError, attach, format, judge
+from eunneun import Batchim, Eunneun, JosaNotationError, attach, format, judge
 from eunneun import _skipping as skipping
 from eunneun._skipping import (
     LOOKBACK,
@@ -210,28 +210,32 @@ def test_recorded_skips_before_a_bracket_are_exact(word: str, data: st.DataObjec
 
 @pytest.mark.parametrize("filler", [" ", ".", "🍎", "\u200b"], ids=ascii)
 def test_skipping_stops_at_the_limit(filler: str) -> None:
-    assert judge("책" + filler * (LOOKBACK - 1)).final is Final.OTHER
-    assert judge("책" + filler * LOOKBACK).final is Final.UNKNOWN
+    assert judge("책" + filler * (LOOKBACK - 1)).batchim is Batchim.OTHER
+    assert judge("책" + filler * LOOKBACK).batchim is Batchim.UNKNOWN
 
 
 @pytest.mark.parametrize(("opening", "closing"), [("(", ")"), ("[", "]"), ('<a x="', '">')])
 def test_matching_stops_at_the_limit(opening: str, closing: str) -> None:
     inside = LOOKBACK - len(opening) - len(closing)
-    assert judge(f"책{opening}{'x' * (inside - 1)}{closing}").final is Final.OTHER
-    assert judge(f"책{opening}{'x' * inside}{closing}").final is Final.UNKNOWN
+    assert judge(f"책{opening}{'x' * (inside - 1)}{closing}").batchim is Batchim.OTHER
+    assert judge(f"책{opening}{'x' * inside}{closing}").batchim is Batchim.UNKNOWN
 
 
 def test_unmatched_bracket_is_skipped_only_when_the_whole_word_was_seen() -> None:
-    assert judge("가" * (LOOKBACK - 2) + "책)").final is Final.OTHER
+    assert judge("가" * (LOOKBACK - 2) + "책)").batchim is Batchim.OTHER
     # 상한보다 앞에 짝이 있을지 알 수 없다
-    assert judge("가" * LOOKBACK + "책)").final is Final.UNKNOWN
+    assert judge("가" * LOOKBACK + "책)").batchim is Batchim.UNKNOWN
 
 
 def test_text_before_the_limit_is_not_seen() -> None:
     sentence = "문장이 길어도 조사 바로 앞만 본다. " * 100
     assert len(sentence) > LOOKBACK
-    for word, final in (("책", Final.OTHER), ("책(도서)", Final.OTHER), ("'2024'", Final.NONE)):
-        assert judge(sentence + word).final is final
+    for word, batchim in (
+        ("책", Batchim.OTHER),
+        ("책(도서)", Batchim.OTHER),
+        ("'2024'", Batchim.NONE),
+    ):
+        assert judge(sentence + word).batchim is batchim
 
 
 def test_resolver_is_not_asked_about_a_chunk_longer_than_the_limit() -> None:

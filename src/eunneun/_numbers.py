@@ -5,7 +5,7 @@ from __future__ import annotations
 from unicodedata import category
 
 from ._english import read_after_letters
-from ._hangul import hangul_final, is_jamo
+from ._hangul import hangul_batchim, is_jamo
 from ._skipping import MAX_NUMBER, is_silent
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
@@ -16,9 +16,9 @@ from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 def _table(readings: dict[str, tuple[str, ...]]) -> dict[str, Verdict]:
     table: dict[str, Verdict] = {}
     for symbol, names in readings.items():
-        finals = [hangul_final(name) for name in names]
-        grade = Grade.CERTAIN if len(set(finals)) == 1 else Grade.ESTIMATED
-        table[symbol] = (finals[0], grade, Source.NUMBER)
+        batchims = [hangul_batchim(name) for name in names]
+        grade = Grade.CERTAIN if len(set(batchims)) == 1 else Grade.ESTIMATED
+        table[symbol] = (batchims[0], grade, Source.NUMBER)
     return table
 
 
@@ -96,7 +96,7 @@ _UNIT_SYMBOLS = _table(
 _PREFIX_SYMBOLS = frozenset("$₩€£¥")
 # 이름에 붙는 기호. 읽지 않거나 달리 읽을 때가 있어서 언제나 추정이다
 _NAME_SYMBOLS: dict[str, Verdict] = {
-    symbol: (hangul_final(name), Grade.ESTIMATED, Source.ALNUM)
+    symbol: (hangul_batchim(name), Grade.ESTIMATED, Source.ALNUM)
     for symbol, name in {"+": "플러스", "#": "샵", "&": "앤드"}.items()
 }
 SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
@@ -135,10 +135,10 @@ _WRAPPER_CATEGORIES = frozenset(("Pi", "Pf", "Ps", "Pe", "Cc"))
 DIGITS = "0123456789"
 _NUMBER_CHARS = DIGITS + ",.+-"
 # 자리 이름의 끝소리: 영 일 이 삼 사 오 육 칠 팔 구
-_DIGIT_FINALS = tuple(hangul_final(name) for name in "영일이삼사오육칠팔구")
+_DIGIT_BATCHIMS = tuple(hangul_batchim(name) for name in "영일이삼사오육칠팔구")
 # 끝에 붙은 0의 개수 → 마지막에 읽는 단위의 끝소리. 만부터는 네 자리마다 바뀐다
-_ZERO_FINALS = tuple(
-    hangul_final(name)
+_ZERO_BATCHIMS = tuple(
+    hangul_batchim(name)
     for name in "영십백천" + "".join(unit * 4 for unit in "만억조경해자양구간정재극")
 )
 
@@ -149,12 +149,12 @@ def read_number(text: str, is_number: bool = False) -> Verdict:
     number = text[len(before) :].lstrip(",.+-")
     if len(number) > MAX_NUMBER:
         return UNREADABLE
-    final = _number_final(number)
-    if final == UNKNOWN:
+    batchim = _number_batchim(number)
+    if batchim == UNKNOWN:
         return UNREADABLE
     # 점이 둘 이상이면 버전 번호다(1.2.3). 한 자리씩 읽는 것이 보통이지만 확실하지는 않다
     grade = Grade.ESTIMATED if number.count(".") > 1 else Grade.CERTAIN
-    verdict = final, grade, Source.NUMBER
+    verdict = batchim, grade, Source.NUMBER
     before = text[: len(text) - len(number)]
     if before:
         after = _read_after(before, number, verdict, is_number)
@@ -163,9 +163,9 @@ def read_number(text: str, is_number: bool = False) -> Verdict:
     return UNREADABLE if not is_number and _is_year_month(number) else verdict
 
 
-def _number_final(number: str) -> int:
+def _number_batchim(number: str) -> int:
     """숫자로 시작하고 끝나는 토큰의 끝소리. 아래에 적은 꼴이 아니면 UNKNOWN이다."""
-    by_digit = _DIGIT_FINALS[int(number[-1])]
+    by_digit = _DIGIT_BATCHIMS[int(number[-1])]
     if "-" in number:
         # 하이픈으로 이어진 묶음(전화번호)은 한 자리씩 읽는다
         groups = number.split("-")
@@ -192,7 +192,7 @@ def _number_final(number: str) -> int:
     zeros = len(whole) - len(whole.rstrip("0"))
     if not zeros:
         return by_digit
-    return _ZERO_FINALS[zeros] if zeros < len(_ZERO_FINALS) else UNKNOWN
+    return _ZERO_BATCHIMS[zeros] if zeros < len(_ZERO_BATCHIMS) else UNKNOWN
 
 
 def _is_date(groups: list[str]) -> bool:

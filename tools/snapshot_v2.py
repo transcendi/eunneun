@@ -121,8 +121,8 @@ def score_setting(setting: str, cases: dict[str, Any]) -> dict[str, Any]:
             return ko.attach(word, josa, reading=reading)
 
         (undefined if row[0] == "undefined" else words).append([call(attach, k) for k in pairs])
-    finals = cases["coverage_words"]
-    coverage_words = [finals["none"], finals["other"], finals["rieul"]]
+    by_batchim = cases["coverage_words"]
+    coverage_words = [by_batchim["none"], by_batchim["other"], by_batchim["rieul"]]
     raw = {
         "name": f"py-eunneun ({setting})",
         "lang": "python",

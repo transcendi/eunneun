@@ -5,24 +5,24 @@ from pathlib import Path
 
 import pytest
 
-from eunneun import Eunneun, Final, Grade, Judgment, Source, _lexicon_data, attach, judge
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, _lexicon_data, attach, judge
 from eunneun import _lexicon as lexicon
-from eunneun._english import _word_final  # pyright: ignore[reportPrivateUsage]
-from eunneun._types import FINALS
+from eunneun._english import _word_batchim  # pyright: ignore[reportPrivateUsage]
+from eunneun._types import BATCHIMS
 
-UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
-def final_of(reading: str) -> Final:
+def batchim_of(reading: str) -> Batchim:
     """구현과 다른 방법(NFD 분해 결과)으로 구한 끝소리."""
     jamo = unicodedata.normalize("NFD", reading[-1])
     if len(jamo) == 2:
-        return Final.NONE
-    return Final.RIEUL if jamo[2] == "\u11af" else Final.OTHER
+        return Batchim.NONE
+    return Batchim.RIEUL if jamo[2] == "\u11af" else Batchim.OTHER
 
 
 def estimated(reading: str, source: Source) -> Judgment:
-    return Judgment(final_of(reading), Grade.ESTIMATED, source)
+    return Judgment(batchim_of(reading), Grade.ESTIMATED, source)
 
 
 # ── 철자 규칙 ───────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ def test_spelling_rule(rule: str, right: dict[str, str], wrong: dict[str, str]) 
         assert judge(word) == estimated(reading, Source.ENGLISH), word
     for word, reading in wrong.items():
         # 규칙만으로는 틀린다
-        assert FINALS[_word_final(word.lower())] is not final_of(reading), word
+        assert BATCHIMS[_word_batchim(word.lower())] is not batchim_of(reading), word
 
 
 def test_common_words_the_rules_get_wrong_are_in_the_lexicon() -> None:
@@ -115,7 +115,7 @@ def test_common_words_the_rules_get_wrong_are_in_the_lexicon() -> None:
     for _, _, wrong in RULES:
         for word, reading in wrong.items():
             if word in known:
-                expected = Judgment(final_of(reading), Grade.CERTAIN, Source.DICTIONARY)
+                expected = Judgment(batchim_of(reading), Grade.CERTAIN, Source.DICTIONARY)
                 assert judge(word) == expected
             else:
                 assert judge(word).grade is Grade.ESTIMATED
@@ -164,7 +164,7 @@ def test_letter_names() -> None:
     ]
     for letter, name in zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", names, strict=True):
         assert judge(letter) == estimated(name, Source.ACRONYM), letter
-        assert judge(letter.lower()).final is final_of(name), letter
+        assert judge(letter.lower()).batchim is batchim_of(name), letter
         assert judge("X" + letter) == estimated(name, Source.ACRONYM), letter
 
 
@@ -240,7 +240,7 @@ def test_word_in_capitals(word: str, reading: str) -> None:
 def test_words_that_the_case_rule_gets_wrong(word: str, reading: str) -> None:
     judgment = judge(word)
     assert judgment.grade is Grade.ESTIMATED
-    assert judgment.final is not final_of(reading)
+    assert judgment.batchim is not batchim_of(reading)
 
 
 @pytest.mark.parametrize(
@@ -496,12 +496,12 @@ def test_number_after_letters_and_a_mark_is_estimated(word: str, reading: str) -
     "word", ["Apple, 3", "Apple,3", "Apple; 3", "Apple...3", "Apple… 3", "<b>Apple</b>, 3"]
 )
 def test_number_after_a_phrase_is_read_in_korean_for_sure(word: str) -> None:
-    assert judge(word) == Judgment(Final.OTHER, Grade.CERTAIN, Source.NUMBER)
+    assert judge(word) == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.NUMBER)
 
 
 def test_number_after_hangul_is_read_in_korean_for_sure() -> None:
-    assert judge("아이폰 15") == Judgment(Final.NONE, Grade.CERTAIN, Source.NUMBER)
-    assert judge("갤럭시 3") == Judgment(Final.OTHER, Grade.CERTAIN, Source.NUMBER)
+    assert judge("아이폰 15") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.NUMBER)
+    assert judge("갤럭시 3") == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.NUMBER)
     assert judge("갤럭시 S3") == estimated("스리", Source.ALNUM)
 
 
@@ -560,31 +560,31 @@ def test_lexicon_readings_are_hangul() -> None:
 def test_lexicon_entry_is_needed(
     word: str, reading: str, memo: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    expected = Judgment(final_of(reading), Grade.CERTAIN, Source.DICTIONARY)
+    expected = Judgment(batchim_of(reading), Grade.CERTAIN, Source.DICTIONARY)
     assert judge(word) == expected
     # 사전 없이 읽으면 다른 끝소리가 나온다. 규칙이 맞히는 말은 사전에 두지 않는다
     empty: dict[str, object] = {}
     monkeypatch.setattr(lexicon, "_tables", (empty, empty))
     without = judge(word)
     assert without.grade is Grade.ESTIMATED
-    assert without.final is not expected.final
+    assert without.batchim is not expected.batchim
 
 
 def test_lowercase_key_matches_any_case() -> None:
     for word in ("type", "Type", "TYPE", "tYpE"):
-        assert judge(word) == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
+        assert judge(word) == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.DICTIONARY)
 
 
 def test_key_with_capitals_matches_only_as_written() -> None:
-    assert judge("GET") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("GET") == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.DICTIONARY)
     assert judge("get") == estimated("겟", Source.ENGLISH)
     assert judge("Get") == estimated("겟", Source.ENGLISH)
-    assert judge("ZIP") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("ZIP") == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.DICTIONARY)
     assert judge("zip") == estimated("집", Source.ENGLISH)
-    assert judge("NET") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("NET") == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.DICTIONARY)
     assert judge(".NET") == judge("ASP.NET") == judge("NET")
     # 글자로 읽는 대문자 꼴만 틀리고 나머지는 규칙이 맞힌다
-    assert judge("AIR") == Judgment(Final.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("AIR") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.DICTIONARY)
     assert judge("air") == judge("Air") == estimated("에어", Source.ENGLISH)
 
 
@@ -655,7 +655,7 @@ def test_lexicon_is_used_when_the_word_is_not_split(word: str) -> None:
     ],
 )
 def test_lexicon_words_by_kind(word: str, reading: str) -> None:
-    assert judge(word) == Judgment(final_of(reading), Grade.CERTAIN, Source.DICTIONARY)
+    assert judge(word) == Judgment(batchim_of(reading), Grade.CERTAIN, Source.DICTIONARY)
 
 
 def test_words_read_in_more_than_one_way_are_not_in_the_lexicon() -> None:
@@ -674,21 +674,22 @@ def test_same_word_can_differ_by_case(monkeypatch: pytest.MonkeyPatch) -> None:
         ("it", "잇", "낱말"),
         ("Polish", "폴리시", ""),
     ]
-    assert judge("IT") == Judgment(Final.NONE, Grade.CERTAIN, Source.DICTIONARY)
-    assert judge("it") == judge("It") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("IT") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("it") == judge("It") == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.DICTIONARY)
     assert judge("Polish").source is Source.DICTIONARY
     assert judge("polish").source is Source.ENGLISH
 
 
 def test_readings_of_the_instance_come_before_the_lexicon() -> None:
     ko = Eunneun(readings={"type": "타이프", "google": "구그"})
-    assert ko.judge("type") == Judgment(Final.NONE, Grade.CERTAIN, Source.DICTIONARY)
-    assert ko.judge("Google").final is Final.NONE
-    assert judge("type").final is Final.OTHER
+    assert ko.judge("type") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.READINGS)
+    assert judge("type").source is Source.DICTIONARY
+    assert ko.judge("Google").batchim is Batchim.NONE
+    assert judge("type").batchim is Batchim.OTHER
 
 
 def test_reading_given_to_the_call_comes_first() -> None:
-    assert judge("type", reading="타이프") == Judgment(Final.NONE, Grade.CERTAIN, Source.GIVEN)
+    assert judge("type", reading="타이프") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.GIVEN)
 
 
 def test_lexicon_text_is_the_lines_as_written() -> None:
