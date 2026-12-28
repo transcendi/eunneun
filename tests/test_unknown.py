@@ -150,12 +150,14 @@ def test_unknown_option_value(options: dict[str, object]) -> None:
 @pytest.mark.parametrize("value", ["false", "False", "", 0, 1, None, []], ids=repr)
 def test_switch_must_be_a_bool(option: str, value: Any) -> None:
     # 환경 변수의 "false"를 참으로 받으면 끈 줄 알았던 것이 켜져 있다
+    options: dict[str, Any] = {option: value}
     with pytest.raises(TypeError, match=f"^{option}는 True나 False여야 한다: ") as caught:
-        Eunneun(**{option: value})
+        Eunneun(**options)
     assert type(caught.value) is TypeError
     assert type(value).__name__ in str(caught.value)
     for switch in (True, False):
-        assert Eunneun(**{option: switch}).attach("책", "은/는") == "책은"
+        options[option] = switch
+        assert Eunneun(**options).attach("책", "은/는") == "책은"
 
 
 def test_option_values_match_the_types() -> None:
