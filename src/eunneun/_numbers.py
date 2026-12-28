@@ -283,8 +283,12 @@ def _continues_number(lead: str, gap: str, number: str) -> bool:
     previous = lead[len(lead.rstrip(DIGITS)) :]
     if not previous:
         return False
-    if gap.rstrip()[-1:] in tuple("/:\u2044\u2215\u2236"):
+    mark = gap.rstrip()[-1:]
+    if mark in ("/", "\u2044", "\u2215"):
         return True
+    if mark in (":", "\u2236"):
+        # 시각이 아니면 비율(3 : 2)이나 이름표(2024: 100)라 뒤의 수를 그대로 읽는다
+        return len(previous) <= 2 and len(number) == 2 and number < "60"
     # 바로 앞의 숫자와 월-일이나 연-월의 꼴이면 그 앞의 연도는 볼 것 없이 날짜다
     if gap in (". ", " . "):
         return _is_date([previous, *number.split(".")])
