@@ -3,6 +3,7 @@
 import json
 import unicodedata
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -11,9 +12,11 @@ from eunneun._josa import (
     AMBIGUOUS_FORMS,
     BOTH_STYLES,
     INVARIANT_FORMS,
+    MAX_NOTATION,
     WITHOUT_FINAL_FORMS,
     resolve_josa,
 )
+from eunneun._typing import CommonJosa
 
 CASES = json.loads(
     (Path(__file__).parent.parent / "vectors" / "v2" / "cases.json").read_text(encoding="utf-8")
@@ -33,6 +36,8 @@ PAIRS = [
     ("이어서", "여서", "이어서"),
     ("이었습니다", "였습니다", "이었습니다"),
 ]
+# 이름 뒤의 '이' + 가/는(영숙이가). 이/가나 은/는과 헷갈리므로 쌍으로 적을 때만 받는다
+ONLY_AS_PAIRS = ("이가", "이는")
 
 
 def forms(josa: str | tuple[str, str]) -> tuple[str, str, str]:
@@ -138,7 +143,11 @@ def test_error_keeps_the_notation_as_given() -> None:
 
 @pytest.mark.parametrize("pair", PAIRS, ids="/".join)
 def test_with_final_form_alone(pair: tuple[str, str, str]) -> None:
-    assert forms(pair[0]) == pair
+    if pair[0] in ONLY_AS_PAIRS:
+        with pytest.raises(JosaNotationError):
+            resolve_josa(pair[0])
+    else:
+        assert forms(pair[0]) == pair
 
 
 @pytest.mark.parametrize("without_final", WITHOUT_FINAL_FORMS)
@@ -168,18 +177,73 @@ def test_without_final_form_alone(without_final: str) -> None:
         ("이에요", ("이에요", "예요", "이에요")),
         ("이어야", ("이어야", "여야", "이어야")),
         # 이름 뒤의 '이'
-        ("이가", ("이가", "가", "이가")),
         ("이에게", ("이에게", "에게", "이에게")),
+        ("이한테는", ("이한테는", "한테는", "이한테는")),
+        # 알려진 조사를 이어 적은 꼴
+        ("은요", ("은요", "는요", "은요")),
+        ("과도", ("과도", "와도", "과도")),
+        ("로서", ("으로서", "로서", "로서")),
+        ("으로써", ("으로써", "로써", "로써")),
+        ("로부터는", ("으로부터는", "로부터는", "로부터는")),
+        ("으로라도", ("으로라도", "로라도", "로라도")),
+        ("으론", ("으론", "론", "론")),
+        ("이라고까지", ("이라고까지", "라고까지", "이라고까지")),
+        ("이었습니다만", ("이었습니다만", "였습니다만", "이었습니다만")),
         # 불변 조사 뒤에 글자가 이어진 꼴
         ("에서는", ("에서는", "에서는", "에서는")),
         ("까지도", ("까지도", "까지도", "까지도")),
         ("에게서", ("에게서", "에게서", "에게서")),
         ("만으로는", ("만으로는", "만으로는", "만으로는")),
         ("입니다만", ("입니다만", "입니다만", "입니다만")),
+        ("에서부터는", ("에서부터는", "에서부터는", "에서부터는")),
+        ("에게로", ("에게로", "에게로", "에게로")),
+        ("에선", ("에선", "에선", "에선")),
+        ("에다가", ("에다가", "에다가", "에다가")),
+        # 뒤에 이어 적는 조사는 앞 조각의 받침에 맞는 형태다
+        ("만은", ("만은", "만은", "만은")),
+        ("까지가", ("까지가", "까지가", "까지가")),
+        ("뿐이다", ("뿐이다", "뿐이다", "뿐이다")),
+        ("만으론", ("만으론", "만으론", "만으론")),
+        ("에서야", ("에서야", "에서야", "에서야")),
+        ("까지야", ("까지야", "까지야", "까지야")),
+        ("보다야", ("보다야", "보다야", "보다야")),
+        ("대로만", ("대로만", "대로만", "대로만")),
+        ("로든", ("으로든", "로든", "로든")),
+        ("으로든", ("으로든", "로든", "로든")),
+        ("로든지", ("으로든지", "로든지", "로든지")),
+        ("으로든지", ("으로든지", "로든지", "로든지")),
+        ("로선", ("으로선", "로선", "로선")),
+        ("으로선", ("으로선", "로선", "로선")),
+        ("거나", ("이거나", "거나", "이거나")),
+        ("이거나", ("이거나", "거나", "이거나")),
+        ("라며", ("이라며", "라며", "이라며")),
+        ("이라며", ("이라며", "라며", "이라며")),
+        ("라고는", ("이라고는", "라고는", "이라고는")),
+        ("만이라도", ("만이라도", "만이라도", "만이라도")),
     ],
 )
 def test_one_form(form: str, expected: tuple[str, str, str]) -> None:
     assert forms(form) == expected
+
+
+def test_joined_josa_after_each_final() -> None:
+    expected = {
+        "로든": "책으로든 사과로든 물로든",
+        "로든지": "책으로든지 사과로든지 물로든지",
+        "으로든지": "책으로든지 사과로든지 물로든지",
+        "로선": "책으로선 사과로선 물로선",
+        "만으론": "책만으론 사과만으론 물만으론",
+        "에서야": "책에서야 사과에서야 물에서야",
+        "까지야": "책까지야 사과까지야 물까지야",
+        "보다야": "책보다야 사과보다야 물보다야",
+        "대로만": "책대로만 사과대로만 물대로만",
+        "거나": "책이거나 사과거나 물이거나",
+        "라며": "책이라며 사과라며 물이라며",
+        "라고는": "책이라고는 사과라고는 물이라고는",
+    }
+    for josa, text in expected.items():
+        assert " ".join(attach(word, josa) for word in ("책", "사과", "물")) == text
+        assert Eunneun().format(f"{{:{josa}}} {{:{josa}}} {{:{josa}}}", "책", "사과", "물") == text
 
 
 def test_rieul_rule_looks_at_the_form_not_the_name() -> None:
@@ -197,6 +261,88 @@ def test_tuple_can_name_any_pair() -> None:
 
 
 # ── 받지 않는 표기 ──────────────────────────────────────────────────────────
+
+# 조사로 시작하지만 조사가 아닌 낱말과, 앞 조각의 받침에 맞지 않게 이어 적은 꼴
+NOT_JOSA = [
+    *("은행", "은하", "은서", "는개", "이름", "이유", "이가격", "이어폰", "이어달리기", "이었가격"),
+    *("가격", "을지로", "과자", "과학", "과일", "와인", "아이", "로마", "로봇", "으로봇", "론리"),
+    *(
+        "에어컨",
+        "에러",
+        "도서",
+        "도시",
+        "도로",
+        "만화",
+        "만두",
+        "의자",
+        "의사",
+        "부터미널",
+        "보고서",
+    ),
+    *("까지은", "만는", "뿐가", "에서은", "만라도", "까지이다", "이라고라고", "이나무"),
+    # 이름 뒤의 '이'에 받침에 따라 바뀌는 조사가 붙은 꼴
+    *("이가", "이는", "이를", "이와", "이로"),
+]
+
+
+@pytest.mark.parametrize("form", NOT_JOSA)
+def test_word_that_starts_like_a_josa(form: str) -> None:
+    ko = Eunneun()
+    for function, arguments in (
+        (attach, ("사과", form)),
+        (pick, ("책", form)),
+        (ko.format, ("{:" + form + "}", "사과")),
+    ):
+        with pytest.raises(JosaNotationError, match="쌍으로 적는다") as caught:
+            function(*arguments)
+        assert caught.value.josa == form
+
+
+def test_pairs_and_tuples_are_still_read_by_rule() -> None:
+    # 한 형태로 받지 않는 글도 쌍이나 튜플로 적으면 받는다
+    assert attach("사과", "은행/는행") == "사과는행"
+    assert attach("사과", "이름/름") == "사과름"
+    assert attach("사과", "(이)라며") == "사과라며"
+    assert attach("사과", "이가/가") == "사과가"
+    assert attach("사과", ("에설랑", "에설랑")) == "사과에설랑"
+
+
+@pytest.mark.parametrize("filler", ["가", "은", "요", "까지로", ")", "(은)", "/", "\u1100"])
+def test_notation_length_is_limited(filler: str) -> None:
+    for start in ("", "(은)", "은(는)", "은/는"):
+        longest = (start + filler * MAX_NOTATION)[:MAX_NOTATION]
+        with pytest.raises(JosaNotationError) as caught:
+            resolve_josa(longest + "가")
+        assert "너무 길다" in str(caught.value)
+        # 긴 입력은 메시지가 아니라 속성에만 싣는다
+        assert len(str(caught.value)) < 100
+        assert caught.value.josa == longest + "가"
+        try:
+            resolve_josa(longest)
+        except JosaNotationError as error:
+            assert "너무 길다" not in str(error)
+
+
+def test_length_limit_is_100() -> None:
+    # 문서에 적은 숫자다. MAX_NOTATION을 바꾸면 여기와 문서도 함께 바꾼다
+    longest = "(은)는" + "가" * 96
+    assert len(longest) == 100
+    assert forms(longest) == ("은" + "가" * 96, "는" + "가" * 96, "은" + "가" * 96)
+    assert forms(("가" * 100, "나" * 100)) == ("가" * 100, "나" * 100, "가" * 100)
+    for longer in (longest + "가", ("가" * 101, "나"), ("가", "나" * 101)):
+        with pytest.raises(JosaNotationError, match=r"너무 길다: 101자\. 100자까지"):
+            resolve_josa(longer)
+
+
+def test_length_limit_applies_to_tuples_and_format() -> None:
+    longest = "가" * MAX_NOTATION
+    assert forms((longest, "가")) == (longest, "가", longest)
+    for pair in ((longest + "가", "가"), ("가", longest + "가")):
+        with pytest.raises(JosaNotationError, match="너무 길다") as caught:
+            resolve_josa(pair)
+        assert caught.value.josa == pair
+    with pytest.raises(JosaNotationError, match="너무 길다"):
+        Eunneun().format("{:(은)" + longest + "}", "책")
 
 
 @pytest.mark.parametrize(
@@ -237,7 +383,7 @@ def test_tuple_can_name_any_pair() -> None:
         "으면",
         "가는",
         "아니다",
-        "라고는",
+        "라고도",
         "였습니다",
         "어요",
         "요",
@@ -288,6 +434,22 @@ def test_misleading_notation_says_what_to_write(josa: str, instead: str) -> None
         attach("책", josa)
 
 
+def test_message_works_for_functions_and_templates() -> None:
+    # 포맷 문자열에는 튜플을 적을 수 없다. 두 경로에서 할 일을 다 알려 준다
+    for form in ("까지서", "관/완"):
+        with pytest.raises(JosaNotationError) as by_function:
+            attach("책", form)
+        with pytest.raises(JosaNotationError) as by_format:
+            Eunneun().format("{:" + form + "}", "책")
+        assert str(by_function.value) == str(by_format.value)
+        assert "튜플" in str(by_format.value)
+        assert "포맷 문자열에는" in str(by_format.value)
+    # 메시지대로 하면 된다
+    assert attach("책", ("까지서", "까지서")) == "책까지서"
+    assert Eunneun().format("{}까지서", "책") == "책까지서"
+    assert Eunneun().format("{}", attach("책", ("관", "완"))) == "책관"
+
+
 # ── 내장 목록 ───────────────────────────────────────────────────────────────
 
 
@@ -314,7 +476,18 @@ def test_built_in_lists_cover_the_vectors() -> None:
         "와는",
     }
     without_forms = {without for _, without, _ in COVERAGE}
+    # 벡터에는 없지만 흔해서 목록에 둔 것
+    without_forms |= {"거나", "라며", "라고는"}
     assert without_forms == by_rule | set(WITHOUT_FINAL_FORMS) | set(AMBIGUOUS_FORMS)
+
+
+def test_completion_list_is_every_josa_in_the_vectors() -> None:
+    # 편집기 자동 완성에 뜨는 표기(I4). 전부 `받침형/무받침형`으로 적고 실제로 받는다
+    listed: tuple[str, ...] = get_args(CommonJosa)
+    assert sorted(listed) == sorted(f"{a}/{b}" for a, b, _ in COVERAGE)
+    for notation in listed:
+        josa = resolve_josa(notation)
+        assert f"{josa.with_final}/{josa.without_final}" == notation
 
 
 # ── 병기 표기 ───────────────────────────────────────────────────────────────
@@ -348,6 +521,6 @@ def test_notation_cache_is_bounded() -> None:
         maxsize = cache.cache_info().maxsize
         assert maxsize is not None
         for i in range(maxsize + 10):
-            resolve_josa("은" + chr(ord("가") + i))
+            resolve_josa("은{0}/는{0}".format(chr(ord("가") + i)))
             resolve_josa(("은", chr(ord("가") + i)))
         assert cache.cache_info().currsize == maxsize

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ._dictionary import ReadingTable, verdict_from
+from ._dictionary import ReadingTable, letter_at, verdict_from
 from ._errors import ForewordTypeError, UnknownForewordError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
@@ -156,15 +156,18 @@ class Eunneun:
         """
         if text is None:
             return self._choose(before, josa, None, foreword=before[-LOOKBACK:])
-        if josa.is_subject and self._irregular:
+        # 앞의 글이 글자로 끝나면 값이 앞말 전체가 아니다(`{a}{b:이}`에 안, 나 → 안나가)
+        if josa.is_subject and self._irregular and not letter_at(before, len(before) - 1):
             irregular = irregular_subject(text)
             if irregular is not None:
                 return irregular
         # attach가 글자로 읽지 않는 수는 여기에서도 읽지 않는다. 포맷한 글에 글자가 없으면
-        # (`{x:,.0f}`) 읽는다
+        # (`{x:,.0f}`) 읽는다. 정수는 str로 바꿔도 글자가 없다. 자릿수가 많으면 바꿀 때 오류가
+        # 나므로(4,300자리 제한) 바꾸지 않는다
         unreadable = (
             not isinstance(value, str)
             and _is_not_a_number(text)
+            and not _is_written_as_int(value)
             and _is_number(value)
             and _is_not_a_number(str(value))
         )
@@ -251,6 +254,17 @@ def _is_number(value: object) -> bool:
     from fractions import Fraction
 
     return isinstance(value, (Decimal, Fraction))
+
+
+def _is_written_as_int(value: object) -> bool:
+    """`str()`이 int와 같은 정수인가. `str`을 바꾼 하위 클래스(3.10의 `IntEnum`)는 아니다."""
+    if not isinstance(value, int):
+        return False
+    kind = type(value)
+    # int의 `__str__`은 `__repr__`을 부른다. 3.11부터 IntEnum의 `__str__`은 `int.__repr__`이다
+    return kind.__str__ is int.__repr__ or (
+        kind.__str__ is int.__str__ and kind.__repr__ is int.__repr__
+    )
 
 
 def _number_to_text(word: object) -> str:
