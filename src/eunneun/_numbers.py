@@ -209,7 +209,7 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
         joined = not any(map(str.isspace, gap)) and (marks or before[-1] != ">")
         if joined or _continues_number(lead, gap, number) or _ends_date_range(lead, gap, number):
             return UNREADABLE
-    if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] in "~-" and _is_day(number):
+    if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
         return UNREADABLE  # 24.(화) ~ 25. 요일 앞의 한글까지만 남은 글이라 날짜는 보지 못한다
     if not _is_foreign(last) and last != "#" and (not last or category(last) != "Sc"):
         return verdict
