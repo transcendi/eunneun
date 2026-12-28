@@ -18,7 +18,7 @@ def test_import_does_not_load_heavy_modules(statement: str) -> None:
     modules = HEAVY + LAZY
     code = f"import sys, eunneun; {statement}; print([m for m in {modules!r} if m in sys.modules])"
     result = subprocess.run(
-        [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
+        [sys.executable, "-W", "error", "-c", code], capture_output=True, encoding="utf-8"
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
@@ -31,7 +31,9 @@ def test_format_does_not_load_what_it_does_not_need() -> None:
         "if m in sys.modules])"
     )
     result = subprocess.run(
-        [sys.executable, "-W", "error", "-X", "utf8", "-c", code], capture_output=True, text=True
+        [sys.executable, "-W", "error", "-X", "utf8", "-c", code],
+        capture_output=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
@@ -52,7 +54,7 @@ states.append(loaded())
 print(*(value for state in states for value in state))
 """
     result = subprocess.run(
-        [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
+        [sys.executable, "-W", "error", "-c", code], capture_output=True, encoding="utf-8"
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["False"] * 4 + ["True"] * 2
@@ -65,7 +67,11 @@ def test_import_time() -> None:
         "print(time.perf_counter() - start)"
     )
     seconds = [
-        float(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout)
+        float(
+            subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, encoding="utf-8"
+            ).stdout
+        )
         for _ in range(5)
     ]
     assert min(seconds) < 0.1
