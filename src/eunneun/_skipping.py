@@ -55,6 +55,13 @@ _ELEMENTS_WITH_BOOLEAN = frozenset(
         *("optgroup", "option", "script", "select", "textarea", "track", "video"),
     )
 )
+# 낱말의 일부를 감싸 글자 모양만 바꾸는 요소. 줄이나 칸을 나누는 요소(br, td, li 등)는 아니다
+_INLINE_ELEMENTS = frozenset(
+    (
+        *("a", "abbr", "b", "cite", "code", "del", "dfn", "em", "font", "i", "ins", "kbd", "mark"),
+        *("q", "s", "small", "span", "strike", "strong", "sub", "sup", "tt", "u", "var", "wbr"),
+    )
+)
 
 # HTML 엔티티의 `&`부터 `;` 앞까지의 길이 상한. 가장 긴 이름이 31자다
 MAX_ENTITY = 32
@@ -338,6 +345,37 @@ def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
     if opening < 0:
         return None if limit > start else -1
     return opening if _is_tag(word[opening + 1 : close]) else -1
+
+
+def is_split_word(word: str, start: int, at: int, end: int) -> bool:
+    """영문 `word[at:end]`가 태그나 강조 기호로 나뉜 낱말의 뒷부분인가(`<b>tool</b>kit`).
+
+    `at`에서 `WINDOW`까지만 되돌아본다. 강조 기호는 짝이 있어야 한다. 짝이 없으면 곱하기나 범위다
+    (`login~logout`). 낱말 안의 `_`는 마크다운에서도 강조가 아니라 낱말을 잇는 기호다(`user_type`).
+    """
+    floor = max(start, at - WINDOW)
+    i = at
+    while i > floor:
+        char = word[i - 1]
+        if char == ">":
+            opening = _open_tag(word, i - 1, floor, floor)
+            if opening is None or opening < 0:
+                return False
+            name = word[opening + 1 : i - 1].strip("/").split(None, 1)[:1]
+            if not name or name[0].lower() not in _INLINE_ELEMENTS:
+                return False
+            i = opening
+        elif char in "*~":
+            opening = i - 1
+            while opening > floor and word[opening - 1] == char:
+                opening -= 1
+            mark = word[opening:i]
+            if mark not in word[floor:opening] and mark not in word[end : end + WINDOW]:
+                return False
+            i = opening
+        else:
+            return i < at and char.isascii() and char.isalpha()
+    return False
 
 
 def _may_be_title(word: str, opening: int, close: int) -> bool:

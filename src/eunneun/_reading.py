@@ -18,7 +18,16 @@ from ._numbers import (
     read_symbol,
     read_unit,
 )
-from ._skipping import LOOKBACK, MAX_ENTITY, WINDOW, enclosed, find_end, find_entity, is_silent
+from ._skipping import (
+    LOOKBACK,
+    MAX_ENTITY,
+    WINDOW,
+    enclosed,
+    find_end,
+    find_entity,
+    is_silent,
+    is_split_word,
+)
 from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # 끝소리 → 판정 값. 한글로 끝나지 않으면(UNKNOWN) 읽지 못한 것이다.
@@ -37,6 +46,8 @@ _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 REACH = 2 * LOOKBACK
 # 닫는 따옴표 → 여는 따옴표
 _QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
+# 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
+_MARKUP_ENDS = frozenset(">*~")
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
@@ -99,7 +110,7 @@ def _read_at(word: str, start: int, end: int) -> Verdict:
     if last in DIGITS:
         return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text)
     if last in _ASCII_LETTERS:
-        return _read_letters(text)
+        return _read_letters(text, word, start, end)
     if last in SYMBOLS:
         return read_symbol(text)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
@@ -117,12 +128,22 @@ def _has_inch_mark(word: str, start: int, end: int) -> bool:
     return mark not in before and _QUOTES[mark] not in before
 
 
-def _read_letters(text: str) -> Verdict:
-    """영문으로 끝나는 글. 숫자 뒤의 단위가 아니면 영어 단어나 약어로 읽는다."""
-    start = english_start(text)
-    if start < 0:
+def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:
+    """영문으로 끝나는 글. 숫자 뒤의 단위가 아니면 영어 단어나 약어로 읽는다.
+
+    `text`는 `word[start:end]`의 끝부분을 읽기 좋게 푼 글이다.
+    """
+    at = english_start(text)
+    if at < 0:
         return UNREADABLE
-    return read_unit(text[:start], text[start:]) or read_english(text[start:])
+    token = text[at:]
+    # 태그나 강조 기호로 나뉜 낱말의 뒷부분은 홀로 쓰는 낱말이 아니다(`<b>tool</b>kit`)
+    is_part = (
+        at > 0
+        and text[at - 1] in _MARKUP_ENDS
+        and is_split_word(word, start, end - len(token), end)
+    )
+    return read_unit(text[:at], token) or read_english(token, is_part)
 
 
 # ── ASCII와 한글 음절이 아닌 글자 ───────────────────────────────────────────

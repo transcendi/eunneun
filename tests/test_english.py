@@ -520,6 +520,39 @@ def test_lexicon_matches_the_whole_token_only() -> None:
     assert judge("subtype").source is Source.ENGLISH
 
 
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("<b>tool</b>kit", "tool<b>kit</b>", "<b>tool</b><i>kit</i>", "<b><i>tool</i></b>kit"),
+        *("**tool**kit", "tool**kit**", "*tool*kit", "~~tool~~kit", "***tool***kit"),
+        *('<span class="hit">tool</span>kit!', "새 <b>tool</b>kit", "'**tool**kit'"),
+        *("tool<wbr>kit", "**<b>tool</b>**kit"),
+    ],
+)
+def test_lexicon_is_not_used_for_the_rest_of_a_split_word(word: str) -> None:
+    # 화면에 보이는 낱말은 toolkit(툴킷)이다. kit(키트)의 발음을 쓰면 확실 등급으로 틀린다
+    assert judge(word) == judge("toolkit")
+    assert judge(word).grade is Grade.ESTIMATED
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 낱말이 나뉘지 않았다
+        *("<b>kit</b>", "**kit**", "<b>tool</b> kit", "**tool** **kit**", "<b>툴</b>kit"),
+        *("2**kit**", "tool<Big Fish>kit"),
+        # 줄이나 칸이 나뉜다
+        *("tool<br>kit", "tool<br/>kit", "<td>tool</td><td>kit</td>", "tool<!-- x -->kit"),
+        # 짝이 없는 기호와 낱말을 잇는 밑줄은 강조가 아니다
+        *("tool*kit", "tool~kit", "tool_kit", "_tool_kit", "tool->kit"),
+        *("tool-kit", "Tool Kit"),
+    ],
+)
+def test_lexicon_is_used_when_the_word_is_not_split(word: str) -> None:
+    assert judge(word) == judge("kit")
+    assert judge(word).grade is Grade.CERTAIN
+
+
 def test_same_word_can_differ_by_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "lexicon.txt"
     path.write_text("# 설명\n\nIT 아이티 글자\nit 잇 낱말\nPolish 폴리시\n", encoding="utf-8")
