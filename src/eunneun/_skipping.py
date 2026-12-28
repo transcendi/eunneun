@@ -36,15 +36,46 @@ _SHAPES = ((0x2190, 0x21FF), (0x25A0, 0x25FF), (0x27F0, 0x27FF), (0x2900, 0x297F
 _INVISIBLE_MARKS = ((0x034F, 0x034F), (0x180B, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 _OPENING = {"(": ")", "[": "]", "{": "}", "（": ")", "［": "]", "｛": "}"}
+_BRACKETS = frozenset("()[]{}")
 _CLOSING = {")": ")", "]": "]", "}": "}", "）": ")", "］": "]", "｝": "}"}
 
-# 닫는 태그가 없는 HTML 요소. 끝에 있어도 여는 태그로 보지 않는다
-_VOID_ELEMENTS = frozenset(
+# 이름만 적어도 HTML 태그로 보는 요소. 닫는 태그가 없는 요소 가운데 제목이나 낱말로도 쓰는 이름
+# (link, source, track 등)은 뺀다
+_BARE_ELEMENTS = frozenset(("br", "hr", "img", "wbr"))
+# 값 없이 적는 속성과 그것을 쓰는 요소(`<input disabled>`). 소문자로 적은 것만 태그로 본다
+_BOOLEAN_ATTRIBUTES = frozenset(
     (
-        *("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param"),
-        *("source", "track", "wbr"),
+        *("allowfullscreen", "async", "autofocus", "autoplay", "checked", "controls", "default"),
+        *("defer", "disabled", "loop", "multiple", "muted", "novalidate", "open", "playsinline"),
+        *("readonly", "required", "reversed", "selected"),
     )
 )
+_ELEMENTS_WITH_BOOLEAN = frozenset(
+    (
+        *("audio", "button", "details", "dialog", "fieldset", "form", "iframe", "input", "ol"),
+        *("optgroup", "option", "script", "select", "textarea", "track", "video"),
+    )
+)
+# 낱말의 일부를 감싸 글자 모양만 바꾸는 요소. 줄이나 칸을 나누는 요소(br, td, li 등)와 지운 글을
+# 나타내는 요소(del, s, strike)는 아니다
+_INLINE_ELEMENTS = frozenset(
+    (
+        *("a", "abbr", "b", "cite", "code", "dfn", "em", "font", "i", "ins", "kbd", "mark", "q"),
+        *("small", "span", "strong", "sub", "sup", "tt", "u", "var", "wbr"),
+    )
+)
+
+# HTML 엔티티의 `&`부터 `;` 앞까지의 길이 상한. 가장 긴 이름이 31자다
+MAX_ENTITY = 32
+# 건너뛰는 이름 있는 엔티티 → 뜻하는 글자. 따옴표, 공백, 문장부호, 상표 표시다
+_SILENT_ENTITIES = {
+    **{"quot": '"', "apos": "'", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”"},
+    **{"sbquo": "‚", "bdquo": "„", "laquo": "«", "raquo": "»", "lsaquo": "‹", "rsaquo": "›"},
+    **{"nbsp": "\u00a0", "ensp": "\u2002", "emsp": "\u2003", "thinsp": "\u2009"},
+    **{"zwnj": "\u200c", "zwj": "\u200d", "lrm": "\u200e", "rlm": "\u200f", "shy": "\u00ad"},
+    **{"hellip": "…", "middot": "·", "bull": "•", "ndash": "–", "mdash": "—"},
+    **{"copy": "©", "reg": "®", "trade": "™"},
+}
 
 # 읽을 자리가 없다. 읽을 것이 없거나 상한을 넘었다
 _NOWHERE = (0, 0)
@@ -62,8 +93,8 @@ def is_silent(char: str) -> bool:
     if kind[0] == "M":
         return _is_in(char, _INVISIBLE_MARKS)
     if kind == "Cn":
-        # 이 Python의 유니코드 표보다 새로운 이모지. 버전마다 결과가 달라지지 않게 한다
-        return _is_in(char, ((0x1F000, 0x1FAFF),))
+        # 이 Python의 유니코드 표보다 새로운 이모지와 그림 기호. 버전마다 결과가 달라지지 않게 한다
+        return _is_in(char, ((0x1F000, 0x1FBFF),))
     if kind not in _SILENT_CATEGORIES and kind not in ("So", "Sm"):
         return False
     plain = normalize("NFKC", char)
@@ -99,13 +130,19 @@ def find_end(word: str) -> tuple[int, int]:
     닫는 괄호와 태그는 짝을 찾아 통째로 건너뛴다. 건너뛰고 남는 것이 없으면 가장 앞쪽 덩어리의 안을
     같은 방법으로 본다. 시작은 앞말의 처음이거나 들어간 덩어리의 처음이다.
 
+    HTML 엔티티는 따옴표와 공백처럼 소리 나지 않는 글자를 뜻할 때만 건너뛴다(`&quot;책&quot;`).
+
     마크다운 링크는 건너뛰지 않고 대괄호 안을 본다. 공백 뒤의 대괄호는 앞의 말에 붙인 설명인지
     (`책 [도서]`) 따로 읽는 말인지(`공지 [사과]`) 알 수 없으므로, 앞에 다른 말이 있으면 읽지 않는다.
-    닫는 태그가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
+    태그라는 표시가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
+    주소(`홍길동 <a@b.com>`)는 제목일 수 없으므로 건너뛴다.
     """
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
+    # 이 호출이 훑은 자리의 기록. 겹치거나 이어진 괄호마다 같은 글자를 다시 훑지 않는다
     pairs: dict[int, int] = {}
+    blanks: dict[int, int] = {}
+    passed: dict[int, int] = {}
     while True:
         inside: tuple[int, int] = _NOWHERE
         unsure = False  # 공백 뒤의 대괄호나 제목일 수 있는 여는 태그 꼴을 건너뛰었다
@@ -117,6 +154,15 @@ def find_end(word: str) -> tuple[int, int]:
             elif char == ">":
                 opening = _open_tag(word, end - 1, start, limit)
             elif is_silent(char):
+                # 엔티티의 이름은 ASCII다. `책;`에서는 찾지 않는다
+                if char == ";" and word[end - 2 : end - 1].isascii():
+                    entity, meaning = find_entity(word, end - 1, start)
+                    if entity >= 0:
+                        if not meaning:
+                            # 소리 나거나 무엇인지 모르는 엔티티. 남겨 두고 읽지 않는다
+                            return _NOWHERE if unsure else (start, end)
+                        end = entity
+                        continue
                 end -= 1
                 continue
             elif unsure:
@@ -135,10 +181,10 @@ def find_end(word: str) -> tuple[int, int]:
             if unsure:
                 return _NOWHERE
             if char == ">":
-                # 태그의 안은 읽지 않는다. 제목일 수 있는 꼴만 덩어리로 본다
-                if _may_be_title(word, opening, end - 1):
+                # 태그의 안은 읽지 않는다. 주소와 제목일 수 있는 꼴만 덩어리로 본다
+                if _is_group(word, opening, end - 1):
                     inside = opening + 1, end - 1
-                    unsure = True
+                    unsure = not _is_address(word[opening + 1 : end - 1])
                 end = opening
                 continue
             if _CLOSING[char] == "}":
@@ -148,14 +194,14 @@ def find_end(word: str) -> tuple[int, int]:
                 text = _open_bracket(word, opening - 1, floor, pairs)
                 if text is None:
                     return _NOWHERE
-                if text >= start and _is_link(word, text, opening, end - 1):
+                if text >= start and _is_link(word, text, opening, end - 1, blanks):
                     inside = text + 1, opening - 1
                     end = start
                     break
             unsure = (
                 _CLOSING[char] == "]"
-                and _follows_space(word, opening, limit)
-                and not _is_blank(word[opening + 1 : end - 1])
+                and _follows_space(word, opening, limit, passed)
+                and not _is_blank(word, opening + 1, end - 1, blanks)
             )
             end = opening
         if end > start or inside == _NOWHERE:
@@ -199,7 +245,7 @@ def _open_bracket(word: str, close: int, floor: int, pairs: dict[int, int]) -> i
     return -1
 
 
-def _is_link(word: str, text: int, opening: int, close: int) -> bool:
+def _is_link(word: str, text: int, opening: int, close: int, blanks: dict[int, int]) -> bool:
     """`[글](주소)`인가. `text`는 `[`, `opening`은 `(`, `close`는 `)`의 자리다.
 
     `서울[수도](대한민국)`처럼 괄호 안이 주소의 꼴이 아니면 이어서 붙인 설명이다.
@@ -210,44 +256,195 @@ def _is_link(word: str, text: int, opening: int, close: int) -> bool:
     address, _, title = word[opening + 1 : close].strip().partition(" ")
     if not any(char in "/#:.?" for char in address) or title.strip()[:1] not in ("", '"', "'"):
         return False
-    return not _is_blank(word[text + 1 : opening - 1])
+    return not _is_blank(word, text + 1, opening - 1, blanks)
 
 
-def _is_blank(text: str) -> bool:
-    return all(is_silent(char) for char in text)
+def find_entity(word: str, close: int, start: int) -> tuple[int, str]:
+    """`word[close]`의 `;`로 끝나는 HTML 엔티티의 (`&`의 자리, 뜻하는 글자).
+
+    `start`보다 앞은 보지 않는다. 엔티티의 꼴이 아니면(`AT&T;`) 자리가 -1이다. 소리 나거나 무엇인지
+    모르는 엔티티(`&eacute;`, `&amp;`)면 글자가 빈 문자열이다.
+    """
+    opening = word.rfind("&", max(start, close - MAX_ENTITY), close)
+    if opening < 0:
+        return -1, ""
+    name = word[opening + 1 : close]
+    if name[:1] == "#":
+        code = _entity_code(name[1:])
+        return (opening, _silent_char(code)) if code >= 0 else (-1, "")
+    # 한 글자 이름은 없다. `R&D;`는 약어다
+    if len(name) < 2 or not (name.isascii() and name.isalnum() and name[0].isalpha()):
+        return -1, ""
+    return opening, _SILENT_ENTITIES.get(name, "")
 
 
-def _follows_space(word: str, opening: int, limit: int) -> bool:
+def _entity_code(digits: str) -> int:
+    """`&#39;`나 `&#x27;`의 코드포인트. 수가 아니면 -1이다."""
+    base = 10
+    if digits[:1] in ("x", "X"):
+        digits, base = digits[1:], 16
+    try:
+        return int(digits, base) if digits.isascii() and digits.isalnum() else -1
+    except ValueError:
+        return -1
+
+
+def _silent_char(code: int) -> str:
+    """코드포인트의 글자가 건너뛰는 글자이면 그 글자, 아니면 빈 문자열.
+
+    짝을 찾아야 하는 여는 괄호와, 브라우저가 다른 글자로 바꾸는 코드(0, 0x80 ~ 0x9F)도 뺀다.
+    """
+    if not 0 < code < 0x80 and not 0xA0 <= code <= 0x10FFFF:
+        return ""
+    char = chr(code)
+    return char if is_silent(char) and char not in _OPENING and char != "<" else ""
+
+
+def _is_blank(word: str, start: int, end: int, blanks: dict[int, int]) -> bool:
+    """`word[start:end]`가 모두 건너뛰는 글자인가.
+
+    `blanks[i] = j`는 `word[i:j]`가 모두 건너뛰는 글자라는 뜻이다. 훑은 자리마다 남긴다.
+    """
+    at = start
+    while at < end and (at in blanks or is_silent(word[at])):
+        at = blanks.get(at, at + 1)
+    if start not in blanks:
+        blanks.update(dict.fromkeys(range(start, at), at))
+    return at >= end
+
+
+def _follows_space(word: str, opening: int, limit: int, passed: dict[int, int]) -> bool:
     """여는 괄호가 공백 뒤에 있는가. 사이에 낀 따옴표와 강조 기호는 지나친다(`공지 "[사과]"`).
 
-    문장부호는 지나치지 않는다. `![글](주소)`의 느낌표는 이미지 표시다.
+    문장부호는 지나치지 않는다. `![글](주소)`의 느낌표는 이미지 표시다. `passed[i] = j`는
+    `word[j:i]`를 모두 지나친다는 뜻이다. 훑은 자리마다 남긴다.
     """
-    while opening > limit:
-        before = word[opening - 1]
+    at = opening
+    while at > limit:
+        if at in passed:
+            at = passed[at]
+            continue
+        previous, before = _char_before(word, at, limit)
         if before.isspace() or before in "!?.,:;-/\\" or not is_silent(before):
             break
-        opening -= 1
-    return word[opening - 1 : opening].isspace()
+        at = previous
+    if opening not in passed:
+        passed.update(dict.fromkeys(range(at + 1, opening + 1), at))
+    at = max(at, limit)  # 더 앞까지 지나친 기록이 있어도 덩어리의 처음을 넘지 않는다
+    return _char_before(word, at, limit)[1].isspace()
+
+
+def _char_before(word: str, at: int, limit: int) -> tuple[int, str]:
+    """`word[:at]`의 끝 글자와 그 자리. 건너뛰는 엔티티(`&nbsp;`)는 그것이 뜻하는 글자로 본다."""
+    if word[at - 1 : at] == ";":
+        entity, meaning = find_entity(word, at - 1, limit)
+        if meaning:
+            return entity, meaning
+    return at - 1, word[at - 1 : at]
 
 
 def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
-    """`>`로 끝나는 HTML 태그나 주석의 `<`. 그런 꼴이 아니면(`<사과>`, `->`) -1이다."""
+    """`>`로 끝나는 HTML 태그나 주석, 화살괄호로 감싼 주소의 `<`. 아니면(`<사과>`, `->`) -1이다."""
     opening = word.rfind("<", limit, close)
     if opening < 0:
         return None if limit > start else -1
-    return opening if _is_tag(word[opening + 1 : close]) else -1
+    content = word[opening + 1 : close]
+    return opening if _is_tag(content) or _is_address(content) else -1
 
 
-def _may_be_title(word: str, opening: int, close: int) -> bool:
-    """`<`와 `>` 사이가 홑화살괄호로 감싼 제목일 수 있는가(`<Titanic>`).
+def _is_address(content: str) -> bool:
+    """화살괄호 안의 글이 메일 주소나 URL인가(메일의 `이름 <주소>`, 마크다운의 자동 링크).
 
-    닫는 태그와 주석, 속성이 있는 태그, 닫는 태그가 없는 요소(`<br>`), 뒤에 닫는 태그가 있는
-    여는 태그는 HTML 태그로 본다.
+    `<커피@홈>`처럼 `@` 뒤가 도메인이 아니면 제목이고, 앞이 비면 부르는 말(`<@U123>`)이다. Slack의
+    링크(`<주소|글>`)는 글을 보여 주므로 주소로 보지 않는다.
     """
-    name = word[opening + 1 : close]
-    if not name.isalnum() or name.lower() in _VOID_ELEMENTS:
+    if "@" not in content and "://" not in content:
+        return False
+    if content.split() != [content] or "|" in content or ">" in content:
+        return False
+    scheme, found, host = content.partition("://")
+    if found:
+        for mark in "/?#":
+            host = host.partition(mark)[0]
+        named = scheme.isascii() and scheme.isalnum() and scheme[0].isalpha()
+        return named and host.isascii() and host[:1].isalnum()
+    name, _, domain = content.partition("@")
+    # 링크(`[글](mailto:…)`)와 플레이스홀더(`{name}@…`)는 주소가 아니다
+    if not name or not domain.isascii() or not _BRACKETS.isdisjoint(content):
+        return False
+    if name.lower().startswith("mailto:"):
+        domain = domain.partition("?")[0]
+    labels = domain.split(".")
+    return (
+        len(labels) > 1
+        and all(label.replace("-", "").isalnum() for label in labels)
+        and labels[-1].isalpha()
+    )
+
+
+def is_split_word(word: str, start: int, at: int, end: int) -> bool:
+    """영문 `word[at:end]`가 태그나 강조 기호로 나뉜 낱말의 뒷부분인가(`<b>tool</b>kit`).
+
+    `at`에서 `WINDOW`까지만 되돌아본다. 강조 기호는 `*`만 보고, 짝이 없으면 곱하기로 본다. 낱말 안의
+    `_`는 마크다운에서도 강조가 아니고(`user_type`), `~`로 감싼 것은 지운 글이다(`~~old~~type`).
+    """
+    floor = max(start, at - WINDOW)
+    i = at
+    while i > floor:
+        char = word[i - 1]
+        if char == ">":
+            opening = _open_tag(word, i - 1, floor, floor)
+            if opening is None or opening < 0:
+                return False
+            name = word[opening + 1 : i - 1].strip("/").split(None, 1)[:1]
+            if not name or name[0].lower() not in _INLINE_ELEMENTS:
+                return False
+            i = opening
+        elif char == "*":
+            opening = i - 1
+            while opening > floor and word[opening - 1] == "*":
+                opening -= 1
+            mark = word[opening:i]
+            if mark not in word[floor:opening] and mark not in word[end : end + WINDOW]:
+                return False
+            i = opening
+        else:
+            return i < at and char.isascii() and char.isalpha()
+    return False
+
+
+def _is_group(word: str, opening: int, close: int) -> bool:
+    """`<`와 `>` 사이가 태그가 아니라 화살괄호로 감싼 제목(`<Titanic>`, `<Big Fish>`)이나 주소인가.
+
+    닫는 태그와 주석, `/`로 끝나는 태그, 속성이 있는 태그, 뒤에 닫는 태그가 있는 여는 태그,
+    `<br>`처럼 홀로 쓰는 요소는 HTML 태그로 본다. 첫 낱말이 요소의 이름인지는 보지 않는다.
+    `<Time Machine>`과 `<A Star Is Born>`은 제목이다.
+    """
+    if word[opening + 1] in "/!":
+        return False
+    if word[close - 1] == "/":
+        return _is_address(word[opening + 1 : close])  # `<https://a.example/>`
+    name, *attributes = word[opening + 1 : close].split(None, 1)
+    if attributes:
+        if _is_attributes(name, attributes[0]):
+            return False
+    elif name.lower() in _BARE_ELEMENTS:
         return False
     return word.find("</" + name, close) < 0
+
+
+def _is_attributes(name: str, text: str) -> bool:
+    """요소 이름 뒤의 글이 태그의 속성인가. 값이 있으면 첫 속성만 본다.
+
+    따옴표로 감싼 값(`title="x"`)이나 소문자 이름에 붙여 적은 값(`width=10`)이 있거나, 값 없이 적는
+    속성뿐이어야 한다.
+    """
+    before, equals, value = text.partition("=")
+    if not equals:
+        return name in _ELEMENTS_WITH_BOOLEAN and _BOOLEAN_ATTRIBUTES.issuperset(text.split())
+    if value.lstrip()[:1] in ('"', "'"):
+        return True
+    return before[-1:].isalnum() and before.split()[-1].islower() and not value[:1].isspace()
 
 
 def _is_tag(content: str) -> bool:
