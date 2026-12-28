@@ -50,8 +50,8 @@ RULES: list[tuple[str, dict[str, str], dict[str, str]]] = [
         {"big": "빅", "bag": "백", "jpeg": "제이펙"},
     ),
     (
-        "b는 받침 없음, mb는 받침",
-        {"hub": "허브", "sub": "서브", "knob": "노브", "bomb": "봄", "thumb": "섬"},
+        "b는 받침 없음, mb와 mbe는 받침",
+        {"hub": "허브", "sub": "서브", "knob": "노브", "bomb": "봄", "thumb": "섬", "combe": "쿰"},
         {"web": "웹", "job": "잡", "club": "클럽", "scrub": "스크럽"},
     ),
     (

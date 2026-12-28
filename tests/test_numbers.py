@@ -7,7 +7,7 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from eunneun import Batchim, Grade, Judgment, Source, attach, format, judge, pick
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, format, judge, pick
 from eunneun._english import english_start
 from eunneun._numbers import SQUARED_UNITS, UNITS
 
@@ -574,6 +574,8 @@ def test_the_end_of_a_range_of_dates_is_not_read(word: str) -> None:
         ),
         *(("2024-12-24 -1", "일"), ("10.10.10.5 ~ 9", "구")),
         *(("사과(도서) ~ 3", "삼"), ("요금(월) - 30", "삼십"), ("2024. 12. 24.\n~ 25", "오")),
+        # 줄표는 뺄셈일 수 있다. 요일 글자로 끝나는 괄호 뒤라도 날이 될 수 없는 수면 날짜가 아니다
+        *(("12/24 - 25", "오"), ("요금(평일) ~ 100", "백")),
     ],
 )
 def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> None:
@@ -587,10 +589,17 @@ def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> No
         ("3.<BR/>5", "오"),
         ("12<br />24", "이십사"),
         ("2024-12-24<br>~ 25", "오"),
+        # 태그 안쪽에서 줄을 바꾼 것
+        ("3. <b>\n5</b>", "오"),
     ],
 )
 def test_a_number_is_not_joined_across_a_br_tag(word: str, reading: str) -> None:
     assert judge(word) == certain(reading)
+
+
+def test_tags_that_only_start_like_br_or_sup() -> None:
+    assert judge("12. <breadcrumb>24</breadcrumb>") == judge("12. 24") == UNKNOWN
+    assert judge("사과<support>3</support>") == judge("사과3") == certain("삼")
 
 
 def test_format_does_not_join_numbers_across_lines() -> None:
@@ -628,6 +637,15 @@ CURRENCY_ENTITIES = [
 )
 def test_currency_entity_is_read_like_its_symbol(form: str, entity: str, symbol: str) -> None:
     assert judge(form.replace("{}", entity)) == judge(form.replace("{}", symbol))
+
+
+def test_currency_entity_stays_in_the_chunk() -> None:
+    # 콜백에는 기호를 직접 적었을 때처럼 엔티티가 붙은 낱말을 넘긴다
+    asked: list[str] = []
+    ko = Eunneun(resolver=asked.append)
+    for word in ("책 £東京", "책 &pound;東京", "책 &quot;東京"):
+        ko.judge(word)
+    assert asked == ["£東京", "&pound;東京", "東京"]
 
 
 def test_currency_entities_before_a_number() -> None:

@@ -239,11 +239,12 @@ def test_unmatched_bracket_is_skipped_only_when_the_whole_word_was_seen() -> Non
 )
 def test_number_after_a_tag_at_the_limit_is_never_certain(before: str, after: str) -> None:
     # 태그가 상한에 걸리면 숫자 앞의 글자가 보이지 않는다
-    for size in range(LOOKBACK - 40, LOOKBACK - len(after) + 1):
+    for size in range(LOOKBACK - 40, LOOKBACK + 20):
         tag = '<a href="' + "u" * (size - 11) + '">'
         assert len(tag) == size
         assert judge(before + tag + after).grade is not Grade.CERTAIN, size
-        assert judge(tag + after.removesuffix("m")).grade is Grade.CERTAIN
+        if size + len(after) <= LOOKBACK:
+            assert judge(tag + after.removesuffix("m")).grade is Grade.CERTAIN
 
 
 @pytest.mark.parametrize("word", ["MP" + "★" * 200 + "3", "\uffff3", "é" + "\u200b" * 200 + "a"])
