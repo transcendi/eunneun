@@ -44,6 +44,21 @@
 
 첫 릴리스 전에는 `0.1.0rc1`로 같은 절차를 한 번 돌려 본다.
 
+## 배포본을 짓는 도구의 버전
+
+배포본을 짓는 `hatchling`과 그 의존성의 버전과 해시는 `uv.lock`에 있다(`pyproject.toml`의 `build` 의존성 그룹).
+`uv build`는 `uv.lock`을 보지 않으므로 CI와 릴리스 워크플로는 이 그룹을 제약 파일로 내보내 쓴다. 해시가 없거나 다르면
+짓지 못한다. 로컬에서도 같은 도구로 지을 수 있다.
+
+```console
+uv export --locked --only-group build --output-file /tmp/build.txt
+uv build --build-constraints /tmp/build.txt --require-hashes
+uv run --no-project python tools/check_dist.py
+```
+
+버전을 올릴 때는 `uv lock --upgrade-group build`를 돌리고 `uv.lock`을 커밋한다. `[build-system]`의 `requires`는
+sdist로 설치하는 사람에게 필요한 하한이라 함께 올리지 않는다.
+
 ## 문제가 생겼을 때
 
 - 올리기 전에 실패했으면 고친 커밋을 `main`에 넣고 버전을 올려 새 태그를 민다.

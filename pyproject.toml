@@ -89,3 +89,5 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+# 배포본을 짓는 도구. 버전과 해시를 uv.lock에 고정하려고 둔다. 쓰는 방법은 docs/release.md에 있다
+build = ["hatchling>=1.27"]

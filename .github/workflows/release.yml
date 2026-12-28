@@ -43,29 +43,55 @@ jobs:
             echo "커밋이 main에 없는 태그다: ${GITHUB_REF_NAME}" >&2
             exit 1
           fi
+      # uv build는 uv.lock을 보지 않는다. 짓는 도구의 버전과 해시를 uv.lock에서 꺼내 제약으로 준다
       - name: Build sdist and wheel
-        run: uv build
-      - name: Check that the wheel contains py.typed and the lexicon
-        run: uv run --no-project python tools/check_dist.py
-      - name: Install msgfmt
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
-      - name: Test the installed wheel in a fresh environment
         run: |
-          env="$RUNNER_TEMP/wheel-env"
-          uv export --locked --only-dev --no-hashes --output-file "$RUNNER_TEMP/dev.txt"
-          uv venv "$env"
-          uv pip install --python "$env" --requirements "$RUNNER_TEMP/dev.txt" dist/*.whl
-          "$env/bin/python" -c 'import sys, eunneun; assert eunneun.__file__.startswith(sys.prefix), eunneun.__file__'
-          "$env/bin/python" -m pytest
+          uv export --locked --only-group build --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
+      # 다른 코드를 돌리기 전에 올린다. 다음 작업들은 여기에서 올린 파일을 쓴다
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: dist
           path: dist/
           if-no-files-found: error
+      - name: Check the files in the sdist and wheel
+        run: uv run --no-project python tools/check_dist.py
+
+  # 개발 의존성의 코드를 돌리므로 배포본을 짓는 작업과 나눈다. 여기에서 dist/를 고쳐도 PyPI에 올라가지 않는다
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+          python-version: "3.14"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dist
+          path: dist/
+      - name: Install msgfmt
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
+      - name: Test the installed wheel in a fresh environment
+        run: |
+          env="$RUNNER_TEMP/wheel-env"
+          uv export --locked --only-dev --output-file "$RUNNER_TEMP/dev.txt"
+          uv venv "$env"
+          uv pip install --python "$env" --require-hashes --requirements "$RUNNER_TEMP/dev.txt"
+          uv pip install --python "$env" --no-deps --no-index dist/*.whl
+          "$env/bin/python" -c 'import sys, eunneun; assert eunneun.__file__.startswith(sys.prefix), eunneun.__file__'
+          "$env/bin/python" -m pytest
 
   # 올리는 권한(id-token)은 이 작업에만 준다. 저장소의 코드를 내려받거나 실행하지 않는다
   publish:
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     environment:
       name: pypi

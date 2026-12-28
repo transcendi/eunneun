@@ -66,17 +66,21 @@ jobs:
           version: latest-known
           require-checksums: true
           python-version: "3.14"
+      # uv build는 uv.lock을 보지 않는다. 짓는 도구의 버전과 해시를 uv.lock에서 꺼내 제약으로 준다
       - name: Build sdist and wheel
-        run: uv build
-      - name: Check that the wheel contains py.typed and the lexicon
+        run: |
+          uv export --locked --only-group build --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
+      - name: Check the files in the sdist and wheel
         run: uv run --no-project python tools/check_dist.py
       - name: Install msgfmt
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
       - name: Test the installed wheel in a fresh environment
         run: |
           env="$RUNNER_TEMP/wheel-env"
-          uv export --locked --only-dev --no-hashes --output-file "$RUNNER_TEMP/dev.txt"
+          uv export --locked --only-dev --output-file "$RUNNER_TEMP/dev.txt"
           uv venv "$env"
-          uv pip install --python "$env" --requirements "$RUNNER_TEMP/dev.txt" dist/*.whl
+          uv pip install --python "$env" --require-hashes --requirements "$RUNNER_TEMP/dev.txt"
+          uv pip install --python "$env" --no-deps --no-index dist/*.whl
           "$env/bin/python" -c 'import sys, eunneun; assert eunneun.__file__.startswith(sys.prefix), eunneun.__file__'
           "$env/bin/python" -m pytest
