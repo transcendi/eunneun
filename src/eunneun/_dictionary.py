@@ -56,7 +56,7 @@ class ReadingTable:
         for word, reading in readings.items():
             _check_key(word)
             table = self._folded if word == word.lower() else self._exact
-            table[word] = verdict_from(reading, Source.DICTIONARY, word)
+            table[word] = verdict_from(reading, Source.READINGS, word)
         # 가장 긴 키가 이기도록 긴 것부터 본다
         self._lengths = sorted({len(word) for word in (*self._exact, *self._folded)}, reverse=True)
 

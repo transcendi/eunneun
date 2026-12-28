@@ -152,13 +152,34 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 | `Grade.UNKNOWN` | 그 밖의 문자, 읽을 것이 없는 앞말, 읽는 법을 정할 수 없는 꼴 |
 
 ```pycon
->>> from eunneun import judge
+>>> from eunneun import Eunneun, judge
 >>> judge("물")
 Judgment(batchim=Batchim.RIEUL, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
 >>> judge("Google")
 Judgment(batchim=Batchim.RIEUL, grade=Grade.ESTIMATED, source=Source.ENGLISH, irregular=None)
 >>> judge("東京")
 Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irregular=None)
+
+```
+
+근거는 끝소리를 어떻게 알았는지다. 등록한 발음이 적용됐는지도 근거로 확인한다.
+
+| 근거 | 뜻 |
+|---|---|
+| `Source.HANGUL` | 한글 |
+| `Source.NUMBER` | 숫자와 숫자에 붙은 단위(`2024`, `10kg`, `50%`) |
+| `Source.DICTIONARY` | 패키지에 든 예외 사전(`type`) |
+| `Source.GIVEN` | 호출할 때 `reading`으로 준 발음 |
+| `Source.READINGS` | 인스턴스의 `readings`에 등록한 발음 |
+| `Source.RESOLVER` | `resolver` 콜백이 돌려준 발음 |
+| `Source.ENGLISH` | 철자 규칙으로 읽은 영어 낱말(`Google`) |
+| `Source.ACRONYM` | 글자 이름으로 읽은 영문(`API`) |
+| `Source.ALNUM` | 영문 뒤의 숫자와 이름 뒤의 기호(`MP3`, `C#`) |
+| `Source.UNREADABLE` | 읽지 못했다 |
+
+```pycon
+>>> judge("type").source, Eunneun(readings={"type": "타입"}).judge("type").source
+(<Source.DICTIONARY: 'dictionary'>, <Source.READINGS: 'readings'>)
 
 ```
 
@@ -179,7 +200,6 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 설정은 `Eunneun` 인스턴스에 담고, 모듈의 함수는 기본 설정을 쓴다. 인스턴스는 만든 뒤에 바뀌지 않는다.
 
 ```pycon
->>> from eunneun import Eunneun
 >>> ko = Eunneun(estimate=False)
 >>> ko.attach("Google", "은/는"), ko.attach("10kg", "은/는"), ko.attach("2024", "은/는")
 ('Google은(는)', '10kg은(는)', '2024는')

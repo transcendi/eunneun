@@ -151,15 +151,15 @@ def test_readings(word: str, batchim: Batchim | None) -> None:
     if batchim is None:
         # 키가 맞지 않으면 사전 없이 읽은 결과다
         assert judgment == judge(word)
-        assert judgment.source is not Source.DICTIONARY
+        assert judgment.source is not Source.READINGS
     else:
-        assert judgment == Judgment(batchim, Grade.CERTAIN, Source.DICTIONARY)
+        assert judgment == Judgment(batchim, Grade.CERTAIN, Source.READINGS)
         assert ko.attach(word, "으로/로") == word + ("으로" if batchim is Batchim.OTHER else "로")
 
 
 def test_readings_come_before_reading_hangul() -> None:
     ko = Eunneun(readings={"값": "가"})
-    assert ko.judge("값") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    assert ko.judge("값") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.READINGS)
     # 한글 사이는 낱말 경계가 아니다
     assert ko.judge("대푯값").source is Source.HANGUL
     assert judge("값").source is Source.HANGUL
@@ -194,8 +194,8 @@ def test_key_ending_with_a_skipped_letter_is_an_error(word: str) -> None:
 
 def test_key_can_end_with_a_symbol_that_is_read() -> None:
     ko = Eunneun(readings={"c#": "시샵", "Disney+": "디즈니플러스", "{name}": "이름", "50%": "반"})
-    assert ko.judge("C#").source is Source.DICTIONARY
-    assert ko.judge("Disney+").source is Source.DICTIONARY
+    assert ko.judge("C#").source is Source.READINGS
+    assert ko.judge("Disney+").source is Source.READINGS
     assert ko.attach("{name}", "은/는") == "{name}은"
     assert ko.attach("전체의 50%", "은/는") == "전체의 50%은"
     assert ko.attach("150%", "은/는") == "150%는"

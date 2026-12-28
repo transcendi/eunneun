@@ -85,7 +85,8 @@
   어떤 발음인지가 메시지와 속성(`word`, `reading`)에 있다. `readings`에 매핑이 아닌 값을 주면 `TypeError`다.
 - `estimate` 옵션. 끄면 추정 등급으로 읽은 앞말도 모름으로 다룬다.
 - 판정 타입 `Batchim`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들. `Batchim`을 참·거짓으로 쓰면
-  `TypeError`다.
+  `TypeError`다. `Source`는 발음의 출처를 `GIVEN`(`reading`), `READINGS`, `RESOLVER`, `DICTIONARY`(패키지에 든 예외
+  사전)로 나눈다.
 - 예외 메시지에는 입력을 200자까지만 싣고(긴 입력은 가운데를 줄인다) 전체는 예외의 속성에 둔다. 앞말로 받지 않는
   객체는 비밀 값이 로그에 남지 않도록 타입만 적는다.
 

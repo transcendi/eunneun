@@ -3,6 +3,7 @@
 import copy
 import inspect
 import pickle
+import re
 from collections.abc import Callable
 
 import pytest
@@ -55,9 +56,24 @@ def test_enum_members() -> None:
     assert [x.name for x in Batchim] == ["NONE", "RIEUL", "OTHER", "UNKNOWN"]
     assert [x.name for x in Grade] == ["CERTAIN", "ESTIMATED", "UNKNOWN"]
     assert {x.name for x in Source} == {
-        *("HANGUL", "NUMBER", "DICTIONARY", "GIVEN", "RESOLVER"),
+        *("HANGUL", "NUMBER", "DICTIONARY", "GIVEN", "READINGS", "RESOLVER"),
         *("ENGLISH", "ACRONYM", "ALNUM", "UNREADABLE"),
     }
+
+
+def test_every_enum_member_is_described_in_help() -> None:
+    # 값에 적은 문자열은 편집기만 보여 준다. help()에는 클래스의 docstring이 나온다
+    for kind in (Batchim, Grade, Source):
+        listed = re.findall(r"^- `(\w+)`: ", inspect.getdoc(kind) or "", re.MULTILINE)
+        assert listed == [member.name for member in kind]
+
+
+def test_source_tells_who_gave_the_reading() -> None:
+    ko = Eunneun(readings={"google": "구글"}, resolver={"東京": "도쿄"}.get)
+    assert ko.judge("Google").source is Source.READINGS
+    assert ko.judge("東京").source is Source.RESOLVER
+    assert ko.judge("Google", reading="구글").source is Source.GIVEN
+    assert ko.judge("type").source is Source.DICTIONARY
 
 
 @pytest.mark.parametrize("batchim", Batchim)
