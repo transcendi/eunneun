@@ -178,10 +178,15 @@ def _split_gap(before: str) -> tuple[str, str]:
 
 
 def _continues_number(lead: str, gap: str, number: str) -> bool:
-    """앞의 숫자와 이어서 읽는 꼴인가. 띄어 쓴 날짜(`2024. 12. 24`, `2024 - 12 - 24`)다."""
+    """앞의 숫자와 이어서 읽는 꼴인가. 띄어 쓴 분수(`1 / 2`), 시각(`10 : 31`), 날짜(`12. 24`)다.
+
+    띄어 쓴 연산 기호(`2 + 3`)와 범위 표시(`10 ~ 20`)는 뒤의 수를 그대로 읽으므로 넣지 않는다.
+    """
     previous = lead[len(lead.rstrip(DIGITS)) :]
     if not previous:
         return False
+    if gap.rstrip()[-1:] in tuple("/:\u2044\u2215\u2236"):
+        return True
     # 바로 앞의 숫자와 월-일이나 연-월의 꼴이면 그 앞의 연도는 볼 것 없이 날짜다
     if gap in (". ", " . "):
         return _is_date([previous, *number.split(".")])
