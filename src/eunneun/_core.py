@@ -6,7 +6,7 @@ from ._dictionary import ReadingTable, verdict_from
 from ._errors import ForewordTypeError, UnknownForewordError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
 from ._reading import last_chunk, read
-from ._types import FINALS, UNKNOWN, Grade, Judgment, Source, Verdict
+from ._types import FINALS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verdict
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -83,8 +83,10 @@ class Eunneun:
     ) -> str:
         """앞말에 맞는 조사만 돌려준다. 대명사 불규칙에서도 규칙형(`가`)이다."""
         resolved = resolve_josa(josa)
-        text = word if isinstance(word, str) else _number_to_text(word)
-        return self._choose(text, resolved, reading)
+        if isinstance(word, str):
+            return self._choose(word, resolved, reading)
+        text = _number_to_text(word)
+        return self._choose(text, resolved, reading, _is_not_a_number(text))
 
     if TYPE_CHECKING:
 
@@ -102,8 +104,12 @@ class Eunneun:
     ) -> str:
         """앞말에 조사를 붙인다. `나`·`저`·`너`·`누구` + 이/가에서만 앞말이 바뀐다."""
         resolved = resolve_josa(josa)
-        text = word if isinstance(word, str) else _number_to_text(word)
-        form = self._choose(text, resolved, reading)
+        if isinstance(word, str):
+            text = word
+            form = self._choose(text, resolved, reading)
+        else:
+            text = _number_to_text(word)
+            return text + self._choose(text, resolved, reading, _is_not_a_number(text))
         if resolved.is_subject and self._irregular:
             irregular = irregular_subject(text)
             if irregular is not None:
@@ -116,13 +122,20 @@ class Eunneun:
         `irregular`와 `on_unknown`은 결과에 영향을 주지 않는다. `estimate`를 꺼도 추정한 끝소리와
         등급을 그대로 알려 준다.
         """
-        text = word if isinstance(word, str) else _number_to_text(word)
-        return _to_judgment(text, self._judge(text, reading))
+        if isinstance(word, str):
+            return _to_judgment(word, self._judge(word, reading))
+        text = _number_to_text(word)
+        return _to_judgment(text, self._judge(text, reading, _is_not_a_number(text)))
 
-    def _judge(self, word: str, reading: Reading | None) -> Verdict:
-        """세 공개 함수가 함께 쓰는 판정. 순서는 reading → readings → 읽기 → resolver다."""
+    def _judge(self, word: str, reading: Reading | None, unreadable: bool = False) -> Verdict:
+        """세 공개 함수가 함께 쓰는 판정. 순서는 reading → readings → 읽기 → resolver다.
+
+        `unreadable`은 수로 받은 앞말이 `nan`, `inf`, 지수 표기일 때 참이다. 글자로 읽지 않는다.
+        """
         if reading is not None:
             return verdict_from(reading, Source.GIVEN)
+        if unreadable:
+            return UNREADABLE
         verdict, end = read(word)
         if self._readings is not None:
             found = self._readings.find(word, end)
@@ -138,10 +151,12 @@ class Eunneun:
     def _is_usable(self, verdict: Verdict) -> bool:
         return verdict[0] != UNKNOWN and (self._estimate or verdict[1] is not Grade.ESTIMATED)
 
-    def _choose(self, word: str, josa: Josa, reading: Reading | None) -> str:
+    def _choose(
+        self, word: str, josa: Josa, reading: Reading | None, unreadable: bool = False
+    ) -> str:
         if josa.invariant:
             return josa.with_final
-        verdict = self._judge(word, reading)
+        verdict = self._judge(word, reading, unreadable)
         if self._is_usable(verdict):
             return josa.forms[verdict[0]]
         return self._choose_unknown(word, josa, verdict)
@@ -172,6 +187,11 @@ def _checked_form(form: object) -> str:
 def _to_judgment(word: str, verdict: Verdict) -> Judgment:
     final, grade, source = verdict
     return Judgment(FINALS[final], grade, source, irregular_subject(word))
+
+
+def _is_not_a_number(text: str) -> bool:
+    """수를 바꾼 문자열에 글자가 있는가(`nan`, `inf`, `1e+16`). 영어처럼 읽으면 안 된다."""
+    return not text.isascii() or any(char.isalpha() for char in text)
 
 
 def _number_to_text(word: object) -> str:

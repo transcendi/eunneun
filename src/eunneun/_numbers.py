@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from unicodedata import category
 
+from ._english import read_after_letters
 from ._hangul import hangul_final, is_jamo
-from ._skipping import is_silent
+from ._skipping import MAX_NUMBER, is_silent
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -58,7 +59,7 @@ _UNIT_SYMBOLS = _table(
         "%": ("퍼센트", "프로"),
         "‰": ("퍼밀", "프로밀"),
         "°": ("도",),
-        "$": ("달러",),
+        "$": ("달러", "불"),
         "₩": ("원",),
         "€": ("유로",),
         "£": ("파운드",),
@@ -86,8 +87,6 @@ _ZERO_FINALS = tuple(
     hangul_final(name)
     for name in "영십백천" + "".join(unit * 4 for unit in "만억조경해자양구간정재극")
 )
-# 숫자 토큰 길이의 상한. 단위 표의 끝(극, 10의 48제곱)에 쉼표를 넣어 적어도 70자를 넘지 않는다
-MAX_NUMBER = 100
 
 
 def read_number(text: str) -> Verdict:
@@ -100,8 +99,9 @@ def read_number(text: str) -> Verdict:
     if final == UNKNOWN:
         return UNREADABLE
     before = text[: len(text) - len(number)]
-    if _follows_letters(before):
-        return UNREADABLE  # 영문+숫자(MP3, F-16)는 아직 읽지 않는다
+    letters = _letters_end(before)
+    if letters >= 0:
+        return read_after_letters(before[:letters], number, final)
     return _read_after(before, (final, Grade.CERTAIN, Source.NUMBER))
 
 
@@ -132,8 +132,11 @@ def _number_final(number: str) -> int:
 
 
 def _is_date(groups: list[str]) -> bool:
-    """연-월이나 연-월-일의 꼴인가. '이십사일'처럼 월과 일을 붙여 읽으면 끝소리가 달라진다."""
+    """날짜의 꼴(연-월, 연-월-일, 월-일)인가. '이십사일'처럼 붙여 읽으면 끝소리가 달라진다."""
     year, month, *days = groups
+    if not days and len(year) <= 2 and len(month) <= 2:
+        # 연도 없이 적은 월-일일 수 있다(12-24). 범위나 번호와 꼴이 같아서 어느 쪽인지 알 수 없다
+        return 1 <= int(year) <= 12 and 1 <= int(month) <= 31
     if len(year) != 4 and not (len(year) == 2 and days):
         return False
     if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
@@ -141,15 +144,19 @@ def _is_date(groups: list[str]) -> bool:
     return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
 
 
-def _follows_letters(before: str) -> bool:
-    """숫자 앞에 한글이 아닌 글자가 있는가. 바로 앞이나 공백·`.`·`-`·`_` 하나를 둔 앞을 본다."""
+def _letters_end(before: str) -> int:
+    """숫자 앞의 글에서 한글이 아닌 글자가 끝나는 자리. 그런 글자 뒤의 숫자가 아니면 -1이다.
+
+    숫자 바로 앞이나 공백·`.`·`-`·`_`·`+` 하나를 둔 앞을 본다(`MP3`, `Level 3`, `No.1`, `F-16`).
+    """
     if _is_foreign(before[-1:]):
-        return True
+        return len(before)
     if not (before[-1:].isspace() or before[-1:] in tuple(".-_+")):
-        return False
+        return -1
     if before[-2:-1] == "." and before[-1:].isspace():
-        return _is_foreign(before[-3:-2])  # 점을 찍고 띄어 쓴 꼴(No. 1)
-    return _is_foreign(before[-2:-1])
+        # 점을 찍고 띄어 쓴 꼴(No. 1)
+        return len(before) - 2 if _is_foreign(before[-3:-2]) else -1
+    return len(before) - 1 if _is_foreign(before[-2:-1]) else -1
 
 
 def _is_foreign(char: str) -> bool:
@@ -173,6 +180,8 @@ def _read_after(before: str, number: Verdict) -> Verdict:
         return UNREADABLE if previous.isdigit() else _UNIT_SYMBOLS[symbol]
     if symbol and category(symbol) == "Sc":
         return UNREADABLE
+    if symbol == "#":
+        return number[0], Grade.ESTIMATED, number[2]  # '넘버원'으로도 읽는다
     # 1/2, 10:30, 1.2.3처럼 확실하게 읽는 꼴로 열거하지 않은 것
     joined = before[-1:] and not (before[-1:].isalnum() or before[-1:].isspace())
     return UNREADABLE if joined and before[-2:-1].isdigit() else number

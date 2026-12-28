@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-HEAVY = ("dataclasses", "decimal", "fractions", "inspect", "typing")
+HEAVY = ("dataclasses", "decimal", "fractions", "inspect", "typing", "re", "importlib.resources")
 CALLS = "eunneun.attach('책', '은/는'), eunneun.pick(3, ('은', '는')), eunneun.judge('나')"
 
 
@@ -18,3 +18,18 @@ def test_import_does_not_load_heavy_modules(statement: str) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
+
+
+def test_lexicon_is_read_on_first_use() -> None:
+    # 임포트할 때와 한글·숫자 앞말을 읽을 때는 예외 사전을 읽지 않는다
+    code = (
+        "import eunneun; from eunneun import _lexicon; "
+        "eunneun.attach('책', '은/는'); eunneun.attach('2024', '은/는'); "
+        "before = _lexicon._tables; eunneun.attach('Google', '은/는'); "
+        "print(before is None, _lexicon._tables is not None)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["True", "True"]

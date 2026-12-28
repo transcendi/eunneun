@@ -7,6 +7,11 @@ from unicodedata import category, normalize
 # 앞말의 끝에서 되돌아보는 거리의 상한(글자 수). 넘으면 읽지 않는다. 병기 괄호, 태그의 속성,
 # 마크다운 링크의 주소가 이 안에 들어오면 된다. 한 번의 호출이 하는 일의 상한이기도 하다
 LOOKBACK = 1000
+# 숫자 토큰 길이의 상한. 단위 표의 끝(극, 10의 48제곱)에 쉼표를 넣어 적어도 70자를 넘지 않는다
+MAX_NUMBER = 100
+# 끝 글자를 읽을 때 보는 글의 길이. 숫자 토큰의 상한에 단위와 앞 글자를 볼 여유를 더한 것이다.
+# 영어 토큰도 이보다 길면 읽지 않는다
+WINDOW = MAX_NUMBER + 20
 
 # ── 글자의 종류 ─────────────────────────────────────────────────────────────
 
@@ -32,6 +37,14 @@ _INVISIBLE_MARKS = ((0x034F, 0x034F), (0x180B, 0x180F), (0xFE00, 0xFE0F), (0xE01
 
 _OPENING = {"(": ")", "[": "]", "{": "}", "（": ")", "［": "]", "｛": "}"}
 _CLOSING = {")": ")", "]": "]", "}": "}", "）": ")", "］": "]", "｝": "}"}
+
+# 닫는 태그가 없는 HTML 요소. 끝에 있어도 여는 태그로 보지 않는다
+_VOID_ELEMENTS = frozenset(
+    (
+        *("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param"),
+        *("source", "track", "wbr"),
+    )
+)
 
 # 읽을 자리가 없다. 읽을 것이 없거나 상한을 넘었다
 _NOWHERE = (0, 0)
@@ -88,13 +101,14 @@ def find_end(word: str) -> tuple[int, int]:
 
     마크다운 링크는 건너뛰지 않고 대괄호 안을 본다. 공백 뒤의 대괄호는 앞의 말에 붙인 설명인지
     (`책 [도서]`) 따로 읽는 말인지(`공지 [사과]`) 알 수 없으므로, 앞에 다른 말이 있으면 읽지 않는다.
+    닫는 태그가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
     """
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
     pairs: dict[int, int] = {}
     while True:
         inside: tuple[int, int] = _NOWHERE
-        unsure = False  # 공백 뒤의 대괄호를 건너뛰었다
+        unsure = False  # 공백 뒤의 대괄호나 제목일 수 있는 여는 태그 꼴을 건너뛰었다
         limit = max(start, floor)
         while end > limit:
             char = word[end - 1]
@@ -120,7 +134,14 @@ def find_end(word: str) -> tuple[int, int]:
                 continue
             if unsure:
                 return _NOWHERE
-            if _CLOSING.get(char) == "}":
+            if char == ">":
+                # 태그의 안은 읽지 않는다. 제목일 수 있는 꼴만 덩어리로 본다
+                if _may_be_title(word, opening, end - 1):
+                    inside = opening + 1, end - 1
+                    unsure = True
+                end = opening
+                continue
+            if _CLOSING[char] == "}":
                 return start, end  # 치환되지 않은 플레이스홀더. 덩어리로 남겨 두고 읽지 않는다
             inside = opening + 1, end - 1
             if char == ")" and opening > start and word[opening - 1] == "]":
@@ -132,8 +153,8 @@ def find_end(word: str) -> tuple[int, int]:
                     end = start
                     break
             unsure = (
-                _CLOSING.get(char) == "]"
-                and word[opening - 1 : opening].isspace()
+                _CLOSING[char] == "]"
+                and _follows_space(word, opening, limit)
                 and not _is_blank(word[opening + 1 : end - 1])
             )
             end = opening
@@ -196,12 +217,37 @@ def _is_blank(text: str) -> bool:
     return all(is_silent(char) for char in text)
 
 
+def _follows_space(word: str, opening: int, limit: int) -> bool:
+    """여는 괄호가 공백 뒤에 있는가. 사이에 낀 따옴표와 강조 기호는 지나친다(`공지 "[사과]"`).
+
+    문장부호는 지나치지 않는다. `![글](주소)`의 느낌표는 이미지 표시다.
+    """
+    while opening > limit:
+        before = word[opening - 1]
+        if before.isspace() or before in "!?.,:;-/\\" or not is_silent(before):
+            break
+        opening -= 1
+    return word[opening - 1 : opening].isspace()
+
+
 def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
     """`>`로 끝나는 HTML 태그나 주석의 `<`. 그런 꼴이 아니면(`<사과>`, `->`) -1이다."""
     opening = word.rfind("<", limit, close)
     if opening < 0:
         return None if limit > start else -1
     return opening if _is_tag(word[opening + 1 : close]) else -1
+
+
+def _may_be_title(word: str, opening: int, close: int) -> bool:
+    """`<`와 `>` 사이가 홑화살괄호로 감싼 제목일 수 있는가(`<Titanic>`).
+
+    닫는 태그와 주석, 속성이 있는 태그, 닫는 태그가 없는 요소(`<br>`), 뒤에 닫는 태그가 있는
+    여는 태그는 HTML 태그로 본다.
+    """
+    name = word[opening + 1 : close]
+    if not name.isalnum() or name.lower() in _VOID_ELEMENTS:
+        return False
+    return word.find("</" + name, close) < 0
 
 
 def _is_tag(content: str) -> bool:

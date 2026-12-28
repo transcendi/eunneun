@@ -7,8 +7,8 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from eunneun import Final, Grade, Judgment, Source, attach, judge
+from eunneun._english import english_start
 from eunneun._numbers import SQUARED_UNITS, UNITS
-from eunneun._reading import english_start
 
 UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
@@ -93,7 +93,9 @@ def test_decimals(whole: int, fraction: str) -> None:
         ("010-1234-5678", "팔"),
         ("+82-10-1234-5670", "공"),
         ("1588-1000000000000", "공"),
-        ("3-1", "삼다시일"),
+        ("13-1", "십삼다시일"),
+        ("3-32", "삼다시삼십이"),
+        ("123-45", "오"),
         ("1588-1234", "사"),
         ("02-12-3456", "육"),
         ("2024-13-24", "사"),
@@ -132,6 +134,8 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
         *("3\u22121", "3×4", "1.2.3", "192.168.0.1", "2024.12.24", "1_000", "1--2", "(2)3"),
         # 날짜는 월과 일을 붙여 읽는다
         *("2024-12-24", "2024-12", "2024-1-3", "24-12-24", "2024-12-21"),
+        # 연도 없이 적은 월-일일 수 있다
+        *("12-24", "3-2", "3-1", "1-31", "03-02", "10-20", "책 12-24"),
         # 올바른 세 자리 묶음이 아니다
         *("1,23", "1,2,3", "1000,000", "0,123", "1,,000", "1,000-2,000"),
         # 지수 표기
@@ -145,21 +149,6 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
     ],
 )
 def test_forms_that_are_not_read(word: str) -> None:
-    assert judge(word) == UNKNOWN
-
-
-@pytest.mark.parametrize(
-    "word",
-    [
-        *("MP3", "G7", "x86", "H2O 3", "iPhone15", "Python3", "S24", "1x3"),
-        *("No.1", "No. 1", "F-16", "COVID-19", "Level 3", "iPhone 15", "Claude 3.5", "AB-12-34"),
-        *("삼성 Galaxy 24", "S&P 500", "iPhone™ 15", "MP\u200b3", "№1", "ＭＰ３", "A①", "e-3"),
-        *("Level\u00a03", "café 3", "cafe\u0301 3", "東京 3", "α3", "user_1"),
-        "\u08703",  # Python 3.10의 유니코드 표에 없는 글자
-    ],
-    ids=ascii,
-)
-def test_number_after_other_letters_is_not_read_yet(word: str) -> None:
     assert judge(word) == UNKNOWN
 
 
@@ -192,17 +181,33 @@ def test_number_after_other_letters_is_not_read_yet(word: str) -> None:
         ("500mg", estimated("밀리그램")),
         ("5g", estimated("그램")),
         ("5t", estimated("톤")),
-        # 대문자가 든 단위와 표에 없는 단위는 영어 토큰이다
-        *((word, UNKNOWN) for word in ("3M", "5G", "3D", "10KG", "5KM", "10GB", "2L", "60Hz")),
-        *((word, UNKNOWN) for word in ("1080p", "100km/h", "5pkg", "3 mm m", "84m2", "5²m")),
-        # 숫자 뒤가 아니다
-        *((word, UNKNOWN) for word in ("m", "kg", "높이m", "x5m", "A5m", "F-16m", "No.5m", "5é m")),
-        # 통화 기호가 앞에 있으면 백만(m)일 수 있다
-        *((word, UNKNOWN) for word in ("$10m", "$ 10m", "₹10m")),
     ],
 )
 def test_units(word: str, expected: Judgment) -> None:
     assert judge(word) == expected
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 대문자가 든 단위와 표에 없는 단위
+        *("3M", "5G", "3D", "10KG", "5KM", "10GB", "2L", "60Hz", "1080p", "100km/h", "5pkg"),
+        *("3 mm m", "5²m"),
+        # 숫자 뒤가 아니다
+        *("m", "kg", "높이m", "x5m", "A5m", "F-16m", "No.5m", "5é m"),
+        # 통화 기호가 앞에 있으면 백만(m)일 수 있다
+        *("$10m", "$ 10m", "₹10m"),
+    ],
+)
+def test_letters_that_are_not_a_unit_are_an_english_token(word: str) -> None:
+    # 단위 표로 읽지 않는다. 영어 토큰의 규칙으로 추정한다
+    judgment = judge(word)
+    assert judgment.grade is Grade.ESTIMATED
+    assert judgment.source in (Source.ENGLISH, Source.ACRONYM)
+
+
+def test_digit_after_a_unit_letter_is_a_number_after_letters() -> None:
+    assert judge("84m2") == estimated("투", Source.ALNUM)
 
 
 @pytest.mark.parametrize(
@@ -216,20 +221,26 @@ def test_units(word: str, expected: Judgment) -> None:
         ("５０％", certain("퍼센트")),
         ("0.5‰", certain("퍼밀")),
         ("45°", certain("도")),
-        ("100$", certain("달러")),
+        # '불'로도 읽는다
+        ("100$", estimated("달러")),
         ("1,000₩", certain("원")),
-        ("$100", certain("달러")),
-        ("$ 100", certain("달러")),
-        ("-$100", certain("달러")),
-        ("$-100", certain("달러")),
-        ("US$100", certain("달러")),
-        ("가격은 $1,000.50", certain("달러")),
+        ("$100", estimated("달러")),
+        ("$ 100", estimated("달러")),
+        ("-$100", estimated("달러")),
+        ("$-100", estimated("달러")),
+        ("US$100", estimated("달러")),
+        ("가격은 $1,000.50", estimated("달러")),
         ("₩1,000", certain("원")),
         ("￦１，０００", certain("원")),
         ("€5", certain("유로")),
         ("£5", certain("파운드")),
         ("¥500", certain("엔")),
         ("50¢", certain("센트")),
+        # 숫자 앞의 #은 '넘버'로 읽고 숫자를 영어로 읽기도 한다
+        ("#1", estimated("일")),
+        ("책 #1", estimated("일")),
+        ("# 3", estimated("삼")),
+        ("#20", estimated("이십")),
         # 앞의 숫자에 붙은 기호인지 뒤의 숫자에 붙은 기호인지 알 수 없다
         ("100$ 200", UNKNOWN),
         ("₹100", UNKNOWN),

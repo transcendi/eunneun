@@ -74,12 +74,14 @@ def test_instance_does_not_change() -> None:
 def test_instances_do_not_share_settings() -> None:
     ko = Eunneun(on_unknown="with_final", readings={"google": "구그"}, irregular=False)
     assert ko.attach("Google", "은/는") == "Google는"
-    assert attach("Google", "은/는") == "Google은(는)"
+    assert ko.attach("東京", "은/는") == "東京은"
+    assert attach("Google", "은/는") == "Google은"
+    assert attach("東京", "은/는") == "東京은(는)"
     assert Eunneun().attach("나", "이/가") == attach("나", "이/가") == "내가"
 
 
 def test_module_functions_are_methods_of_the_default_instance() -> None:
-    words = ("책", "물", "사과", "나", "Google", "", 3)
+    words = ("책", "물", "사과", "나", "Google", "東京", "", 3)
     ko = Eunneun()
     for word in words:
         assert judge(word) == ko.judge(word)

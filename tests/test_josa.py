@@ -55,7 +55,7 @@ def test_pair_grid(pair: tuple[str, str, str]) -> None:
     assert attach("책", josa) == "책" + with_final
     assert attach("사과", josa) == "사과" + without_final
     assert attach("물", josa) == "물" + after_rieul
-    for unreadable in ("Google", "{name}", "", "🍎"):
+    for unreadable in ("東京", "{name}", "", "🍎"):
         both = attach(unreadable, josa).removeprefix(unreadable)
         assert both == pick(unreadable, josa)
         assert both.replace("(", "").replace(")", "") != both
@@ -191,7 +191,7 @@ def test_rieul_rule_looks_at_the_form_not_the_name() -> None:
 def test_tuple_can_name_any_pair() -> None:
     assert attach("책", ("관", "완")) == "책관"
     assert attach("사과", ("관", "완")) == "사과완"
-    assert attach("Google", ("관", "완")) == "Google관(완)"
+    assert attach("東京", ("관", "완")) == "東京관(완)"
     # 막은 표기도 튜플로는 넘길 수 있다. 두 형태가 같으면 불변 조사다
     assert attach("Google", ("에요", "에요")) == "Google에요"
 

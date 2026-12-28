@@ -65,7 +65,7 @@ jobs:
           python-version: "3.14"
       - name: Build sdist and wheel
         run: uv build
-      - name: Check that the wheel contains py.typed
+      - name: Check that the wheel contains py.typed and the lexicon
         run: |
           uv run --no-project python - <<'EOF'
           import glob
@@ -74,8 +74,9 @@ jobs:
           (wheel,) = glob.glob("dist/*.whl")
           names = zipfile.ZipFile(wheel).namelist()
           print(wheel, *names, sep="\n")
-          if "eunneun/py.typed" not in names:
-              raise SystemExit("wheel에 eunneun/py.typed가 없다")
+          for name in ("eunneun/py.typed", "eunneun/lexicon.txt"):
+              if name not in names:
+                  raise SystemExit(f"wheel에 {name}가 없다")
           EOF
       - name: Test the installed wheel in a fresh environment
         run: |

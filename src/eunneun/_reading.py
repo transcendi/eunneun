@@ -7,10 +7,10 @@ from __future__ import annotations
 
 from unicodedata import category, decomposition, normalize
 
+from ._english import english_start, read_english
 from ._hangul import hangul_final, is_jamo
 from ._numbers import (
     DIGITS,
-    MAX_NUMBER,
     SQUARED_UNITS,
     SYMBOLS,
     UNITS,
@@ -18,7 +18,7 @@ from ._numbers import (
     read_symbol,
     read_unit,
 )
-from ._skipping import LOOKBACK, enclosed, find_end, is_silent
+from ._skipping import LOOKBACK, WINDOW, enclosed, find_end, is_silent
 from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # 끝소리 → 판정 값. 한글로 끝나지 않으면(UNKNOWN) 읽지 못한 것이다.
@@ -30,8 +30,6 @@ _HANGUL: tuple[Verdict, ...] = (
 )
 
 _ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-# 끝 글자를 읽을 때 보는 글의 길이. 숫자 토큰의 상한에 단위와 앞 글자를 볼 여유를 더한 것이다
-_WINDOW = MAX_NUMBER + 20
 # 풀지 않는 글자의 분해 종류. 위·아래 첨자(5²)와 분수(½)는 풀면 읽는 법이 달라진다
 _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 # 닫는 따옴표 → 여는 따옴표
@@ -82,7 +80,7 @@ def _breaks_chunk(char: str) -> bool:
 def _read_at(word: str, start: int, end: int) -> Verdict:
     """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
     char = word[end - 1]
-    text = word[max(start, end - _WINDOW) : end]
+    text = word[max(start, end - WINDOW) : end]
     if not char.isascii():
         verdict = _read_as_it_is(char, text)
         if verdict is not None:
@@ -111,26 +109,11 @@ def _has_inch_mark(word: str, start: int, end: int) -> bool:
 
 
 def _read_letters(text: str) -> Verdict:
-    """영문으로 끝나는 글. 영어 단어와 약어는 아직 읽지 않는다."""
+    """영문으로 끝나는 글. 숫자 뒤의 단위가 아니면 영어 단어나 약어로 읽는다."""
     start = english_start(text)
     if start < 0:
         return UNREADABLE
-    return read_unit(text[:start], text[start:]) or UNREADABLE
-
-
-def english_start(text: str) -> int:
-    """글 끝에 있는 영어 토큰(이어진 ASCII 영문)의 시작.
-
-    ASCII가 아닌 로마자나 결합 부호와 한 낱말이면(`Nguyễn`) 영어로 읽지 않는다. -1이다.
-    토큰이 너무 길어서 시작을 알 수 없을 때도 -1이다.
-    """
-    start = len(text.rstrip(_ASCII_LETTERS))
-    before = text[start - 1 : start]
-    if not before:
-        return start if len(text) < _WINDOW else -1
-    if before.isascii() or is_jamo(before):
-        return start
-    return -1 if category(before) in ("Lu", "Ll", "Lt", "Lm", "Mn", "Mc", "Me") else start
+    return read_unit(text[:start], text[start:]) or read_english(text[start:])
 
 
 # ── ASCII와 한글 음절이 아닌 글자 ───────────────────────────────────────────
