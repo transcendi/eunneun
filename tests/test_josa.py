@@ -3,6 +3,7 @@
 import json
 import unicodedata
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -15,6 +16,7 @@ from eunneun._josa import (
     WITHOUT_FINAL_FORMS,
     resolve_josa,
 )
+from eunneun._typing import CommonJosa
 
 CASES = json.loads(
     (Path(__file__).parent.parent / "vectors" / "v2" / "cases.json").read_text(encoding="utf-8")
@@ -410,6 +412,15 @@ def test_built_in_lists_cover_the_vectors() -> None:
     }
     without_forms = {without for _, without, _ in COVERAGE}
     assert without_forms == by_rule | set(WITHOUT_FINAL_FORMS) | set(AMBIGUOUS_FORMS)
+
+
+def test_completion_list_is_every_josa_in_the_vectors() -> None:
+    # 편집기 자동 완성에 뜨는 표기(I4). 전부 `받침형/무받침형`으로 적고 실제로 받는다
+    listed: tuple[str, ...] = get_args(CommonJosa)
+    assert sorted(listed) == sorted(f"{a}/{b}" for a, b, _ in COVERAGE)
+    for notation in listed:
+        josa = resolve_josa(notation)
+        assert f"{josa.with_final}/{josa.without_final}" == notation
 
 
 # ── 병기 표기 ───────────────────────────────────────────────────────────────
