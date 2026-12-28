@@ -11,9 +11,11 @@ from ._english import english_start, read_english
 from ._hangul import hangul_batchim, is_jamo
 from ._numbers import (
     DIGITS,
+    QUOTES,
     SQUARED_UNITS,
     SYMBOLS,
     UNITS,
+    is_unpaired_quote,
     read_number,
     read_symbol,
     read_unit,
@@ -44,8 +46,6 @@ _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 # 읽는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라서 읽어도 결과가 같다. 읽을 자리를 찾아
 # LOOKBACK까지 되돌아보고, 거기서 끝 덩어리를 찾아 다시 그만큼 되돌아본다
 REACH = 2 * LOOKBACK
-# 닫는 따옴표 → 여는 따옴표
-_QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
 _MARKUP_ENDS = frozenset(">*")
 # 끝 덩어리를 끊는 ASCII 글자
@@ -129,10 +129,9 @@ def _has_inch_mark(word: str, start: int, end: int) -> bool:
     mark = word[end : end + 1]
     if mark == "&":
         mark = _expand_entities(word[end : end + MAX_ENTITY + 1])[:1]
-    if mark not in _QUOTES:
+    if mark not in QUOTES:
         return False
-    before = _expand_entities(word[max(start, end - LOOKBACK) : end])
-    return mark not in before and _QUOTES[mark] not in before
+    return is_unpaired_quote(mark, _expand_entities(word[max(start, end - LOOKBACK) : end]))
 
 
 def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:

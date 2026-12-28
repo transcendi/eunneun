@@ -373,6 +373,80 @@ def test_letters_that_are_not_a_unit_are_an_english_token(word: str) -> None:
     assert judgment.source in (Source.ENGLISH, Source.ACRONYM)
 
 
+MARKED_UP = [
+    *("<b>{}</b>", "<B>{}</B>", '<span class="x">{}</span>', "**{}**", "*{}*", "__{}__", "`{}`"),
+    *("~~{}~~", "'{}'", "“{}”", "<b><i>{}</i></b>", "**<b>{}</b>**"),
+]
+
+
+@pytest.mark.parametrize("wrapper", MARKED_UP)
+@pytest.mark.parametrize(
+    ("number", "unit"),
+    [
+        *(
+            ("10", "km"),
+            ("10", " km"),
+            ("1,000.5", "kg"),
+            ("5", "\nm"),
+            ("25", "°C"),
+            ("25", " °C"),
+        ),
+        *(("50", "%"), ("50", " %"), ("0.5", "‰"), ("45", "°"), ("100", "$"), ("1,000", "₩")),
+        # 단위로 읽지 않는 꼴도 같다
+        *(
+            ("A5", "m"),
+            ("$10", "m"),
+            ("5²", "m"),
+            ("5", "M"),
+            ("5", "px"),
+            ("(5)", "m"),
+            ("5.", "m"),
+        ),
+        *(
+            ("C", "#"),
+            ("C", "++"),
+            ("디즈니", "+"),
+            ("C", " #"),
+            ("사과", "%"),
+            ("n", "%"),
+            ("(5)", "%"),
+        ),
+    ],
+)
+def test_marking_up_the_parts_does_not_change_a_unit(wrapper: str, number: str, unit: str) -> None:
+    alone = judge(number + unit)
+    space = unit[: len(unit) - len(unit.lstrip())]
+    marked_unit = space + wrapper.replace("{}", unit.lstrip())
+    assert judge(wrapper.replace("{}", number) + unit) == alone
+    if space or wrapper[0] not in "'“":  # 숫자에 붙은 따옴표는 인치나 피트일 수 있다
+        assert judge(number + marked_unit) == alone
+    assert judge(wrapper.replace("{}", number) + marked_unit) == alone
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [
+        # 숫자 앞의 글자나 통화 기호를 따로 감싸도 단위가 아니다
+        *(("A<b>5</b>m", "A5m"), ("$<b>10</b>m", "$10m"), ("**$** 10m", "$ 10m")),
+        *(("<b>iPad</b> 5mm", "iPad 5mm"), ("iPad <b>5</b>mm", "iPad 5mm")),
+        *(("5k<b>m</b>", "xkm"), ("25°<b>C</b>", "25°C"), ("1<b>0</b> km", "10 km")),
+        *(("size_5cm", "5cm"), ("size_<b>5</b>cm", "5cm"), ('"<b>10</b>" km', "10 km")),
+        ("₩<b>1,000</b>", "₩1,000"),
+        ("**₩**1,000", "₩1,000"),
+        ("<b>$</b> <i>100</i>", "$ 100"),
+    ],
+)
+def test_marked_up_text_around_a_unit(word: str, same: str) -> None:
+    assert judge(word) == judge(same)
+
+
+@pytest.mark.parametrize("word", ['27"m', "6'm", "6’ m", '27"cm', '1"m"'])
+def test_letters_after_an_unpaired_quote_are_not_a_unit(word: str) -> None:
+    # 숫자 뒤에 짝이 없는 따옴표가 있으면 인치나 피트일 수 있다
+    assert judge(word).source is Source.ACRONYM
+    assert judge('27"%') == UNKNOWN
+
+
 def test_digit_after_a_unit_letter_is_a_number_after_letters() -> None:
     assert judge("84m2") == estimated("투", Source.ALNUM)
 

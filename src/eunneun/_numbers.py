@@ -124,6 +124,8 @@ _UPPERCASE_TAGS = frozenset(
         *("H1", "H2", "H3", "H4", "H5", "H6"),
     )
 )
+# 닫는 따옴표 → 여는 따옴표
+QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 _WEEKDAYS = "월화수목금토일"
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
@@ -252,6 +254,11 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
     if marks in ("", ".", "-") or (not gap[0].isspace() and marks in ("+", "++", "/", "!")):
         return read_after_letters(lead, number, verdict[0])
     return verdict[0], Grade.ESTIMATED, Source.ALNUM
+
+
+def is_unpaired_quote(mark: str, before: str) -> bool:
+    """`before` 바로 뒤의 `mark`가 짝이 없는 따옴표인가. 숫자 뒤에서는 인치나 피트일 수 있다."""
+    return mark in QUOTES and mark not in before and QUOTES[mark] not in before
 
 
 def _split_gap(before: str) -> tuple[str, str]:
@@ -383,32 +390,52 @@ def _is_foreign(char: str) -> bool:
 
 
 def read_unit(before: str, unit: str) -> Verdict | None:
-    """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None."""
-    if before[-1:] == "°":
-        before, unit = before[:-1], "°" + unit
-    verdict = UNITS.get(unit)
-    if verdict is None:
+    """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None.
+
+    숫자와 단위를 따로 감싼 태그, 강조 기호, 따옴표는 없는 것으로 본다(`<b>10</b> km`, `10 **km**`).
+    """
+    if unit not in UNITS and unit not in ("C", "F"):
         return None
-    before = before.rstrip()
-    head = before.rstrip(_NUMBER_CHARS)
-    if head == before or not before[-1:].isdigit():
+    before, gap = _split_unit_gap(before)
+    if gap[-1:] == "°":
+        gap, unit = gap[:-1], "°" + unit
+    verdict = UNITS.get(unit)
+    if verdict is None or gap.strip() or not before or before[-1] not in DIGITS:
         return None
     # A5m, $10m의 m은 단위가 아니다
-    lead = head.rstrip()[-1:]
-    if _is_foreign(head[-1:]) or (lead and category(lead) == "Sc"):
-        return None
+    head = before.rstrip(_NUMBER_CHARS)
+    lead, gap = _split_gap(head)
+    last = lead[-1:]
+    if last and not gap.strip():
+        # `_`는 강조가 아니라 낱말을 잇는 기호일 때가 많다(size_5cm)
+        is_joined = not gap and "_" not in head[len(lead) :]
+        if category(last) == "Sc" or (is_joined and _is_foreign(last)):
+            return None
     return verdict
 
 
+def _split_unit_gap(before: str) -> tuple[str, str]:
+    """단위나 기호 앞의 글을 `_split_gap`처럼 나눈다. 짝이 없는 따옴표(`27" m`)는 남긴다."""
+    lead, gap = _split_gap(before)
+    mark = before[len(lead) : len(lead) + 1]
+    if lead[-1:].isdigit() and is_unpaired_quote(mark, lead):
+        gap = mark + gap
+    return lead, gap
+
+
 def read_symbol(text: str) -> Verdict:
-    """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다."""
+    """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다.
+
+    기호와 그 앞의 글을 따로 감싼 태그, 강조 기호, 따옴표는 없는 것으로 본다(`<b>50</b>%`).
+    """
     symbol = text[-1]
-    before = text.rstrip(symbol)
+    lead, gap = _split_unit_gap(text.rstrip(symbol))
+    if not lead[-1:].isalnum():
+        return UNREADABLE
     verdict = _NAME_SYMBOLS.get(symbol)
-    if verdict is None:
-        verdict = _UNIT_SYMBOLS[symbol]
-        if before[-1:].isspace():
-            before = before[:-1]
-        if _is_foreign(before[-1:]):
-            verdict = verdict[0], Grade.ESTIMATED, Source.ALNUM
-    return verdict if before[-1:].isalnum() else UNREADABLE
+    if verdict is not None:
+        return UNREADABLE if gap else verdict
+    if gap.strip():
+        return UNREADABLE
+    verdict = _UNIT_SYMBOLS[symbol]
+    return (verdict[0], Grade.ESTIMATED, Source.ALNUM) if _is_foreign(lead[-1]) else verdict
