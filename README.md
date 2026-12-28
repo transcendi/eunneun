@@ -491,8 +491,8 @@ eunneun._errors.TemplateError: attribute_access=False이면 필드에 속성이�
 
 잘못된 입력은 예외의 속성에 들어 있다. `ReadingError`는 `word`(낱말)와 `reading`(그 낱말의 발음), `JosaNotationError`는
 `josa`, `UnknownWordError`는 `word`와 `josa`다. `ReadingError`의 `word`는 `readings`의 키나 `resolver`에 넘긴 낱말이라서,
-큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다. 메시지에는 긴 입력을 줄여 싣고, 문자열이
-아닌 객체를 잘못 넘겼으면 값 대신 타입만 적는다.
+큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다. 메시지에는 긴 입력을 줄여 싣고, 문자열이 아닌
+객체를 잘못 넘겼으면 값 대신 타입만 적는다.
 
 ```pycon
 >>> Eunneun(readings={"datadog": "데이터독", "slack": "slack"})
