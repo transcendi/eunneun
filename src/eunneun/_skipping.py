@@ -120,13 +120,18 @@ def _is_in(char: str, ranges: tuple[tuple[int, int], ...]) -> bool:
 
 def enclosed(char: str) -> str:
     """풀면 괄호로 감싼 글이 되는 한 글자(`㈜`, `⑴`)의 괄호 안. 아니면 빈 문자열."""
-    if char.isascii():
+    if char.isascii() or "가" <= char <= "힣":
         return ""
     plain = normalize("NFKC", char)
     return plain[1:-1] if plain[0] == "(" and plain[-1] == ")" else ""
 
 
 # ── 읽을 자리 찾기 ──────────────────────────────────────────────────────────
+
+
+# 한 번의 호출이 훑은 자리의 기록(괄호의 짝, 건너뛰는 글자, 괄호 앞에서 지나친 글자). 겹치거나
+# 이어진 괄호마다 같은 글자를 다시 훑지 않는다
+_Records = tuple[dict[int, int], dict[int, int], dict[int, int]]
 
 
 def find_end(word: str) -> tuple[int, int]:
@@ -147,77 +152,85 @@ def find_end(word: str) -> tuple[int, int]:
         return 0, len(word)  # 건너뛸 것이 없다
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
-    # 이 호출이 훑은 자리의 기록. 겹치거나 이어진 괄호마다 같은 글자를 다시 훑지 않는다
-    pairs: dict[int, int] = {}
-    blanks: dict[int, int] = {}
-    passed: dict[int, int] = {}
+    records: _Records = {}, {}, {}
     while True:
-        inside: tuple[int, int] = _NOWHERE
-        unsure = False  # 공백 뒤의 대괄호나 제목일 수 있는 여는 태그 꼴을 건너뛰었다
-        limit = max(start, floor)
-        while end > limit:
-            char = word[end - 1]
-            if char in _CLOSING:
-                opening = _open_bracket(word, end - 1, floor, pairs)
-            elif char == ">":
+        end, inside = _skip(word, start, end, floor, records)
+        if end > start:
+            return start, end
+        if inside == _NOWHERE:
+            return _NOWHERE
+        start, end = inside
+
+
+def _skip(
+    word: str, start: int, end: int, floor: int, records: _Records
+) -> tuple[int, tuple[int, int]]:
+    """덩어리 `word[start:end]`의 끝에서 소리 나지 않는 것을 건너뛴다.
+
+    (멈춘 자리, 안을 읽을 덩어리)를 돌려준다. 읽을 글자가 있으면 그 바로 뒤에서 멈춘다. 다
+    건너뛰었으면 멈춘 자리가 `start`이고 가장 앞쪽 덩어리의 범위를 함께 준다. 그런 덩어리가 없거나
+    어느 쪽을 읽을지 알 수 없으면 `(start, _NOWHERE)`다.
+    """
+    inside = _NOWHERE
+    unsure = False  # 공백 뒤의 대괄호나 제목일 수 있는 여는 태그 꼴을 건너뛰었다
+    limit = max(start, floor)
+    while end > limit:
+        char = word[end - 1]
+        if char.isalnum():
+            silent = False
+        elif char == ">" or char in _CLOSING:
+            if char == ">":
                 opening = _open_tag(word, end - 1, start, limit)
-            elif is_silent(char):
-                # 엔티티의 이름은 ASCII다. `책;`에서는 찾지 않는다
-                if char == ";" and word[end - 2 : end - 1].isascii():
-                    entity, meaning = find_entity(word, end - 1, start)
-                    if entity >= 0:
-                        if not is_silent(meaning):
-                            # 소리 나거나 무엇인지 모르는 엔티티. 남겨 두고 읽지 않는다
-                            return _NOWHERE if unsure else (start, end)
-                        end = entity
-                        continue
-                end -= 1
-                continue
-            elif unsure:
-                return _NOWHERE
-            elif end - start > 1 and enclosed(char):
-                inside = end - 1, end
-                end -= 1
-                continue
             else:
-                return start, end
+                opening = _open_bracket(word, end - 1, floor, records[0])
             if opening is None:
-                return _NOWHERE
+                return start, _NOWHERE
             if opening < start:
                 end -= 1  # 짝이 없으면 낱글자로 건너뛴다
                 continue
             if unsure:
-                return _NOWHERE
+                return start, _NOWHERE
             if char == ">":
                 # 태그의 안은 읽지 않는다. 주소와 제목일 수 있는 꼴만 덩어리로 본다
                 if _is_group(word, opening, end - 1):
                     inside = opening + 1, end - 1
                     unsure = not _is_address(word[opening + 1 : end - 1])
-                end = opening
-                continue
-            if _CLOSING[char] == "}":
-                return start, end  # 치환되지 않은 플레이스홀더. 덩어리로 남겨 두고 읽지 않는다
-            inside = opening + 1, end - 1
-            if char == ")" and opening > start and word[opening - 1] == "]":
-                text = _open_bracket(word, opening - 1, floor, pairs)
-                if text is None:
-                    return _NOWHERE
-                if text >= start and _is_link(word, text, opening, end - 1, blanks):
-                    inside = text + 1, opening - 1
-                    end = start
-                    break
-            unsure = (
-                _CLOSING[char] == "]"
-                and _follows_space(word, opening, limit, passed)
-                and not _is_blank(word, opening + 1, end - 1, blanks)
-            )
+            elif _CLOSING[char] == "}":
+                return end, _NOWHERE  # 치환되지 않은 플레이스홀더. 남겨 두고 읽지 않는다
+            else:
+                if char == ")" and opening > start and word[opening - 1] == "]":
+                    text = _link_text(word, opening, end - 1, start, floor, records)
+                    if text is None:
+                        return start, _NOWHERE
+                    if text >= 0:
+                        return start, (text + 1, opening - 1)
+                inside = opening + 1, end - 1
+                unsure = _CLOSING[char] == "]" and _is_apart(word, opening, end - 1, limit, records)
             end = opening
-        if end > start or inside == _NOWHERE:
-            return _NOWHERE  # 건너뛰다가 상한에 닿았거나, 안을 읽을 덩어리도 없다
-        start, end = inside
+            continue
+        else:
+            # 엔티티의 이름은 ASCII다. `책;`에서는 찾지 않는다
+            if char == ";" and word[end - 2 : end - 1].isascii():
+                entity, meaning = find_entity(word, end - 1, start)
+                if entity >= 0:
+                    if not is_silent(meaning):
+                        # 소리 나거나 무엇인지 모르는 엔티티. 남겨 두고 읽지 않는다
+                        return (start if unsure else end), _NOWHERE
+                    end = entity
+                    continue
+            silent = is_silent(char)
+        if not silent:
+            if unsure:
+                return start, _NOWHERE
+            if end - start == 1 or not enclosed(char):
+                return end, _NOWHERE
+            inside = end - 1, end
+        end -= 1
+    # 상한에 닿았으면 앞에 무엇이 더 있는지 모른다
+    return start, inside if end == start else _NOWHERE
 
 
-# 짝을 찾는 두 함수는 여는 쪽의 자리를 돌려준다. 짝이 없으면 -1, 상한 안에서 알 수 없으면 None이다
+# 짝을 찾는 세 함수는 여는 쪽의 자리를 돌려준다. 짝이 없으면 -1, 상한 안에서 알 수 없으면 None이다
 
 
 def _open_bracket(word: str, close: int, floor: int, pairs: dict[int, int]) -> int | None:
@@ -250,6 +263,17 @@ def _open_bracket(word: str, close: int, floor: int, pairs: dict[int, int]) -> i
     if floor:
         return None
     pairs.update(dict.fromkeys(waiting, -1))
+    return -1
+
+
+def _link_text(
+    word: str, opening: int, close: int, start: int, floor: int, records: _Records
+) -> int | None:
+    """`](주소)`로 끝나는 글의 `[`. 마크다운 링크(`[글](주소)`)가 아니면 -1이다."""
+    pairs, blanks, _ = records
+    text = _open_bracket(word, opening - 1, floor, pairs)
+    if text is None or (text >= start and _is_link(word, text, opening, close, blanks)):
+        return text
     return -1
 
 
@@ -321,6 +345,14 @@ def _is_blank(word: str, start: int, end: int, blanks: dict[int, int]) -> bool:
     if start not in blanks:
         blanks.update(dict.fromkeys(range(start, at), at))
     return at >= end
+
+
+def _is_apart(word: str, opening: int, close: int, limit: int, records: _Records) -> bool:
+    """앞의 말과 띄어 쓴 대괄호(`공지 [사과]`)인가. 안에 읽을 것이 없으면(`책 [🍎]`) 아니다."""
+    _, blanks, passed = records
+    return _follows_space(word, opening, limit, passed) and not _is_blank(
+        word, opening + 1, close, blanks
+    )
 
 
 def _follows_space(word: str, opening: int, limit: int, passed: dict[int, int]) -> bool:
