@@ -101,6 +101,29 @@ _NAME_SYMBOLS: dict[str, Verdict] = {
 }
 SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
 
+# 글에 흔히 쓰는 HTML 요소의 대문자 이름
+_UPPERCASE_TAGS = frozenset(
+    (
+        *("A", "B", "BIG", "BR", "CODE", "DD", "DEL", "DIV", "DT", "EM", "FONT", "HR", "I", "INS"),
+        *(
+            "LI",
+            "MARK",
+            "OL",
+            "P",
+            "S",
+            "SMALL",
+            "SPAN",
+            "STRONG",
+            "TD",
+            "TH",
+            "TR",
+            "TT",
+            "U",
+            "UL",
+        ),
+        *("H1", "H2", "H3", "H4", "H5", "H6"),
+    )
+)
 _WEEKDAYS = "월화수목금토일"
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
@@ -250,7 +273,7 @@ def _split_gap(before: str) -> tuple[str, str]:
         if char == ">":
             opening = before.rfind("<")
             tag = before[opening + 1 : -1] if opening >= 0 else ""
-            if tag.lower().partition(" ")[0] in ("sup", "sub"):
+            if tag[:3].lower() in ("sup", "sub") and (len(tag) == 3 or tag[3].isspace()):
                 gap = "^" + gap
                 before = before[:opening]
                 continue
@@ -270,14 +293,17 @@ def _split_gap(before: str) -> tuple[str, str]:
 def _is_tag(content: str) -> bool:
     """`<`와 `>` 사이가 HTML 태그나 주석인가.
 
-    대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서 태그로 보지 않는다.
+    대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을
+    전부 대문자로 적은 것(`<B>`)만 태그로 본다.
     """
     first = content[:1]
     if first in ("/", "!"):
         return True
     if not (first.isascii() and first.isalpha()):
         return False
-    return "=" in content or content == content.lower()
+    if "=" in content or content == content.lower():
+        return True
+    return content.rstrip(" /") in _UPPERCASE_TAGS
 
 
 def _continues_number(lead: str, gap: str, number: str) -> bool:

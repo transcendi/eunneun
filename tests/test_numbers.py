@@ -198,6 +198,8 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         ("<b>010</b>-1234-5670", "공"),
         ("1<b>2</b>", "이"),
         ("사과<b>3</b>", "삼"),
+        ("사과<B>3</B>", "삼"),
+        ("사과<BR>3", "삼"),
         ("사과<sup>1</sup> 3", "삼"),
         ("<a href='" + "a" * 200 + "'>3</a>", "삼"),
         ("<summary>3</summary>", "삼"),
@@ -495,6 +497,12 @@ def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> No
 def test_format_does_not_join_numbers_across_lines() -> None:
     assert format("- {}\n- {:은}", 3, 5) == "- 3\n- 5는"
     assert format("총 {}.\n{:은} 남았다", 10, 5) == "총 10.\n5는 남았다"
+
+
+@pytest.mark.parametrize("tag", ["<SUP>", "<sup\tclass='a'>", "<sub\nid='x'>", "<Sup class='a'>"])
+def test_a_number_in_a_script_tag_is_not_read(tag: str) -> None:
+    for before in ("5", "x", "사과"):
+        assert judge(f"{before}{tag}2</sup>") == UNKNOWN
 
 
 def test_label_with_a_colon_before_a_number() -> None:
