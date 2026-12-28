@@ -165,6 +165,8 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         ("사과...3", "삼"),
         ("서울,3", "삼"),
         ("12월 25", "이십오"),
+        ("ㄱ 3", "삼"),
+        ("2012312", "이"),  # 점이 없으면 연.월의 꼴이 아니다
         # 띄어 썼지만 날짜의 꼴이 아니다
         ("사과를 샀다. 3", "삼"),
         ("2024. 13", "십삼"),
@@ -546,6 +548,7 @@ def test_a_number_is_not_joined_across_lines(word: str) -> None:
         # 범위의 앞이 연-월-일, 월-일, 연-월이거나 일 뒤에 점이나 요일이 있다
         *("2024. 12. 24.(화) ~ 25.(수)", "2024. 12. 24 ~ 25", "2024. 12. 24. ~ 25.", "24.(화)~25."),
         *("2024-12-24 ~ 25", "2024.12.24 ~ 25", "2024/12/24 ~ 25", "12/24 ~ 25", "12-24 ~ 25"),
+        *("24.12.24 ~ 25", "12.24. ~ 25", "2024.12. ~ 25"),
         *("12. 24 ~ 25", "2024. 11 ~ 12", "2024.11 ~ 12", "24. ~ 25", "2024-12-24 \u223c 25"),
         *(
             "2024.12.24 ~ 12.26",
@@ -576,6 +579,8 @@ def test_the_end_of_a_range_of_dates_is_not_read(word: str) -> None:
         *(("사과(도서) ~ 3", "삼"), ("요금(월) - 30", "삼십"), ("2024. 12. 24.\n~ 25", "오")),
         # 줄표는 뺄셈일 수 있다. 요일 글자로 끝나는 괄호 뒤라도 날이 될 수 없는 수면 날짜가 아니다
         *(("12/24 - 25", "오"), ("요금(평일) ~ 100", "백")),
+        # 앞의 글이 남았거나 없는 것, 점을 잇달아 적은 것
+        *(("가격 1.5 ~ 2", "이"), (") ~ 3", "삼"), ("1..2 ~ 3", "삼")),
     ],
 )
 def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> None:
@@ -595,6 +600,10 @@ def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> No
 )
 def test_a_number_is_not_joined_across_a_br_tag(word: str, reading: str) -> None:
     assert judge(word) == certain(reading)
+
+
+def test_uppercase_tag_with_an_attribute_is_a_tag() -> None:
+    assert judge('MP<A HREF="/x">3</A>') == judge("MP<Mark class=x>3</Mark>") == judge("MP3")
 
 
 def test_tags_that_only_start_like_br_or_sup() -> None:

@@ -71,7 +71,8 @@ RULES: list[tuple[str, dict[str, str], dict[str, str]]] = [
     ),
     (
         "모음 둘 + p, t, k, c는 받침 없음",
-        {"week": "위크", "fruit": "프루트", "root": "루트", "loop": "루프", "boat": "보트"},
+        {"week": "위크", "fruit": "프루트", "root": "루트", "loop": "루프", "boat": "보트"}
+        | {"soak": "소크"},
         {"group": "그룹", "tweet": "트윗", "deep": "딥", "circuit": "서킷", "layout": "레이아웃"},
     ),
     (
