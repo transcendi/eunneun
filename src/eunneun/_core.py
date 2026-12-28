@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ._dictionary import ReadingTable, verdict_from
+from ._dictionary import ReadingTable, is_letter, verdict_from
 from ._errors import ForewordTypeError, UnknownForewordError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
@@ -156,14 +156,17 @@ class Eunneun:
         """
         if text is None:
             return self._choose(before, josa, None, foreword=before[-LOOKBACK:])
-        if josa.is_subject and self._irregular:
+        # 앞의 글이 글자로 끝나면 값이 앞말 전체가 아니다(`{a}{b:이}`에 안, 나 → 안나가)
+        if josa.is_subject and self._irregular and not is_letter(before[-1:]):
             irregular = irregular_subject(text)
             if irregular is not None:
                 return irregular
         # attach가 글자로 읽지 않는 수는 여기에서도 읽지 않는다. 포맷한 글에 글자가 없으면
-        # (`{x:,.0f}`) 읽는다
+        # (`{x:,.0f}`) 읽는다. int는 str로 바꿔도 글자가 없다. 자릿수가 많으면 바꿀 때 오류가
+        # 나므로(4,300자리 제한) 바꾸지 않는다
         unreadable = (
             not isinstance(value, str)
+            and type(value) is not int
             and _is_not_a_number(text)
             and _is_number(value)
             and _is_not_a_number(str(value))

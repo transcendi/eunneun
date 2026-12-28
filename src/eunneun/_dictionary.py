@@ -86,14 +86,15 @@ def _is_boundary(before: str, after: str) -> bool:
     글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이도 경계다(`삼성Galaxy`).
     영문과 숫자 사이는 경계가 아니다(`MP3`의 `3`).
     """
-    if not (_is_letter(before) and _is_letter(after)):
+    if not (is_letter(before) and is_letter(after)):
         return True
     return _is_hangul(before) != _is_hangul(after)
 
 
-def _is_letter(char: str) -> bool:
+def is_letter(char: str) -> bool:
+    """글자나 숫자인가. 빈 문자열이면 거짓이다."""
     # 결합 부호는 앞 글자의 일부다. `é`가 NFD로 들어와도 뒤 글자와 한 낱말이다
-    return char.isalnum() or category(char).startswith("M")
+    return char.isalnum() or (char != "" and category(char).startswith("M"))
 
 
 def _is_hangul(char: str) -> bool:
