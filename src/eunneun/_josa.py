@@ -6,10 +6,12 @@ from functools import lru_cache
 from unicodedata import normalize
 
 from ._errors import JosaNotationError
+from ._hangul import hangul_final
 from ._types import NONE, OTHER
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from typing import NoReturn, TypeAlias, TypeGuard
 
 # (받침형, 무받침형)
@@ -38,8 +40,12 @@ _CONTRACTED_PAIRS = (("이에", "예"), ("이어", "여"), ("이었", "였"))
 # '으'가 붙거나 빠지는 조사의 첫 음절. 론은 로 + ㄴ이다
 _RO = ("로", "론")
 
+# 조사 표기 하나의 길이 상한(글자 수). 여러 조사를 이어 적은 쌍도 30자를 넘지 않고, NFD로 적으면
+# 한 음절이 세 글자까지 늘어난다. 괄호 표기의 해석은 길이의 제곱에 비례하므로 상한이 필요하다
+MAX_NOTATION = 100
+
 # ── 한 형태 표기의 내장 목록 ────────────────────────────────────────────────
-# 확실한 것만 둔다. 여기에 없는 한 형태는 규칙으로 알 수 있을 때만 받고, 아니면 오류다.
+# 확실한 것만 둔다. 여기에 있거나 아래 '이어 적은 조사'의 표에 맞는 한 형태만 받고, 아니면 오류다.
 
 # 형태가 바뀌지 않는 조사
 INVARIANT_FORMS = (
@@ -49,9 +55,11 @@ INVARIANT_FORMS = (
     # tossi가 불변으로 등록한 조사
     *("께", "뿐", "밖에", "같이", "마저", "마냥", "커녕"),
     # 그 밖에 표준어에서 형태가 하나뿐인 조사
-    *("만큼", "대로", "하고", "치고", "더러", "보고"),
+    *("만큼", "대로", "하고", "치고", "더러", "보고", "에다", "에다가"),
     # '이' 뒤에 'ㅂ니다'가 붙어 받침과 상관없이 같은 서술격 조사
-    *("입니다", "입니까"),
+    *("입니다", "입니까", "입니다만"),
+    # 불변 조사에 'ㄴ'이 붙어 줄어든 꼴
+    *("에선", "에겐", "한텐", "께선", "까진", "부턴", "보단"),
 )
 
 # '이'가 빠진 꼴. 앞에 '이'를 붙이면 받침형이 된다
@@ -65,6 +73,64 @@ WITHOUT_FINAL_FORMS = {
     **{form: "이" + form for form in _DROPPED_I_FORMS},
     "예요": "이에요",
     "였다": "이었다",
+}
+
+# 줄어드는 쌍의 받침형 가운데 한 형태로 받는 것. 이어폰처럼 조사가 아닌 낱말이 있어서 열거한다
+_CONTRACTED_FORMS = frozenset(
+    (
+        *("이에요", "이에여", "이에용"),
+        *("이어", "이어서", "이어야", "이어도", "이어요", "이어라"),
+        *("이었다", "이었고", "이었지만", "이었는데", "이었으며", "이었으나", "이었으면"),
+        *("이었으니", "이었으니까", "이었습니다", "이었습니까", "이었습니다만"),
+        *("이었어", "이었어요", "이었어도"),
+        *("이었던", "이었을", "이었음", "이었지", "이었죠", "이었네", "이었네요", "이었거나"),
+    )
+)
+
+# ── 이어 적은 조사(에서는, 로부터, 까지도) ──────────────────────────────────
+# 앞 조각마다 뒤에 올 수 있는 조각을 적는다. 조각마다 다시 이 표를 본다(에서 + 부터 + 는).
+# 흔히 이어 적는 것만 둔다. 빠진 것은 쌍이나 튜플로 적을 수 있지만, 잘못 받은 것은 오류 없이 틀린다.
+
+_ENDINGS = ("도", "의", "요", "입니다", "입니까", "입니다만")
+_AFTER_CASE = (
+    *("는", *_ENDINGS),
+    *("까지", "부터", "만", "마저", "조차", "밖에", "처럼", "보다", "만큼"),
+)
+_TAILS: dict[str, tuple[str, ...]] = {
+    # 받침에 따라 형태가 바뀌는 조사
+    **dict.fromkeys(("은", "는"), ("커녕", "요")),
+    **dict.fromkeys(("을", "를"), ("요",)),
+    **dict.fromkeys(("과", "와"), _AFTER_CASE),
+    **dict.fromkeys(("으로", "로"), (*_AFTER_CASE, "서", "써", "나", "라도")),
+    # 자리를 나타내는 조사. '서'와 '써'는 으로/로, 에게, 한테 뒤에만 온다
+    **dict.fromkeys(("에서", "께", "께서", "서", "써"), _AFTER_CASE),
+    "에": (*_AFTER_CASE, "나", "라도"),
+    **dict.fromkeys(("에게", "한테"), (*_AFTER_CASE, "서", "로")),
+    # 뜻을 더하는 조사
+    **dict.fromkeys(("하고", "치고", "더러", "보고"), ("는", "도", "만", "요")),
+    **dict.fromkeys(("마저", "조차", "밖에", "마다", "같이", "보다", "대로"), _ENDINGS),
+    "만": _ENDINGS,
+    "뿐": (*_ENDINGS, "만"),
+    **dict.fromkeys(("까지", "부터", "만큼", "처럼"), (*_ENDINGS, "만", "밖에")),
+    "도": ("요",),
+    # '이'가 붙거나 빠지는 조사. 한 형태로는 '이'가 붙은 꼴만 받는다
+    "이라고": ("는", "도", "만", "까지", "요"),
+    "이랑": ("은", "도", "만", "요"),
+    **dict.fromkeys(("이고", "이면", "이라면", "이라서", "이니까", "이지만", "이든지"), ("요",)),
+}
+# 받침에 따라 바뀌는 조사가 앞 조각에 맞는 형태로 붙는 자리(만은, 까지가, 뿐이다)
+_TOPIC = (("은", "는"),)
+_ANY_PAIR = (
+    *(("은", "는"), ("이", "가"), ("을", "를"), ("과", "와"), ("으로", "로")),
+    *(
+        (with_final, without_final)
+        for without_final, with_final in WITHOUT_FINAL_FORMS.items()
+        if without_final not in ("여", "시여")  # 부르는 말에만 붙는다
+    ),
+)
+_AGREEING_TAILS: dict[str, tuple[Pair, ...]] = {
+    **dict.fromkeys(("마저", "조차", "밖에", "마다", "같이", "보다", "대로", "처럼"), _TOPIC),
+    **dict.fromkeys(("만", "뿐", "까지", "부터", "만큼", "에서", "에게", "한테"), _ANY_PAIR),
 }
 
 # 두 조사에 걸쳐서 받지 않는 한 형태 → 대신 적을 표기
@@ -168,9 +234,19 @@ def looks_like_josa(text: str) -> bool:
     return _is_hangul(letters)
 
 
+def _check_length(notation: object, *forms: str) -> None:
+    size = max(map(len, forms))
+    if size > MAX_NOTATION:
+        # 긴 입력을 메시지에 그대로 싣지 않는다. 입력은 예외의 `josa`에 있다
+        raise JosaNotationError(
+            f"조사 표기가 너무 길다: {size}자. {MAX_NOTATION}자까지 받는다", notation
+        )
+
+
 @lru_cache(maxsize=256)
 def _parse_tuple(with_final: str, without_final: str) -> Josa:
     notation = (with_final, without_final)
+    _check_length(notation, *notation)
     # NFD로 들어온 표기는 합쳐서 해석한다
     with_final, without_final = normalize("NFC", with_final), normalize("NFC", without_final)
     if not (_is_hangul(with_final) and _is_hangul(without_final)):
@@ -180,6 +256,7 @@ def _parse_tuple(with_final: str, without_final: str) -> Josa:
 
 @lru_cache(maxsize=256)
 def _parse(notation: str) -> Josa:
+    _check_length(notation, notation)
     composed = normalize("NFC", notation)
     if _is_hangul(composed):
         pair = _from_single(notation, composed)
@@ -189,7 +266,9 @@ def _parse(notation: str) -> Josa:
         pair = _from_parentheses(notation, composed)
     with_final, without_final = pair
     if with_final == "이" + without_final:
-        _reject_misspelled_copula(notation, without_final)
+        instead = _correct_copula(without_final)
+        if instead is not None:
+            raise _rejected(notation, instead)
     return Josa(notation, with_final, without_final)
 
 
@@ -256,53 +335,76 @@ def _is_pair(with_final: str, without_final: str) -> bool:
 
 
 def _from_single(notation: str, form: str) -> Pair:
-    """한 형태만 적은 표기. 내장 목록의 정확한 일치를 먼저 보고 그다음 규칙을 본다."""
+    """한 형태만 적은 표기. 내장 목록에 있거나 알려진 조사를 이어 적은 꼴만 받는다."""
     if form in INVARIANT_FORMS:
         return form, form
     if form in WITHOUT_FINAL_FORMS:
         return WITHOUT_FINAL_FORMS[form], form
     if form in AMBIGUOUS_FORMS:
         raise _rejected(notation, AMBIGUOUS_FORMS[form])
-    pair = _from_single_by_rule(form)
-    if pair is not None:
-        return pair
     if form.startswith(MISTAKEN_PREFIXES):
         raise _rejected(notation, f"'이{form}/예{form[1:]}'")
-    if form.startswith(INVARIANT_FORMS):
-        # 불변 조사 뒤에 글자가 이어진 꼴 (에서는, 까지도)
+    pair = _from_variable_form(form)
+    if pair is not None:
+        return pair
+    if _is_josa_chain(form, INVARIANT_FORMS):
         return form, form
+    if form.startswith("이"):
+        # 이예요, 이였다처럼 잘못 적은 꼴이면 맞는 표기를 알려 준다. 이어폰은 잘못 적은 꼴이 아니다
+        instead = _correct_copula(form[1:])
+        if instead is not None and not instead.startswith(f"'{form}/"):
+            raise _rejected(notation, instead)
     raise JosaNotationError(
-        f"한 형태만으로는 알 수 없는 조사 표기다: {notation!r}. "
-        "'이라고/라고'처럼 '받침형/무받침형' 쌍으로 적는다",
+        f"한 형태만으로는 알 수 없는 조사 표기다: {notation!r}. '이라고/라고'처럼 "
+        "'받침형/무받침형' 쌍으로 적고, 형태가 하나뿐이면 같은 것을 둘 담은 튜플로 넘긴다",
         notation,
     )
 
 
-def _from_single_by_rule(form: str) -> Pair | None:
-    first, rest = form[0], form[1:]
-    if first == "이" and rest:
-        for a, b in _CONTRACTED_PAIRS:
-            # '이에'는 '이에요'일 때만 줄어든다. '이에게'는 이름 뒤의 '이' + '에게'다
-            if form.startswith(a) and (a != "이에" or rest.startswith(MISTAKEN_PREFIXES)):
-                return form, b + form[len(a) :]
-        return form, rest
-    if first == "으" and rest.startswith(_RO):
-        return form, rest
-    if first in _RO:
+def _from_variable_form(form: str) -> Pair | None:
+    """받침에 따라 바뀌는 조사의 한 형태에서 구한 쌍. 알려진 꼴이 아니면 None."""
+    if form in _CONTRACTED_FORMS:
+        return next((form, b + form[len(a) :]) for a, b in _CONTRACTED_PAIRS if form.startswith(a))
+    if form in ("으론", "론"):
+        return "으론", "론"
+    if _is_josa_chain(form, ("으로",)):
+        return form, form[1:]
+    if _is_josa_chain(form, ("로",)):
         return "으" + form, form
-    if rest and first in ("가", "아"):
-        # 이/가와 아/야 뒤에는 다른 글자가 붙지 않는다. '아니다'를 아/야로 읽지 않는다
-        return None
     for a, b in _BASIC_PAIRS:
-        if first in (a, b):
-            return a + rest, b + rest
+        # 이/가와 아/야 뒤에는 다른 조사를 이어 적지 않는다. 표에 없으므로 그 자체만 맞는다
+        if _is_josa_chain(form, (a, b)):
+            return a + form[1:], b + form[1:]
+    if form[0] == "이":
+        # 이라고, 이라고는, 이야와 이름 뒤의 '이'(영숙이에게)
+        rest = form[1:]
+        if _is_josa_chain(form, ("이야", *WITHOUT_FINAL_FORMS.values())):
+            return form, rest
+        if _is_josa_chain(rest, INVARIANT_FORMS):
+            return form, rest
     return None
 
 
-def _reject_misspelled_copula(notation: str, rest: str) -> None:
-    """'이' + rest / rest로 붙이면 맞춤법에 어긋나는 쌍(이에요/에요, 이였다/였다)을 막는다."""
+def _is_josa_chain(form: str, heads: Iterable[str]) -> bool:
+    """`heads` 중 하나로 시작하고 나머지가 알려진 조사를 이어 적은 꼴인가."""
+    return any(form.startswith(head) and _is_tail(head, form[len(head) :]) for head in heads)
+
+
+def _is_tail(piece: str, tail: str) -> bool:
+    """`piece` 뒤에 `tail`을 이어 적을 수 있는가. 빈 문자열이면 참이다."""
+    if not tail:
+        return True
+    if _is_josa_chain(tail, _TAILS.get(piece, ())):
+        return True
+    without_final = hangul_final(piece) == NONE
+    # 앞 조각의 받침에 맞는 형태만 온다(만은, 까지는). ㄹ로 끝나는 조각은 없다
+    return _is_josa_chain(tail, [pair[without_final] for pair in _AGREEING_TAILS.get(piece, ())])
+
+
+def _correct_copula(rest: str) -> str | None:
+    """'이' + rest / rest로 붙이면 맞춤법에 어긋나는 쌍(이에요/에요, 이였다/였다)의 맞는 표기."""
     if rest.startswith("입니"):
-        raise _rejected(notation, f"'{rest}'")
+        return f"'{rest}'"
     if rest.startswith((*MISTAKEN_PREFIXES, "예")):
         a, b = "이에", "예"
     elif rest.startswith("어") or (rest.startswith("여") and len(rest) > 1):
@@ -310,8 +412,8 @@ def _reject_misspelled_copula(notation: str, rest: str) -> None:
     elif rest.startswith(("었", "였")):
         a, b = "이었", "였"
     else:
-        return
-    raise _rejected(notation, f"'{a}{rest[1:]}/{b}{rest[1:]}'")
+        return None
+    return f"'{a}{rest[1:]}/{b}{rest[1:]}'"
 
 
 def _rejected(notation: str, instead: str) -> JosaNotationError:

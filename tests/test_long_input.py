@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import pytest
 
-from eunneun import Eunneun, Final, attach, format, judge
+from eunneun import Eunneun, Final, JosaNotationError, attach, format, judge
 from eunneun._skipping import LOOKBACK
 
 SIZE = 100_000
@@ -89,6 +89,19 @@ def test_length_of_a_hangul_word_does_not_matter() -> None:
         short = best_seconds(lambda josa=josa: attach("사과", josa), 2000)  # type: ignore[misc]
         long = best_seconds(lambda josa=josa: attach(long_word, josa), 2000)  # type: ignore[misc]
         assert long < short * 10
+
+
+@pytest.mark.parametrize("notation", ["(은)" + "가" * SIZE, "까지로" * SIZE, "은/" + "는" * SIZE])
+def test_long_notation_ends_in_time(notation: str) -> None:
+    template = f"{{:{notation}}}"
+
+    def call() -> None:
+        with pytest.raises(JosaNotationError):
+            attach("책", notation)
+        with pytest.raises(JosaNotationError):
+            format(template, "책")
+
+    assert best_seconds(call) < LIMIT_SECONDS
 
 
 # ── 상한 ────────────────────────────────────────────────────────────────────
