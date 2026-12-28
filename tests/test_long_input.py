@@ -234,6 +234,7 @@ def test_unmatched_bracket_is_skipped_only_when_the_whole_word_was_seen() -> Non
         ("2024. 12. ", "24.</a>"),
         ("$", "10</a>"),
         ("$", "10</a>m"),
+        ("$ ", "10</a>m"),
         ("A", "5</a>m"),
     ],
 )
