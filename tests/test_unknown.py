@@ -10,7 +10,7 @@ from eunneun import (
     Grade,
     Judgment,
     Source,
-    UnknownForewordError,
+    UnknownWordError,
     attach,
     pick,
 )
@@ -64,7 +64,7 @@ def test_fixed_form(action: str, topic: str, direction: str) -> None:
 def test_raise() -> None:
     ko = Eunneun(on_unknown="raise")
     for function in (ko.pick, ko.attach):
-        with pytest.raises(UnknownForewordError) as caught:
+        with pytest.raises(UnknownWordError) as caught:
             function("東京", "은/는")
         assert (caught.value.word, caught.value.josa) == ("東京", "은/는")
     assert ko.attach("책", "은/는") == "책은"

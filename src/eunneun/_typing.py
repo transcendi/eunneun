@@ -8,7 +8,7 @@ from typing import Literal, TypeAlias
 from ._types import Batchim, Judgment
 
 Word: TypeAlias = str | int | float | Decimal | Fraction
-"""앞말. bool은 정적으로는 막지 못하고 실행할 때 `ForewordTypeError`다."""
+"""앞말. bool은 정적으로는 막지 못하고 실행할 때 `WordTypeError`다."""
 
 Reading: TypeAlias = str | Batchim
 """한글로 끝나는 발음이나 끝소리."""

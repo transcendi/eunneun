@@ -13,14 +13,14 @@ from eunneun import (
     Batchim,
     Eunneun,
     EunneunError,
-    ForewordTypeError,
     Grade,
     JosaNotationError,
     Judgment,
     ReadingError,
     Source,
     TemplateError,
-    UnknownForewordError,
+    UnknownWordError,
+    WordTypeError,
     attach,
     judge,
     pick,
@@ -92,7 +92,7 @@ def test_wrong_type(word: object) -> None:
         lambda: judge(word),  # type: ignore[arg-type]
         lambda: judge(word, reading="책"),  # type: ignore[arg-type]
     ):
-        with pytest.raises(ForewordTypeError):
+        with pytest.raises(WordTypeError):
             call()
 
 
@@ -108,10 +108,10 @@ def test_str_subclass_keeps_its_text() -> None:
     ("error", "builtin"),
     [
         (JosaNotationError, ValueError),
-        (ForewordTypeError, TypeError),
+        (WordTypeError, TypeError),
         (ReadingError, ValueError),
         (TemplateError, ValueError),
-        (UnknownForewordError, Exception),
+        (UnknownWordError, Exception),
     ],
 )
 def test_hierarchy(error: type[Exception], builtin: type[Exception]) -> None:
@@ -123,7 +123,7 @@ def test_errors_survive_pickling() -> None:
     # 다른 프로세스로 넘어가도 입력을 잃지 않는다
     with pytest.raises(JosaNotationError) as notation:
         attach("책", "관/완")
-    with pytest.raises(UnknownForewordError) as unknown:
+    with pytest.raises(UnknownWordError) as unknown:
         Eunneun(on_unknown="raise").attach("東京", "은/는")
     copied = pickle.loads(pickle.dumps(notation.value))
     assert (str(copied), copied.josa) == (str(notation.value), "관/완")
@@ -139,12 +139,12 @@ for expected, call in [
     (JosaNotationError, lambda: attach("책", "야")),
     (JosaNotationError, lambda: attach("책", None)),
     (JosaNotationError, lambda: attach("책", ("은", ""))),
-    (ForewordTypeError, lambda: attach(None, "은/는")),
-    (ForewordTypeError, lambda: judge(True)),
+    (WordTypeError, lambda: attach(None, "은/는")),
+    (WordTypeError, lambda: judge(True)),
     (ReadingError, lambda: attach("책", "은/는", reading="book")),
     (ReadingError, lambda: Eunneun(readings={"book": "book"})),
     (ReadingError, lambda: Eunneun(resolver=lambda chunk: "book").judge("東京")),
-    (UnknownForewordError, lambda: ko.attach("東京", "은/는")),
+    (UnknownWordError, lambda: ko.attach("東京", "은/는")),
     (ValueError, lambda: Eunneun(on_unknown="x")),
     (ValueError, lambda: Eunneun(both_style="x")),
     (TypeError, lambda: Eunneun(resolver="x")),

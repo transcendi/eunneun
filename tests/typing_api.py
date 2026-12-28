@@ -98,4 +98,4 @@ Eunneun(both_style="을(를)")  # type: ignore[arg-type]
 Eunneun(False)  # type: ignore[call-arg]
 
 # 예외가 싣는 입력
-assert_type(eunneun.UnknownForewordError("", "Google", "은/는").word, str)
+assert_type(eunneun.UnknownWordError("", "Google", "은/는").word, str)

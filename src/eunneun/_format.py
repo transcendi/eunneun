@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from string import Formatter
 
-from ._errors import ForewordTypeError, TemplateError
+from ._errors import TemplateError, WordTypeError
 from ._josa import looks_like_josa, resolve_josa
 
 TYPE_CHECKING = False
@@ -65,7 +65,7 @@ def render(
         if not is_site:
             value = fields.find(name)
             if value is None or isinstance(value, bool):
-                raise ForewordTypeError(
+                raise WordTypeError(
                     "조사를 붙일 값은 None이나 bool이 아니어야 한다: "
                     f"{_source(name, conversion, spec)!r}의 값 {value!r}"
                 )

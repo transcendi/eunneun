@@ -16,13 +16,13 @@ import eunneun
 from eunneun import (
     Batchim,
     Eunneun,
-    ForewordTypeError,
     Grade,
     JosaNotationError,
     Judgment,
     Source,
     TemplateError,
-    UnknownForewordError,
+    UnknownWordError,
+    WordTypeError,
     attach,
 )
 from eunneun._skipping import LOOKBACK
@@ -221,9 +221,7 @@ def test_name_that_starts_with_the_mark_is_an_ordinary_name() -> None:
         ("{:에서}", ("",), "에서"),
     ],
 )
-def test_foreword_is_the_assembled_text(
-    template: str, args: tuple[object, ...], expected: str
-) -> None:
+def test_word_is_the_assembled_text(template: str, args: tuple[object, ...], expected: str) -> None:
     assert ko.format(template, *args) == expected
 
 
@@ -280,7 +278,7 @@ def test_irregular_pronoun(word: str, expected: str) -> None:
 
 
 @pytest.mark.parametrize("josa", ["이", "이/가"])
-def test_pronoun_must_be_the_whole_foreword(josa: str) -> None:
+def test_pronoun_must_be_the_whole_word(josa: str) -> None:
     template = "{a}" + field(josa, "b")
     # 앞의 글이 글자나 숫자로 끝나면 값은 낱말의 일부다
     for before in (
@@ -319,7 +317,7 @@ def test_pronoun_must_be_the_whole_foreword(josa: str) -> None:
 @pytest.mark.parametrize("value", [None, True, False])
 def test_value_that_cannot_take_josa(value: object) -> None:
     for template in ("{0:은}", "{0:에서}", "{0:>5:은}", "{0!s:은}", "{1.name:은}"):
-        with pytest.raises(ForewordTypeError, match=repr(value)):
+        with pytest.raises(WordTypeError, match=repr(value)):
             ko.format(template, value, User(value))
     # 조사를 적지 않으면 str.format과 같다
     assert ko.format("{0} {0!r}", value) == f"{value} {value!r}"
@@ -548,17 +546,17 @@ def test_empty_value_is_passed_as_it_is() -> None:
 
     assert Eunneun(on_unknown=on_unknown).format("東京{:은}", "") == "東京?"
     assert words == [""]
-    with pytest.raises(UnknownForewordError) as caught:
+    with pytest.raises(UnknownWordError) as caught:
         Eunneun(on_unknown="raise").format("東京{:은}", "")
     assert (caught.value.word, caught.value.josa) == ("", "은")
 
 
 def test_error_carries_the_formatted_value_and_notation() -> None:
     instance = Eunneun(on_unknown="raise")
-    with pytest.raises(UnknownForewordError) as caught:
+    with pytest.raises(UnknownWordError) as caught:
         instance.format("오늘 {:은}", "東京")
     assert (caught.value.word, caught.value.josa) == ("東京", "은")
-    with pytest.raises(UnknownForewordError) as caught:
+    with pytest.raises(UnknownWordError) as caught:
         instance.format("<b>{}</b>{~:은/는}", "東京")
     assert (caught.value.word, caught.value.josa) == ("<b>東京</b>", "은/는")
 
@@ -583,8 +581,8 @@ CHECKS = """
 import eunneun
 from eunneun import *
 checks = [
-    (ForewordTypeError, "{:은}", None),
-    (ForewordTypeError, "{:은}", True),
+    (WordTypeError, "{:은}", None),
+    (WordTypeError, "{:은}", True),
     (JosaNotationError, "{:야}", "책"),
     (TemplateError, "{~}", "책"),
     (TemplateError, "{:{~:은}}", "책"),

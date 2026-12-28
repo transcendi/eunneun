@@ -45,7 +45,7 @@ Judgment(batchim=Batchim.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregu
 | `format(template, ...)` | 조사를 붙여 채운 문장. [문장 안에서 붙이기](#문장-안에서-붙이기)를 본다 |
 
 앞말은 문자열이나 수(`int`, `float`, `Decimal`, `Fraction`)다. `None`이나 `bool` 같은 다른 값은
-`ForewordTypeError`다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
+`WordTypeError`다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
 
 ```pycon
 >>> eunneun.attach(1000, "은/는"), eunneun.attach("나", "이/가"), eunneun.attach("누구", "이/가")
@@ -171,7 +171,7 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 |---|---|
 | `"both"` (기본) | 두 형태를 함께 적는다. `은(는)`, `(으)로` |
 | `"with_batchim"`, `"without_batchim"` | 받침형이나 무받침형으로 고정한다 |
-| `"raise"` | `UnknownForewordError`를 낸다 |
+| `"raise"` | `UnknownWordError`를 낸다 |
 | 콜백 | 앞말, 세 형태(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정을 받아 붙일 문자열을 돌려준다 |
 
 `both_style`은 `"은(는)"`, `"(은)는"`, `"는(은)"`, `"(는)은"`, `"은/는"` 중 하나다.
@@ -267,7 +267,7 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 
 - 스펙의 마지막 콜론 뒤가 한글 음절과 `/`, `(`, `)`뿐이면 조사로 본다. 조사로 해석할 수 없으면
   `JosaNotationError`다. 그래서 `{t:%H:시}`처럼 콜론 뒤에 한글만 오는 시각 스펙은 쓸 수 없다.
-- 조사를 적은 필드의 값이 `None`이나 `bool`이면 `ForewordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
+- 조사를 적은 필드의 값이 `None`이나 `bool`이면 `WordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
   문자열을 읽는다.
 - `{who:이}`에 `나`를 넣으면 `내가`가 된다. 바로 앞의 글이 글자나 숫자로 끝나면 낱말의 일부로 보고 바꾸지 않는다.
 - 포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다(`{user.name}`). 믿을 수 없는 곳에서 받은 문자열을
@@ -362,10 +362,10 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 | 예외 | 언제 |
 |---|---|
 | `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기 |
-| `ForewordTypeError` (`TypeError`) | 앞말이 문자열도 수도 아님 |
+| `WordTypeError` (`TypeError`) | 앞말이 문자열도 수도 아님 |
 | `ReadingError` (`ValueError`) | 준 발음이 한글로 끝나지 않음 |
 | `TemplateError` (`ValueError`) | 포맷 문자열의 조사 자리를 잘못 적음 |
-| `UnknownForewordError` | `on_unknown="raise"`일 때 앞말을 읽지 못함 |
+| `UnknownWordError` | `on_unknown="raise"`일 때 앞말을 읽지 못함 |
 
 `Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다.
 

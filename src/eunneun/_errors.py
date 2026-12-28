@@ -16,7 +16,7 @@ class JosaNotationError(EunneunError, ValueError):
         self.josa = josa
 
 
-class ForewordTypeError(EunneunError, TypeError):
+class WordTypeError(EunneunError, TypeError):
     """앞말이 문자열도 수도 아니다."""
 
 
@@ -28,7 +28,7 @@ class TemplateError(EunneunError, ValueError):
     """포맷 문자열의 조사 자리 문법 오류."""
 
 
-class UnknownForewordError(EunneunError):
+class UnknownWordError(EunneunError):
     """`on_unknown="raise"`일 때 앞말을 읽지 못했다. `word`와 `josa`에 입력이 들어 있다."""
 
     def __init__(self, message: str, word: str = "", josa: object = None) -> None:

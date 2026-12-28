@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ._dictionary import ReadingTable, letter_at, verdict_from
-from ._errors import ForewordTypeError, UnknownForewordError
+from ._errors import UnknownWordError, WordTypeError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
 from ._skipping import LOOKBACK
@@ -33,7 +33,7 @@ class Eunneun:
     - `estimate`: 거짓이면 추정 등급으로 읽은 앞말을 모름과 똑같이 다룬다.
     - `irregular`: 거짓이면 `내가`·`제가`·`네가`·`누가`로 바꾸지 않는다.
     - `on_unknown`: 앞말을 읽지 못했을 때의 동작. `"both"`(두 형태를 함께),
-      `"with_batchim"`(받침형), `"without_batchim"`(무받침형), `"raise"`(`UnknownForewordError`)나
+      `"with_batchim"`(받침형), `"without_batchim"`(무받침형), `"raise"`(`UnknownWordError`)나
       콜백이다. 콜백은 앞말, 조사의 세 형태 `(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)`, 판정을 받아 붙일
       문자열을 돌려준다.
     - `both_style`: 두 형태를 함께 적는 형식.
@@ -140,7 +140,7 @@ class Eunneun:
           (`<b>{name}</b>{~:은}`).
 
         조사는 값이 아니라 그 자리까지 조립된 글에 맞춘다. 조사를 적지 않은 필드는 `str.format`과
-        같다. 앞말을 읽지 못하면 `on_unknown` 콜백과 `UnknownForewordError`는 포맷한 값을 앞말로
+        같다. 앞말을 읽지 못하면 `on_unknown` 콜백과 `UnknownWordError`는 포맷한 값을 앞말로
         받고, `{~:은}`에서는 조립된 글의 끝부분을 받는다.
 
         포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다. 믿을 수 없는 곳에서 받은 문자열을
@@ -158,7 +158,7 @@ class Eunneun:
         하고, 모를 때 콜백과 예외에는 포맷한 값이나 조립된 글의 끝부분을 앞말로 넘긴다.
         """
         if text is None:
-            return self._choose(before, josa, None, foreword=before[-LOOKBACK:])
+            return self._choose(before, josa, None, reported_word=before[-LOOKBACK:])
         # 앞의 글이 글자로 끝나면 값이 앞말 전체가 아니다(`{a}{b:이}`에 안, 나 → 안나가)
         if josa.is_subject and self._irregular and not letter_at(before, len(before) - 1):
             irregular = irregular_subject(text)
@@ -217,16 +217,19 @@ class Eunneun:
         josa: Josa,
         reading: Reading | None,
         unreadable: bool = False,
-        foreword: str | None = None,
+        reported_word: str | None = None,
         is_number: bool = False,
     ) -> str:
-        """`word`에 맞는 조사. `foreword`는 모를 때 콜백과 예외에 넘길 앞말이고 없으면 `word`다."""
+        """`word`에 맞는 조사.
+
+        `reported_word`는 모를 때 콜백과 예외에 넘길 앞말이다. 없으면 `word`를 넘긴다.
+        """
         if josa.invariant:
             return josa.with_batchim
         verdict = self._judge(word, reading, unreadable, is_number)
         if self._is_usable(verdict):
             return josa.forms[verdict[0]]
-        return self._choose_unknown(word if foreword is None else foreword, josa, verdict)
+        return self._choose_unknown(word if reported_word is None else reported_word, josa, verdict)
 
     def _choose_unknown(self, word: str, josa: Josa, verdict: Verdict) -> str:
         action = self._on_unknown
@@ -240,7 +243,7 @@ class Eunneun:
             return josa.with_batchim
         if action == "without_batchim":
             return josa.without_batchim
-        raise UnknownForewordError(
+        raise UnknownWordError(
             f"앞말의 끝소리를 알 수 없다: {word!r} + {josa.notation!r}", word, josa.notation
         )
 
@@ -283,7 +286,7 @@ def _is_written_as_int(value: object) -> bool:
 
 
 def _number_to_text(word: object) -> str:
-    """문자열이 아닌 앞말을 문자열로 바꾼다. 수가 아니면 `ForewordTypeError`."""
+    """문자열이 아닌 앞말을 문자열로 바꾼다. 수가 아니면 `WordTypeError`."""
     if _is_number(word):
         return str(word)
-    raise ForewordTypeError(f"앞말은 문자열이나 수여야 한다: {type(word).__name__} 값 {word!r}")
+    raise WordTypeError(f"앞말은 문자열이나 수여야 한다: {type(word).__name__} 값 {word!r}")

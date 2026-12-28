@@ -3,11 +3,11 @@
 from ._core import Eunneun
 from ._errors import (
     EunneunError,
-    ForewordTypeError,
     JosaNotationError,
     ReadingError,
     TemplateError,
-    UnknownForewordError,
+    UnknownWordError,
+    WordTypeError,
 )
 from ._types import Batchim, Grade, Judgment, Source
 
@@ -15,14 +15,14 @@ __all__ = [
     "Batchim",
     "Eunneun",
     "EunneunError",
-    "ForewordTypeError",
     "Grade",
     "JosaNotationError",
     "Judgment",
     "ReadingError",
     "Source",
     "TemplateError",
-    "UnknownForewordError",
+    "UnknownWordError",
+    "WordTypeError",
     "attach",
     "format",
     "judge",
