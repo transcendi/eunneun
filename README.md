@@ -121,6 +121,28 @@ Judgment(final=Final.OTHER, grade=Grade.CERTAIN, source=Source.DICTIONARY, irreg
 - 포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다(`{user.name}`). 믿을 수 없는 곳에서 받은 문자열을
   포맷 문자열로 쓰지 않는다. 사용자가 입력한 글은 값으로 넘긴다.
 
+## 번역 파일(gettext)에서 쓰기
+
+> `msgfmt --check-format`(Django의 `compilemessages`가 쓴다)으로 번역 파일을 검사한다면, 조사를 적을 문자열에
+> `# xgettext: no-python-brace-format` 주석을 달아야 한다. `msgfmt`는 표준 포맷 스펙만 알아서 `{name:은}`이 든
+> 번역을 오류로 본다. 주석은 번역 함수를 부르는 줄이나 바로 윗줄에 적는다. 주석을 단 문자열은 `msgfmt`가 필드
+> 이름을 검사하지 않는다.
+
+조사는 `msgstr`에 적고, 번역 함수가 돌려준 문자열을 `format`에 넘긴다. 원문과 호출 코드는 다른 언어와 같다.
+
+```python
+# xgettext: no-python-brace-format
+text = eunneun.format(_("{name} bought {item}."), name=name, item=item)
+```
+
+```po
+#, no-python-brace-format
+msgid "{name} bought {item}."
+msgstr "{name:은} {item:을} 샀습니다."
+```
+
+Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므로 주석이 필요 없다.
+
 ## 요구 사항
 
 Python 3.10 이상. 런타임 의존성은 없다.
