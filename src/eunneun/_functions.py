@@ -48,7 +48,9 @@ def format(template: str, /, *args: object, **kwargs: object) -> str:
     같다. 앞말을 읽지 못하면 `on_unknown` 콜백과 `UnknownWordError`는 포맷한 값을 앞말로
     받고, `{~:은}`에서는 조립된 글의 끝부분을 받는다.
 
-    포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다. 믿을 수 없는 곳에서 받은 문자열을
-    포맷 문자열로 쓰지 않는다.
+    포맷 문자열은 `str.format`처럼 값의 속성을 따라가 비밀 값까지 읽을 수 있다. 외부에서 받은
+    번역 파일처럼 믿을 수 없는 포맷 문자열은 `Eunneun(attribute_access=False)`의 `format`에
+    넘기고, 값은 문자열과 수만 넘긴다. 그래도 넘긴 이름은 전부 쓸 수 있고, 폭과 정밀도로 큰
+    문자열을 만들 수 있다.
     """
     return _default.format(template, *args, **kwargs)

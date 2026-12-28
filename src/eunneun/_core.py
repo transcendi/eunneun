@@ -41,9 +41,19 @@ class Eunneun:
     - `resolver`: 앞말을 읽지 못했을 때 끝 덩어리(끝의 문장부호와 괄호를 뺀 마지막 낱말)를 받아
       발음이나 `Batchim`을 돌려주는 콜백. 모르면 `None`을 돌려준다. 읽을 것이 없거나 어디를
       읽을지 알 수 없으면(`공지 [Java]`) 부르지 않는다.
+    - `attribute_access`: 거짓이면 `format`의 포맷 문자열에서 값의 속성(`{user.name}`)과 인덱스
+      (`{items[0]}`)에 접근할 수 없다. 외부에서 받은 번역 파일을 포맷 문자열로 쓸 때 끈다.
     """
 
-    __slots__ = ("_both_style", "_estimate", "_irregular", "_on_unknown", "_readings", "_resolver")
+    __slots__ = (
+        "_attribute_access",
+        "_both_style",
+        "_estimate",
+        "_irregular",
+        "_on_unknown",
+        "_readings",
+        "_resolver",
+    )
 
     def __init__(
         self,
@@ -54,6 +64,7 @@ class Eunneun:
         both_style: BothStyle = "은(는)",
         readings: Mapping[str, Reading] | None = None,
         resolver: Resolver | None = None,
+        attribute_access: bool = True,
     ) -> None:
         if not callable(on_unknown) and on_unknown not in _UNKNOWN_ACTIONS:
             raise ValueError(
@@ -73,6 +84,7 @@ class Eunneun:
         self._both_style = both_style
         self._readings = ReadingTable(readings) if readings else None
         self._resolver = resolver
+        self._attribute_access = attribute_access
 
     def pick(self, word: Word, josa: JosaNotation, *, reading: Reading | None = None) -> str:
         """앞말에 맞는 조사만 돌려준다. 대명사 불규칙에서도 규칙형(`가`)이다."""
@@ -122,13 +134,15 @@ class Eunneun:
         같다. 앞말을 읽지 못하면 `on_unknown` 콜백과 `UnknownWordError`는 포맷한 값을 앞말로
         받고, `{~:은}`에서는 조립된 글의 끝부분을 받는다.
 
-        포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다. 믿을 수 없는 곳에서 받은 문자열을
-        포맷 문자열로 쓰지 않는다.
+        포맷 문자열은 `str.format`처럼 값의 속성을 따라가 비밀 값까지 읽을 수 있다. 외부에서 받은
+        번역 파일처럼 믿을 수 없는 포맷 문자열은 `Eunneun(attribute_access=False)`의 `format`에
+        넘기고, 값은 문자열과 수만 넘긴다. 그래도 넘긴 이름은 전부 쓸 수 있고, 폭과 정밀도로 큰
+        문자열을 만들 수 있다.
         """
         from ._format import render
 
         reach = REACH if self._readings is None else max(REACH, self._readings.reach)
-        return render(template, args, kwargs, self._attach_to_text, reach)
+        return render(template, args, kwargs, self._attach_to_text, reach, self._attribute_access)
 
     def _attach_to_text(self, before: str, josa: Josa, text: str | None, value: object) -> str:
         """조립된 글 `before`에 이어 붙일 글. `text`는 `value`를 포맷한 글이다.

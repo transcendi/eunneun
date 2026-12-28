@@ -331,8 +331,9 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 - 조사를 적은 필드의 값이 `None`이나 `bool`이면 `WordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
   문자열을 읽는다.
 - `{who:이}`에 `나`를 넣으면 `내가`가 된다. 바로 앞의 글이 글자나 숫자로 끝나면 낱말의 일부로 보고 바꾸지 않는다.
-- 포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다(`{user.name}`). 믿을 수 없는 곳에서 받은 문자열을
-  포맷 문자열로 쓰지 않는다. 사용자가 입력한 글은 값으로 넘긴다.
+- 포맷 문자열은 `str.format`처럼 값의 속성과 인덱스에 접근할 수 있다(`{user.name}`, `{items[0]}`). 그래서 포맷 문자열을
+  쓰는 사람은 넘긴 객체에서 이어지는 값을 전부 읽을 수 있다. 사용자가 입력한 글은 포맷 문자열로 쓰지 않고 값으로
+  넘긴다. 번역 파일을 외부에서 받는다면 [외부에서 받은 번역 파일](#외부에서-받은-번역-파일)을 본다.
 
 ## 번역 파일(gettext)에서 쓰기
 
@@ -355,6 +356,33 @@ msgstr "{name:은} {item:을} 샀습니다."
 ```
 
 Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므로 주석이 필요 없다.
+
+### 외부에서 받은 번역 파일
+
+외부 번역가나 번역 플랫폼이 고칠 수 있는 `msgstr`은 믿을 수 없는 포맷 문자열이다. `{name:은}`을 `{user.password:은}`으로
+바꾸면 비밀번호가 문장에 나오고, `{user.__init__.__globals__[SECRET]}`처럼 모듈의 전역 변수까지 읽을 수도 있다. 이런
+문자열은 `attribute_access=False`인 인스턴스로 채운다. 속성이나 인덱스 접근이 있으면 값을 찾기 전에 `TemplateError`를 낸다.
+
+```pycon
+>>> class User:
+...     name, password = "철수", "pw-1234"
+>>> eunneun.format("{user.password:은} 로그인했습니다.", user=User())
+'pw-1234는 로그인했습니다.'
+>>> ko = Eunneun(attribute_access=False)
+>>> ko.format("{user.password:은} 로그인했습니다.", user=User())
+Traceback (most recent call last):
+    ...
+eunneun._errors.TemplateError: attribute_access=False이면 필드에 속성이나 인덱스 접근을 적을 수 없다: 'user.password'
+>>> ko.format("{name:은} 로그인했습니다.", name=User().name)
+'철수는 로그인했습니다.'
+
+```
+
+이 옵션이 막지 못하는 것이 있다.
+
+- `{user}`와 `{user!r}`은 값의 `__format__`과 `__repr__`을 부른다. 객체를 넘기지 말고 문자열과 수만 넘긴다.
+- 넘긴 이름은 전부 쓸 수 있다. 문장에 나오면 안 되는 값은 넘기지 않는다.
+- 폭과 정밀도로 큰 문자열을 만들 수 있다(`{name:>1000000000}`). `str.format`과 같고 길이를 제한하지 않는다.
 
 ## 읽는 범위
 

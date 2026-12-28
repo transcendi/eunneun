@@ -226,6 +226,78 @@ def test_notation_error_comes_before_looking_up_the_value() -> None:
         ko.format("{missing:야}")
 
 
+# ── 속성·인덱스 접근 막기 ───────────────────────────────────────────────────
+
+
+class Watched:
+    """속성·인덱스 접근을 기록하는 값."""
+
+    def __init__(self) -> None:
+        self.touched: list[object] = []
+
+    def __getattr__(self, name: str) -> object:
+        self.touched.append(name)
+        return "비밀"
+
+    def __getitem__(self, key: object) -> object:
+        self.touched.append(key)
+        return "비밀"
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        *(
+            "{0.a}",
+            "{0[0]}",
+            "{0[a]}",
+            "{x.a}",
+            "{x[0]}",
+            "{.a}",
+            "{[0]}",
+            "{0.a.b[c]}",
+            "{x[a.b]}",
+        ),
+        *("{0.a:은}", "{0[0]:은}", "{x.a:>5:은}", "{.a:은}", "{[0]:은}", "{x.a!r:은}", "{x[a]!s}"),
+        # 스펙 안의 중첩 필드
+        *("{1:{0.a}}", "{1:>{x[0]}}", "{1:>{x.a}:은}", "{:{.a}}", "{1:{x.a!r}}", "{1:{x.a:{0}}}"),
+        # 앞의 필드는 괜찮고 뒤의 필드만 접근한다
+        "{1:은} {y:을} {x.a}",
+        "{x.__class__}",
+        "{x.__init__.__globals__[SECRET]:은}",
+    ],
+)
+def test_attribute_access_can_be_turned_off(template: str) -> None:
+    x = Watched()
+    with pytest.raises(TemplateError, match="속성이나 인덱스 접근"):
+        Eunneun(attribute_access=False).format(template, x, 3, x=x, y="책")
+    assert x.touched == []
+
+
+def test_nothing_else_changes_when_attribute_access_is_off() -> None:
+    safe = Eunneun(attribute_access=False)
+    for template in (
+        "{0:은} {0} {0!r:을} {x:>{y}:이} {~:은} {{0.a}} a.b[0]",
+        "{:은} {:,:을}",
+        "{x:.2} {x:가>3}",
+    ):
+        assert safe.format(template, "책", 3, x="물", y=5) == ko.format(
+            template, "책", 3, x="물", y=5
+        )
+    # 값과 이름에 든 점과 대괄호는 접근이 아니다
+    assert safe.format("{0:은} {a]:을}", "{x.y}", **{"a]": "b.c[0]"}) == ko.format(
+        "{0:은} {a]:을}", "{x.y}", **{"a]": "b.c[0]"}
+    )
+    # 없는 이름의 오류도 같다
+    for template in ("{missing}", "{9}", "{0}{}", "{0:{1:{2}}}"):
+        assert outcome(safe.format, template, 1, 2, 3) == outcome(str.format, template, 1, 2, 3)
+
+
+def test_attribute_access_is_allowed_by_default() -> None:
+    for instance in (Eunneun(), Eunneun(attribute_access=True)):
+        assert instance.format("{0.name:은} {x[0]:을}", User("철수"), x=["책"]) == "철수는 책을"
+
+
 # ── 조사 자리 {~:은} ────────────────────────────────────────────────────────
 
 

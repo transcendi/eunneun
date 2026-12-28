@@ -139,7 +139,7 @@ def test_judgment_can_be_matched() -> None:
 
 def test_instance_does_not_change() -> None:
     ko = Eunneun()
-    for name in ("estimate", "irregular", "on_unknown", "both_style", "readings", "resolver"):
+    for name in inspect.signature(Eunneun).parameters:
         with pytest.raises(AttributeError):
             setattr(ko, name, None)
 

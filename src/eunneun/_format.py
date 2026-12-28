@@ -35,13 +35,14 @@ def render(
     kwargs: Mapping[str, object],
     attach: Attach,
     reach: int,
+    attribute_access: bool,
 ) -> str:
     """포맷 문자열을 조립한다.
 
     조사 자리에서는 그때까지 조립한 글의 끝에서 `reach`자까지만 `attach`에 넘긴다. 자리마다 글
     전체를 다시 이어 붙이지 않는다.
     """
-    fields = _Fields(args, kwargs)
+    fields = _Fields(args, kwargs, attribute_access)
     parts: list[str] = []
     # 앞 조사 자리까지 조립한 글의 끝부분과, 거기까지 넣은 조각의 수
     before, seen = "", 0
@@ -81,20 +82,30 @@ def render(
 class _Fields:
     """인자에서 값을 찾아 포맷한다. 동작과 오류가 `str.format`과 같다.
 
-    조사를 잘못 적어서 난 것으로 보이는 오류만 `TemplateError`로 바꾼다.
+    조사를 잘못 적어서 난 것으로 보이는 오류만 `TemplateError`로 바꾼다. `attribute_access`가
+    거짓이면 속성·인덱스 접근도 `TemplateError`다.
     """
 
-    __slots__ = ("_args", "_automatic", "_count", "_kwargs")
+    __slots__ = ("_args", "_attribute_access", "_automatic", "_count", "_kwargs")
 
-    def __init__(self, args: tuple[object, ...], kwargs: Mapping[str, object]) -> None:
+    def __init__(
+        self, args: tuple[object, ...], kwargs: Mapping[str, object], attribute_access: bool
+    ) -> None:
         self._args = args
         self._kwargs = kwargs
+        self._attribute_access = attribute_access
         self._count = 0  # 자동 번호
         self._automatic: bool | None = None  # 첫 번호가 나오면 정해진다
 
     def find(self, name: str) -> object:
         """필드 이름(`0`, `name`, `user.name`, `a[0]`, 빈 문자열)이 가리키는 값."""
         first = _first_name(name)
+        # 본문의 필드와 스펙 안의 중첩 필드가 모두 여기를 지난다. 값을 찾기 전에 막는다
+        if not self._attribute_access and first != name:
+            raise TemplateError(
+                "attribute_access=False이면 필드에 속성이나 인덱스 접근을 적을 수 없다: "
+                f"{shorten(name)}"
+            )
         if not first or first.isdecimal():
             name = self._numbered(name, automatic=not first)
         try:

@@ -232,6 +232,7 @@ RAISING = Eunneun(on_unknown="raise")
         (lambda: eunneun.format("{0:{" + LONG + ":은}}", 1), {}),
         (lambda: eunneun.format("{0:" + LONG + "은,}", "책"), {}),
         (lambda: eunneun.format("{~" + "은" * HUGE + "}"), {}),
+        (lambda: Eunneun(attribute_access=False).format("{x." + LONG + "}", x=1), {}),
     ],
 )
 def test_long_input_is_shortened_only_in_the_message(
