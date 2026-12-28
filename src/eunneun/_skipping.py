@@ -353,17 +353,33 @@ def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
 
 
 def _is_address(content: str) -> bool:
-    """화살괄호 안의 글이 메일 주소나 URL인가(메일의 `이름 <주소>`, 마크다운의 자동 링크)."""
-    if ">" in content or content.split() != [content]:
+    """화살괄호 안의 글이 메일 주소나 URL인가(메일의 `이름 <주소>`, 마크다운의 자동 링크).
+
+    `<커피@홈>`처럼 `@` 뒤가 도메인이 아니면 제목이고, 앞이 비면 부르는 말(`<@U123>`)이다. Slack의
+    링크(`<주소|글>`)는 글을 보여 주므로 주소로 보지 않는다.
+    """
+    if "@" not in content and "://" not in content:
         return False
-    if content.startswith("mailto:"):
-        return True
-    scheme, found, _ = content.partition("://")
+    if content.split() != [content] or "|" in content or ">" in content:
+        return False
+    scheme, found, host = content.partition("://")
     if found:
-        return scheme.isascii() and scheme.isalnum()
+        for mark in "/?#":
+            host = host.partition(mark)[0]
+        named = scheme.isascii() and scheme.isalnum() and scheme[0].isalpha()
+        return named and host.isascii() and host[:1].isalnum()
     name, _, domain = content.partition("@")
-    # 링크(`[글](mailto:…)`)와 플레이스홀더(`{name}@…`)는 주소가 아니다. 앞이 빈 것은 부르는 말이다
-    return bool(name and domain) and _BRACKETS.isdisjoint(content)
+    # 링크(`[글](mailto:…)`)와 플레이스홀더(`{name}@…`)는 주소가 아니다
+    if not name or not domain.isascii() or not _BRACKETS.isdisjoint(content):
+        return False
+    if name.lower().startswith("mailto:"):
+        domain = domain.partition("?")[0]
+    labels = domain.split(".")
+    return (
+        len(labels) > 1
+        and all(label.replace("-", "").isalnum() for label in labels)
+        and labels[-1].isalpha()
+    )
 
 
 def is_split_word(word: str, start: int, at: int, end: int) -> bool:

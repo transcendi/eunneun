@@ -224,6 +224,8 @@ def test_html_tags_are_skipped(word: str) -> None:
         *("책 <https://a.example>", "책 <https://a.example/x_(y)?q=1>", "책 <mailto:a@b.example>"),
         # 숫자로 시작하거나 한글이 든 주소도 같다
         *("책 <1234@b.example>", "책 <https://a.example/사과>", "책 <홍길동@b.example>"),
+        *("책 <https://a.example?q=사과>", "책 <https://a.example#사과>"),
+        *("책 <http://localhost:80/>", "책 <MAILTO:a@b.example?subject=x>"),
         *("책(도서) <a@b.example>", "(책) <a@b.example>", "책 <a@b.example> <c@d.example>"),
     ],
 )
@@ -236,6 +238,49 @@ def test_address_in_angle_brackets_is_read_when_nothing_is_before_it() -> None:
     for address in ("a@b.com", "https://b.com", "mailto:a@b.com", "https://b.com/"):
         assert judge(f"<{address}>") == judge(address)
         assert judge(address).grade is Grade.ESTIMATED
+
+
+@pytest.mark.parametrize(
+    ("word", "final"),
+    [
+        # Slack의 링크(`<주소|글>`)는 글만 보인다
+        ("사과 <https://a.example|책>", Final.OTHER),
+        ("책 <https://a.example|사과>", Final.NONE),
+        ("책 <https://a.example/x|물>", Final.RIEUL),
+        ("책 <mailto:a@b.example|사과>", Final.NONE),
+        ("책 <a@b.example|사과>", Final.NONE),
+        ("안녕 <@U123|사과>", Final.NONE),
+        # 한글로 끝나는 `@` 제목. `@` 뒤가 도메인이 아니다
+        ("이벤트 <커피@홈>", Final.OTHER),
+        ("공연 <책@서버>", Final.NONE),
+        ("책 <a@사과>", Final.NONE),
+        ("책 <a@b.사과>", Final.NONE),
+        ("책 <mailto:사과>", Final.NONE),
+        # URL이 아니다
+        ("책 <C://사과>", Final.NONE),
+        ("책 <://사과>", Final.NONE),
+        ("책 <문서://a.example/사과>", Final.NONE),
+        ("책 <https://a.example 사과>", Final.NONE),
+        ("책 <a@b.example 사과>", Final.NONE),
+        ("책 <http:사과>", Final.NONE),
+        ("책 <3://a.example/사과>", Final.NONE),
+        ("책 <물@b.example/사과>", Final.NONE),
+        ("책 <mailto:a@b.example?subject=사과>", Final.NONE),
+    ],
+)
+def test_korean_text_in_angle_brackets_is_read(word: str, final: Final) -> None:
+    assert judge(word) == hangul(final)
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        *("Meet@Home", "root@localhost", "M@STER", "a@b.", "a@b.example|Kim", "mailto:Kim"),
+        *("https://a.example|book", "https://a.example|Big Fish"),
+    ],
+)
+def test_english_in_angle_brackets_that_is_not_an_address_is_ambiguous(inside: str) -> None:
+    assert judge(f"책 <{inside}>") == UNKNOWN
 
 
 @pytest.mark.parametrize("word", ["안녕 <@U123>", "공지 [책] <a@b.example>", "<b>a@b.com>"])
