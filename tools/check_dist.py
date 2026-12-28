@@ -1,4 +1,4 @@
-"""빌드한 wheel에 실행할 때 필요한 데이터 파일이 들어 있는지 검사한다.
+"""빌드한 wheel에 실행할 때 필요한 파일이 들어 있는지 검사한다.
 
     uv build && python tools/check_dist.py
 
@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 DIST = Path(__file__).resolve().parent.parent / "dist"
-REQUIRED = ("eunneun/__init__.py", "eunneun/py.typed", "eunneun/lexicon.txt")
+REQUIRED = ("eunneun/__init__.py", "eunneun/py.typed", "eunneun/_lexicon_data.py")
 
 
 def main() -> int:
@@ -27,8 +27,8 @@ def main() -> int:
     if missing:
         print(f"wheel에 없는 파일: {', '.join(missing)}")
         return 1
-    if not sizes["eunneun/lexicon.txt"]:
-        print("wheel의 eunneun/lexicon.txt가 비어 있다")
+    if not sizes["eunneun/_lexicon_data.py"]:
+        print("wheel의 eunneun/_lexicon_data.py가 비어 있다")
         return 1
     return 0
 

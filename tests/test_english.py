@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from eunneun import Eunneun, Final, Grade, Judgment, Source, attach, judge
+from eunneun import Eunneun, Final, Grade, Judgment, Source, _lexicon_data, attach, judge
 from eunneun import _lexicon as lexicon
 from eunneun._english import _word_final  # pyright: ignore[reportPrivateUsage]
 from eunneun._types import FINALS
@@ -520,10 +520,9 @@ def test_lexicon_matches_the_whole_token_only() -> None:
     assert judge("subtype").source is Source.ENGLISH
 
 
-def test_same_word_can_differ_by_case(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    path = tmp_path / "lexicon.txt"
-    path.write_text("# 설명\n\nIT 아이티 글자\nit 잇 낱말\nPolish 폴리시\n", encoding="utf-8")
-    monkeypatch.setattr(lexicon, "PATH", str(path))
+def test_same_word_can_differ_by_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = "# 설명\n\nIT 아이티 글자\nit 잇 낱말\nPolish 폴리시\n"
+    monkeypatch.setattr(_lexicon_data, "TEXT", text)
     monkeypatch.setattr(lexicon, "_tables", None)
     assert lexicon.read_entries() == [
         ("IT", "아이티", "글자"),
@@ -547,7 +546,10 @@ def test_reading_given_to_the_call_comes_first() -> None:
     assert judge("type", reading="타이프") == Judgment(Final.NONE, Grade.CERTAIN, Source.GIVEN)
 
 
-def test_lexicon_file_is_plain_utf8_text() -> None:
-    data = Path(lexicon.PATH).read_bytes()
-    assert b"\r" not in data and data.endswith(b"\n")
-    assert data.decode("utf-8").startswith("#")
+def test_lexicon_text_is_the_lines_as_written() -> None:
+    # 이스케이프나 따옴표가 없어 소스에 적힌 줄이 그대로 문자열이 된다. 설명 줄로 시작한다
+    source = Path(_lexicon_data.__file__).read_bytes()
+    assert b"\r" not in source and b"\\" not in source.replace(b'"""\\\n', b"", 1)
+    text = _lexicon_data.TEXT
+    assert text.startswith("#") and text.endswith("\n")
+    assert text in source.decode("utf-8")
