@@ -392,6 +392,32 @@ def test_letters_that_are_not_skipped(word: str) -> None:
     assert judge(word) == UNKNOWN
 
 
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [
+        # 영문 뒤의 숫자
+        *(("MP&nbsp;3", "MP 3"), ("<b>MP</b>&nbsp;3", "MP 3"), ("&quot;MP3&quot;", "MP3")),
+        *(("&quot;MP&quot;3", "MP3"), ("Score:&nbsp;3", "Score: 3"), ("Apple&hellip;3", "Apple…3")),
+        # 숫자 뒤의 단위와 앞의 통화 기호
+        *(("5&nbsp;&nbsp;km", "5 km"), ("10&nbsp;KG", "10 KG"), ("$&nbsp;100", "$ 100")),
+        # 날짜, 분수, 시각, 지수, 버전 번호
+        *(("2024.&nbsp;12.&nbsp;24.", "2024. 12. 24."), ("&#39;2024.12&#39;", "2024.12")),
+        *(("1&nbsp;/&nbsp;2", "1 / 2"), ("10&nbsp;:&nbsp;31", "10 : 31"), ("12&ndash;24", "12–24")),
+        *(("x^2&nbsp;", "x^2"), ("5<sup>2</sup>&nbsp;", "5²"), ("v1.2.3&nbsp;", "v1.2.3")),
+        # 주소는 숫자 앞에 있어도 없는 것과 같다
+        *(("책 <a@b.example>3", "책 3"), ("MP<a@b.example>3", "MP3")),
+    ],
+)
+def test_entities_around_a_number_are_read_like_their_characters(word: str, same: str) -> None:
+    assert judge(word) == judge(same)
+
+
+def test_number_after_a_title_in_angle_brackets_is_estimated() -> None:
+    # 제목에 이어서 영어로 읽을 수도 있다(<Big Fish>3)
+    for word in ("책 <Big Fish>3", "영화 <Titanic> 3"):
+        assert judge(word).grade is Grade.ESTIMATED
+
+
 def test_entity_is_looked_for_up_to_the_longest_name() -> None:
     # 31자는 가장 긴 이름이다. 엔티티로 보면 모름이고, 넘으면 `;`만 건너뛰고 이름을 영어로 읽는다
     longest = "CounterClockwiseContourIntegral"
