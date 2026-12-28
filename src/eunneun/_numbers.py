@@ -109,8 +109,6 @@ _UPPERCASE_TAGS = frozenset(
         *("DD", "DT", "LI", "OL", "UL", "TD", "TH", "TR"),
     )
 )
-# 닫는 따옴표 → 여는 따옴표
-QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 띄어 쓴 두 수를 이어서 읽게 하는 기호. 분수, 시각, 날짜의 구분자다
 _JOINING_MARKS = frozenset("/\u2044\u2215:\u2236.-")
 _WEEKDAYS = frozenset("월화수목금토일")
@@ -258,11 +256,6 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
     return verdict[0], Grade.ESTIMATED, Source.ALNUM
 
 
-def is_unpaired_quote(mark: str, before: str) -> bool:
-    """`before` 바로 뒤의 `mark`가 짝이 없는 따옴표인가. 숫자 뒤에서는 인치나 피트일 수 있다."""
-    return mark in QUOTES and mark not in before and QUOTES[mark] not in before
-
-
 def _split_gap(before: str) -> tuple[str, str]:
     """숫자 앞의 글을 (소리 나는 글자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
 
@@ -287,7 +280,7 @@ def _split_gap(before: str) -> tuple[str, str]:
             if opening < 0 and before[0] == CUT and not before[-2].isspace():
                 return CUT, gap  # 태그의 처음이 잘렸다
             tag = before[opening + 1 : -1] if opening >= 0 else ""
-            if tag[:3].lower() in ("sup", "sub") and (len(tag) == 3 or tag[3].isspace()):
+            if _is_script(tag):
                 gap = "^" + gap
                 before = before[:opening]
                 continue
@@ -315,6 +308,11 @@ def _split_gap(before: str) -> tuple[str, str]:
     if len(gap) > 1:
         gap = gap.replace("~~", "").replace("||", "")  # 가린 글과 지운 글의 표시
     return before, gap
+
+
+def _is_script(content: str) -> bool:
+    """`<`와 `>` 사이가 첨자의 여는 태그(`<sup>`, `<sub class="n">`)인가."""
+    return content[:3].lower() in ("sup", "sub") and (len(content) == 3 or content[3].isspace())
 
 
 def _is_markup(content: str) -> bool:
@@ -413,17 +411,16 @@ def _is_foreign(char: str) -> bool:
 def read_unit(before: str, unit: str) -> Verdict | None:
     """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None.
 
-    숫자와 단위를 따로 감싼 태그, 강조 기호, 따옴표는 없는 것으로 본다(`<b>10</b> km`, `10 **km**`).
+    숫자와 단위를 따로 감싼 태그와 강조 기호는 없는 것으로 본다(`<b>10</b> km`, `10 **km**`).
     """
     if unit not in UNITS and unit not in ("C", "F"):
         return None
-    gap = ""
     if before[-1:] not in _DIGIT_SET:
-        before, gap = _split_unit_gap(before)
-    if gap[-1:] == "°":
-        gap, unit = gap[:-1], "°" + unit
-    if gap.strip() or before[-1:] not in _DIGIT_SET:
-        return None
+        before, has_space = _before_unit(before)
+        if before[-1:] == "°" and not has_space:
+            before, unit = _before_unit(before[:-1])[0], "°" + unit
+        if before[-1:] not in _DIGIT_SET:
+            return None
     head = before.rstrip(_NUMBER_CHARS)
     if not head:
         return UNITS.get(unit)
@@ -438,30 +435,45 @@ def read_unit(before: str, unit: str) -> Verdict | None:
     return UNITS.get(unit)
 
 
-def _split_unit_gap(before: str) -> tuple[str, str]:
-    """단위나 기호 앞의 글을 `_split_gap`처럼 나눈다. 짝이 없는 따옴표(`27" m`)는 남긴다."""
-    lead, gap = _split_gap(before)
-    mark = before[len(lead) : len(lead) + 1]
-    if lead[-1:].isdigit() and is_unpaired_quote(mark, lead):
-        gap = mark + gap
-    return lead, gap
+def _before_unit(before: str) -> tuple[str, bool]:
+    """단위나 기호 앞의 글에서 끝의 공백, 태그, 강조 기호를 뺀 것과 공백이 있었는지.
+
+    따옴표와 백틱은 그 글자를 가리키는 말일 때가 많고(`버튼 2 "m"`), `_`는 낱말을 잇는 기호일 때가
+    많아서(`10_m`) 빼지 않는다.
+    """
+    has_space = False
+    while before:
+        char = before[-1]
+        if char.isspace():
+            before = before.rstrip()
+            has_space = True
+        elif char == "*":
+            before = before[:-1]
+        elif char == ">":
+            opening = before.rfind("<")
+            if opening < 0 or not _is_markup(before[opening + 1 : -1]):
+                break
+            if _is_script(before[opening + 1 : -1]):
+                break
+            before = before[:opening]
+        else:
+            break
+    return before, has_space
 
 
 def read_symbol(text: str) -> Verdict:
     """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다.
 
-    기호와 그 앞의 글을 따로 감싼 태그, 강조 기호, 따옴표는 없는 것으로 본다(`<b>50</b>%`).
+    기호와 그 앞의 글을 따로 감싼 태그와 강조 기호는 없는 것으로 본다(`<b>50</b>%`).
     """
     symbol = text[-1]
-    lead, gap = text.rstrip(symbol), ""
-    if not lead[-1:].isalnum():
-        lead, gap = _split_unit_gap(lead)
-        if not lead[-1:].isalnum():
+    before, has_space = text.rstrip(symbol), False
+    if not before[-1:].isalnum():
+        before, has_space = _before_unit(before)
+        if not before[-1:].isalnum():
             return UNREADABLE
     verdict = _NAME_SYMBOLS.get(symbol)
     if verdict is not None:
-        return UNREADABLE if gap else verdict
-    if gap.strip():
-        return UNREADABLE
+        return UNREADABLE if has_space else verdict
     verdict = _UNIT_SYMBOLS[symbol]
-    return (verdict[0], Grade.ESTIMATED, Source.ALNUM) if _is_foreign(lead[-1]) else verdict
+    return (verdict[0], Grade.ESTIMATED, Source.ALNUM) if _is_foreign(before[-1]) else verdict

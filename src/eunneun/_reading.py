@@ -11,11 +11,9 @@ from ._english import LETTERS, english_start, read_english
 from ._hangul import hangul_batchim, is_jamo
 from ._numbers import (
     DIGITS,
-    QUOTES,
     SQUARED_UNITS,
     SYMBOLS,
     UNITS,
-    is_unpaired_quote,
     read_number,
     read_symbol,
     read_unit,
@@ -49,8 +47,10 @@ _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 REACH = 2 * LOOKBACK
 # 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
 _MARKUP_ENDS = frozenset(">*")
+# 닫는 따옴표 → 여는 따옴표
+_QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 숫자 바로 뒤에서 지수(`5^(2)`, `5 ^ (2)`)나 인치 표시(`27"`, `27&quot;`)가 시작되는 글자
-_AFTER_NUMBER = frozenset((" ", "^", "&", *QUOTES))
+_AFTER_NUMBER = frozenset((" ", "^", "&", *_QUOTES))
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
@@ -144,9 +144,10 @@ def _has_inch_mark(word: str, start: int, end: int) -> bool:
     mark = word[end : end + 1]
     if mark == "&":
         mark = _expand_entities(word[end : end + MAX_ENTITY + 1])[:1]
-    if mark not in QUOTES:
+    if mark not in _QUOTES:
         return False
-    return is_unpaired_quote(mark, _expand_entities(word[max(start, end - LOOKBACK) : end]))
+    before = _expand_entities(word[max(start, end - LOOKBACK) : end])
+    return mark not in before and _QUOTES[mark] not in before
 
 
 def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:

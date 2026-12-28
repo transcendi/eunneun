@@ -384,8 +384,8 @@ def test_letters_that_are_not_a_unit_are_an_english_token(word: str) -> None:
 
 
 MARKED_UP = [
-    *("<b>{}</b>", "<B>{}</B>", '<span class="x">{}</span>', "**{}**", "*{}*", "__{}__", "`{}`"),
-    *("~~{}~~", "'{}'", "“{}”", "<b><i>{}</i></b>", "**<b>{}</b>**"),
+    *("<b>{}</b>", "<B>{}</B>", '<span class="x">{}</span>', "**{}**", "*{}*"),
+    *("<b><i>{}</i></b>", "**<b>{}</b>**"),
 ]
 
 
@@ -428,8 +428,7 @@ def test_marking_up_the_parts_does_not_change_a_unit(wrapper: str, number: str, 
     space = unit[: len(unit) - len(unit.lstrip())]
     marked_unit = space + wrapper.replace("{}", unit.lstrip())
     assert judge(wrapper.replace("{}", number) + unit) == alone
-    if space or wrapper[0] not in "'“":  # 숫자에 붙은 따옴표는 인치나 피트일 수 있다
-        assert judge(number + marked_unit) == alone
+    assert judge(number + marked_unit) == alone
     assert judge(wrapper.replace("{}", number) + marked_unit) == alone
 
 
@@ -440,7 +439,7 @@ def test_marking_up_the_parts_does_not_change_a_unit(wrapper: str, number: str, 
         *(("A<b>5</b>m", "A5m"), ("$<b>10</b>m", "$10m"), ("**$** 10m", "$ 10m")),
         *(("<b>iPad</b> 5mm", "iPad 5mm"), ("iPad <b>5</b>mm", "iPad 5mm")),
         *(("5k<b>m</b>", "xkm"), ("25°<b>C</b>", "25°C"), ("1<b>0</b> km", "10 km")),
-        *(("size_5cm", "5cm"), ("size_<b>5</b>cm", "5cm"), ('"<b>10</b>" km', "10 km")),
+        *(("size_5cm", "5cm"), ("size_<b>5</b>cm", "5cm")),
         ("₩<b>1,000</b>", "₩1,000"),
         ("**₩**1,000", "₩1,000"),
         ("<b>$</b> <i>100</i>", "$ 100"),
@@ -450,11 +449,24 @@ def test_marked_up_text_around_a_unit(word: str, same: str) -> None:
     assert judge(word) == judge(same)
 
 
-@pytest.mark.parametrize("word", ['27"m', "6'm", "6’ m", '27"cm', '1"m"'])
-def test_letters_after_an_unpaired_quote_are_not_a_unit(word: str) -> None:
-    # 숫자 뒤에 짝이 없는 따옴표가 있으면 인치나 피트일 수 있다
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 따옴표나 백틱으로 감싼 글자는 그 글자를 가리키는 말일 때가 많다
+        *("Python 3 `m`", '버튼 2 "m"', "3 'l'", "키 1 “m”", "'10' km", "10 `km`", "~~10~~ km"),
+        # `_`는 낱말을 잇는다
+        *("10_m", "size_10_m", "10 _km_", "__10__ km"),
+        # 인치나 피트일 수 있다
+        *('27"m', "6'm", "6’ m", '27"cm', '1"m"'),
+    ],
+)
+def test_letters_after_a_quote_or_an_underscore_are_not_a_unit(word: str) -> None:
     assert judge(word).source is Source.ACRONYM
-    assert judge('27"%') == UNKNOWN
+
+
+@pytest.mark.parametrize("word", ['27"%', "'50'%", "`50`%", "50 `%`", "50_%", "'C'++", "사과_%"])
+def test_symbols_after_a_quote_or_an_underscore_are_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
 
 
 def test_digit_after_a_unit_letter_is_a_number_after_letters() -> None:
