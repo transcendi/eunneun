@@ -1,6 +1,23 @@
-"""예외 계층."""
+"""예외 계층과 메시지에 넣을 값의 표기."""
 
 from __future__ import annotations
+
+# 메시지에 싣는 값의 최대 길이. 내장 `int()`의 오류 메시지가 입력을 200자까지 싣는 것과 같다
+_MAX_SHOWN = 200
+
+
+def shorten(value: object) -> str:
+    """메시지에 넣을 값의 `repr`. 길면 가운데를 `...`으로 줄인다.
+
+    앞말에 맞는 조사는 끝이 정하므로 끝도 남긴다. 줄이지 않은 값은 예외의 속성에 둔다.
+    """
+    if isinstance(value, str) and len(value) > _MAX_SHOWN:
+        # 긴 글 전체의 repr을 만들지 않는다. 이어 붙인 글도 상한보다 길어서 아래에서 가운데가 빠진다
+        value = value[:_MAX_SHOWN] + value[-_MAX_SHOWN:]
+    text = repr(value)
+    if len(text) <= _MAX_SHOWN + 2:  # 따옴표 둘
+        return text
+    return f"{text[: _MAX_SHOWN // 2]}...{text[-_MAX_SHOWN // 2 :]}"
 
 
 class EunneunError(Exception):
@@ -17,7 +34,7 @@ class JosaNotationError(EunneunError, ValueError):
 
 
 class WordTypeError(EunneunError, TypeError):
-    """앞말이 문자열도 수도 아니다."""
+    """앞말이 문자열도 수도 아니다. 메시지에는 타입만 적고 값은 싣지 않는다."""
 
 
 class ReadingError(EunneunError, ValueError):

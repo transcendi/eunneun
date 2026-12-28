@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from string import Formatter
 
-from ._errors import TemplateError, WordTypeError
+from ._errors import TemplateError, WordTypeError, shorten
 from ._josa import looks_like_josa, resolve_josa
 
 TYPE_CHECKING = False
@@ -54,7 +54,7 @@ def render(
         is_site = _first_name(name) == _SITE
         if is_site and (name != _SITE or conversion or standard or not notation):
             raise TemplateError(
-                f"'{{~}}'에는 '{{~:은}}'처럼 조사만 적는다: {_source(name, conversion, spec)!r}"
+                f"'{{~}}'에는 '{{~:은}}'처럼 조사만 적는다: {_source(name, conversion, spec)}"
             )
         if not notation:
             parts.append(fields.format(name, conversion, spec))
@@ -67,7 +67,7 @@ def render(
             if value is None or isinstance(value, bool):
                 raise WordTypeError(
                     "조사를 붙일 값은 None이나 bool이 아니어야 한다: "
-                    f"{_source(name, conversion, spec)!r}의 값 {value!r}"
+                    f"{_source(name, conversion, spec)}의 값 {value!r}"
                 )
             value = _FORMATTER.convert_field(value, conversion)
             text = _FORMATTER.format_field(value, fields.expand(standard))
@@ -138,7 +138,7 @@ class _Fields:
             if _first_name(name) == _SITE or _split_spec(inner)[1]:
                 raise TemplateError(
                     "포맷 스펙 안의 필드에는 조사를 적을 수 없다: "
-                    f"{_source(name, conversion, inner)!r}"
+                    f"{_source(name, conversion, inner)}"
                 )
             parts.append(self.format(name, conversion, inner, depth - 1))
         return "".join(parts)
@@ -160,6 +160,6 @@ def _first_name(name: str) -> str:
 
 def _source(name: str, conversion: str | None, spec: str) -> str:
     """오류 메시지에 넣을 필드의 원문."""
-    return (
+    return shorten(
         "{" + name + (f"!{conversion}" if conversion else "") + (f":{spec}" if spec else "") + "}"
     )

@@ -45,7 +45,8 @@ Judgment(batchim=Batchim.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregu
 | `format(template, ...)` | 조사를 붙여 채운 문장. [문장 안에서 붙이기](#문장-안에서-붙이기)를 본다 |
 
 앞말은 문자열이나 수(`int`, `float`, `Decimal`, `Fraction`)다. `None`이나 `bool` 같은 다른 값은
-`WordTypeError`다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
+`WordTypeError`다. 지연 번역 문자열(Django의 `gettext_lazy`)처럼 글을 나타내지만 `str`이 아닌 객체는 `str()`로
+바꿔 넘긴다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
 
 ```pycon
 >>> eunneun.attach(1000, "은/는"), eunneun.attach("나", "이/가"), eunneun.attach("누구", "이/가")
@@ -410,7 +411,8 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 
 잘못된 입력은 예외의 속성에 들어 있다. `ReadingError`는 `word`(낱말)와 `reading`(그 낱말의 발음), `JosaNotationError`는
 `josa`, `UnknownWordError`는 `word`와 `josa`다. `ReadingError`의 `word`는 `readings`의 키나 `resolver`에 넘긴 낱말이라서,
-큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다.
+큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다. 메시지에는 긴 입력을 줄여 싣는다. `WordTypeError`의 메시지에는 값
+대신 타입만 적는다.
 
 ```pycon
 >>> Eunneun(readings={"datadog": "데이터독", "slack": "slack"})

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unicodedata import category
 
-from ._errors import ReadingError
+from ._errors import ReadingError, shorten
 from ._hangul import hangul_batchim, is_jamo
 from ._reading import read
 from ._skipping import LOOKBACK
@@ -33,7 +33,7 @@ def verdict_from(reading: object, source: Source, word: str) -> Verdict:
         code = UNKNOWN
     if code == UNKNOWN:
         raise ReadingError(
-            f"{word!r}의 발음을 읽을 수 없다: {reading!r}. "
+            f"{shorten(word)}의 발음을 읽을 수 없다: {shorten(reading)}. "
             "발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Batchim이어야 한다",
             word,
             reading,
@@ -80,14 +80,16 @@ class ReadingTable:
 
 def _check_key(word: object) -> None:
     if not isinstance(word, str) or not word:
-        raise ReadingError(f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {word!r}", word)
+        raise ReadingError(
+            f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {shorten(word)}", word
+        )
     # 건너뛰기를 마친 자리에 맞추므로 건너뛰는 글자로 끝나는 키는 맞을 수 없다. 조용히 받아 두지
     # 않는다
     if word != word.strip():
-        raise ReadingError(f"발음 사전의 키 앞뒤에는 공백을 넣을 수 없다: {word!r}", word)
+        raise ReadingError(f"발음 사전의 키 앞뒤에는 공백을 넣을 수 없다: {shorten(word)}", word)
     if read(word)[1] != len(word):
         raise ReadingError(
-            f"발음 사전의 키는 끝의 문장부호와 괄호를 빼고 적어야 한다: {word!r}", word
+            f"발음 사전의 키는 끝의 문장부호와 괄호를 빼고 적어야 한다: {shorten(word)}", word
         )
 
 

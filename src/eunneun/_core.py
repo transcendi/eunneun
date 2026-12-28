@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ._dictionary import ReadingTable, letter_at, verdict_from
-from ._errors import UnknownWordError, WordTypeError
+from ._errors import UnknownWordError, WordTypeError, shorten
 from ._josa import BOTH_STYLES, Josa, JosaForms, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
 from ._skipping import LOOKBACK
@@ -57,12 +57,12 @@ class Eunneun:
     ) -> None:
         if not callable(on_unknown) and on_unknown not in _UNKNOWN_ACTIONS:
             raise ValueError(
-                f"on_unknown은 {_UNKNOWN_ACTIONS} 중 하나나 콜백이어야 한다: {on_unknown!r}"
+                f"on_unknown은 {_UNKNOWN_ACTIONS} 중 하나나 콜백이어야 한다: {shorten(on_unknown)}"
             )
         if both_style not in BOTH_STYLES:
-            raise ValueError(f"both_style은 {BOTH_STYLES} 중 하나여야 한다: {both_style!r}")
+            raise ValueError(f"both_style은 {BOTH_STYLES} 중 하나여야 한다: {shorten(both_style)}")
         if resolver is not None and not callable(resolver):
-            raise TypeError(f"resolver는 콜백이거나 None이어야 한다: {resolver!r}")
+            raise TypeError(f"resolver는 콜백이거나 None이어야 한다: {shorten(resolver)}")
         self._estimate = estimate
         self._irregular = irregular
         self._on_unknown = on_unknown
@@ -220,13 +220,16 @@ class Eunneun:
         if action == "without_batchim":
             return josa.without_batchim
         raise UnknownWordError(
-            f"앞말의 끝소리를 알 수 없다: {word!r} + {josa.notation!r}", word, josa.notation
+            f"앞말의 끝소리를 알 수 없다: {shorten(word)} + {shorten(josa.notation)}. 발음을 알면 "
+            "pick과 attach의 reading이나 Eunneun의 readings, resolver로 알려 준다",
+            word,
+            josa.notation,
         )
 
 
 def _checked_form(form: object) -> str:
     if not isinstance(form, str):
-        raise TypeError(f"on_unknown 콜백은 문자열을 돌려줘야 한다: {form!r}")
+        raise TypeError(f"on_unknown 콜백은 문자열을 돌려줘야 한다: {shorten(form)}")
     return form
 
 
@@ -265,4 +268,14 @@ def _number_to_text(word: object) -> str:
     """문자열이 아닌 앞말을 문자열로 바꾼다. 수가 아니면 `WordTypeError`."""
     if _is_number(word):
         return str(word)
-    raise WordTypeError(f"앞말은 문자열이나 수여야 한다: {type(word).__name__} 값 {word!r}")
+    # 잘못 넘긴 객체에 든 비밀 값이 로그에 남지 않도록 값은 싣지 않는다
+    if word is None:
+        found, advice = "None", ""
+    elif isinstance(word, bool):
+        found, advice = f"bool({word})", ""
+    elif isinstance(word, (bytes, bytearray)):
+        found, advice = f"{type(word).__name__} 타입", ". decode()로 문자열로 바꿔 넘긴다"
+    else:
+        found = f"{type(word).__name__} 타입"
+        advice = ". 지연 번역 문자열처럼 글을 나타내는 객체면 str()로 바꿔 넘긴다"
+    raise WordTypeError(f"앞말은 문자열이나 수여야 한다: {found}{advice}")
