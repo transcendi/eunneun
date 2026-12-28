@@ -102,7 +102,7 @@ _TAILS: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(("은", "는"), ("커녕", "요")),
     **dict.fromkeys(("을", "를"), ("요",)),
     **dict.fromkeys(("과", "와"), _AFTER_CASE),
-    **dict.fromkeys(("으로", "로"), (*_AFTER_CASE, "서", "써", "나", "라도", "든", "선")),
+    **dict.fromkeys(("으로", "로"), (*_AFTER_CASE, "서", "써", "나", "라도", "든", "든지", "선")),
     # 자리를 나타내는 조사. '서'와 '써'는 으로/로, 에게, 한테 뒤에만 온다
     **dict.fromkeys(("께", "께서", "서", "써"), _AFTER_CASE),
     "에서": (*_AFTER_CASE, "야"),
