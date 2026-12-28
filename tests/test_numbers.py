@@ -440,6 +440,8 @@ def test_grade_follows_the_readings_in_the_table() -> None:
         *("°C", "°F"),
     }
     assert all(verdict[1] is Grade.CERTAIN for verdict in SQUARED_UNITS.values())
+    # 같은 단위의 두 표기는 판정이 같다
+    assert UNITS["mL"] == UNITS["ml"] and UNITS["dL"] == UNITS["dl"]
     # 숫자 뒤에서도 단위가 아닌 뜻으로 흔히 쓰는 표기는 두지 않는다(3M, 5G)
     assert not UNITS.keys() & {"M", "G", "T", "px", "in"}
 
