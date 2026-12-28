@@ -75,9 +75,9 @@ extraPaths = ["tools"]
 
 [tool.pytest]
 minversion = "9.0"
-testpaths = ["tests", "README.md"]
+testpaths = ["tests", "README.md", "docs"]
 pythonpath = ["tools"]
-addopts = ["--import-mode=importlib", "--doctest-glob=README.md"]
+addopts = ["--import-mode=importlib", "--doctest-glob=*.md"]
 strict = true
 
 [dependency-groups]
