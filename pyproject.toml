@@ -5,11 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "eunneun"
 version = "0.1.0.dev0"
-description = "앞말에 맞는 한글 조사(은/는, 이/가, 을/를)를 고르는 라이브러리"
+description = "앞말에 맞는 한글 조사(은/는, 이/가, 을/를)를 고르는 라이브러리. Korean particle (josa) selection"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE.md"]
+authors = [{ name = "Jeong Hasang" }]
 dependencies = []
 keywords = ["korean", "hangul", "josa", "particle", "postposition", "i18n", "한국어", "한글", "조사"]
 classifiers = [
@@ -27,6 +28,7 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
     "Programming Language :: Python :: Free Threading :: 2 - Beta",
     "Topic :: Software Development :: Internationalization",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: Localization",
     "Topic :: Text Processing :: Linguistic",
     "Typing :: Typed",
@@ -34,6 +36,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/transcendi/eunneun"
+Documentation = "https://github.com/transcendi/eunneun/tree/main/docs"
 Source = "https://github.com/transcendi/eunneun"
 Changelog = "https://github.com/transcendi/eunneun/blob/main/CHANGELOG.md"
 Issues = "https://github.com/transcendi/eunneun/issues"
