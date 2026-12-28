@@ -11,6 +11,45 @@ requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE.md"]
 dependencies = []
+keywords = ["korean", "hangul", "josa", "particle", "postposition", "i18n", "한국어", "한글", "조사"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Natural Language :: Korean",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Internationalization",
+    "Topic :: Software Development :: Localization",
+    "Topic :: Text Processing :: Linguistic",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/transcendi/eunneun"
+Source = "https://github.com/transcendi/eunneun"
+Changelog = "https://github.com/transcendi/eunneun/blob/main/CHANGELOG.md"
+Issues = "https://github.com/transcendi/eunneun/issues"
+
+[tool.hatch.build.targets.sdist]
+# 넣을 것만 적는다. 작업 폴더에 있는 커밋하지 않은 파일이 배포본에 들어가지 않게 한다
+only-include = [
+    "src",
+    "tests",
+    "tools",
+    "vectors",
+    "docs",
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE.md",
+    "README.md",
+    "uv.lock",
+]
 
 [tool.ruff]
 line-length = 100

@@ -69,18 +69,7 @@ jobs:
       - name: Build sdist and wheel
         run: uv build
       - name: Check that the wheel contains py.typed and the lexicon
-        run: |
-          uv run --no-project python - <<'EOF'
-          import glob
-          import zipfile
-
-          (wheel,) = glob.glob("dist/*.whl")
-          names = zipfile.ZipFile(wheel).namelist()
-          print(wheel, *names, sep="\n")
-          for name in ("eunneun/py.typed", "eunneun/lexicon.txt"):
-              if name not in names:
-                  raise SystemExit(f"wheel에 {name}가 없다")
-          EOF
+        run: uv run --no-project python tools/check_dist.py
       - name: Install msgfmt
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
       - name: Test the installed wheel in a fresh environment
