@@ -288,6 +288,11 @@ def _parse_tuple(with_batchim: str, without_batchim: str) -> Josa:
         raise _not_a_form_pair(notation)
     # 규칙이 방향을 모르는 쌍은 적은 순서대로 받는다
     if _orient(with_batchim, without_batchim) == (without_batchim, with_batchim):
+        if without_batchim == "이" + with_batchim:
+            # 순서만 바꾸면 맞춤법에 어긋나는 쌍이다(에요, 이에요)
+            instead = _correct_copula(with_batchim)
+            if instead is not None:
+                raise _rejected(notation, instead)
         raise JosaNotationError(
             f"튜플의 순서가 반대다: {notation!r}. "
             f"(받침형, 무받침형) 순서로 적는다: {notation[::-1]!r}",
@@ -460,7 +465,7 @@ def _correct_copula(rest: str) -> str | None:
     return f"'{a}{rest[1:]}/{b}{rest[1:]}'"
 
 
-def _rejected(notation: str, instead: str) -> JosaNotationError:
+def _rejected(notation: object, instead: str) -> JosaNotationError:
     return JosaNotationError(
         f"받지 않는 조사 표기다: {notation!r}. 대신 이렇게 적는다: {instead}", notation
     )
