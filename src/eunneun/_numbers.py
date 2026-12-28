@@ -337,6 +337,8 @@ def _is_day(number: str) -> bool:
 
 def _ends_date_range(lead: str, gap: str, number: str) -> bool:
     """날짜 범위의 끝(`2024-12-24 ~ 25`)인가. 날짜가 아닌 범위(`3 ~ 5`, `1.5 ~ 2`)는 아니다."""
+    if lead[-1:] not in DIGITS:
+        return False  # ASCII 숫자가 아니다(²)
     marks = gap.strip().replace(" ", "")
     if marks not in ("~", ".~", "-", ".-") or "\n" in gap or not _is_day(number):
         return False
