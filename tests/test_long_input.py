@@ -180,6 +180,13 @@ def test_recorded_blanks_are_exact(word: str, data: st.DataObject) -> None:
             assert start in blanks
 
 
+def test_recorded_skips_do_not_reach_outside_the_group() -> None:
+    passed: dict[int, int] = {}
+    assert _follows_space(" 🍎🍎[", 3, 0, passed)
+    # 같은 자리를 덩어리의 안에서 다시 보면 덩어리의 처음에서 멈춘다
+    assert not _follows_space(" 🍎🍎[", 3, 2, passed)
+
+
 @given(word=SCANNED, data=st.data())
 def test_recorded_skips_before_a_bracket_are_exact(word: str, data: st.DataObject) -> None:
     passed: dict[int, int] = {}
