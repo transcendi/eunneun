@@ -278,7 +278,8 @@ eunneun._errors.UnknownWordError: 앞말의 끝소리를 알 수 없다: 'Google
 ```
 
 자주 나오는 말은 `readings`에 등록한다. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀 자리에
-맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다.
+맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다. 낱말의
+중간에는 맞지 않는다. 키 `kg`은 `10kg`에 맞고 `pkg`에는 맞지 않는다.
 
 ```pycon
 >>> ko = Eunneun(readings={"datadog": "데이터독", "Galaxy S24": "갤럭시 에스이십사"})

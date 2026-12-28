@@ -99,12 +99,14 @@ def _check_key(word: object) -> None:
 def _is_boundary(word: str, start: int) -> bool:
     """`word[start]`의 앞이 낱말 경계인가.
 
-    글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이도 경계다(`삼성Galaxy`).
-    영문과 숫자 사이는 경계가 아니다(`MP3`의 `3`).
+    글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이(`삼성Galaxy`), 숫자와 그 뒤의
+    글자 사이(`10kg`)도 경계다. 영문과 그 뒤의 숫자 사이는 경계가 아니다(`MP3`의 `3`).
     """
     before, after = letter_at(word, start - 1), letter_at(word, start)
     if not (before and after):
         return True
+    if before.isdecimal():
+        return after.isalpha()
     return _is_hangul(before) != _is_hangul(after)
 
 

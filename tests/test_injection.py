@@ -122,7 +122,8 @@ READINGS: dict[str, str | Batchim] = {
         ("my-google", Batchim.RIEUL),
         ("(google", Batchim.RIEUL),
         ("mygoogle", None),
-        ("3google", None),
+        ("3google", Batchim.RIEUL),
+        ("MP3google", Batchim.RIEUL),
         ("Air Max 197", None),
         ("\u0065\u0301google", None),  # NFD 'é' 뒤
         # 이형 선택자가 붙은 이모지는 글자가 아니다
@@ -155,6 +156,27 @@ def test_readings(word: str, batchim: Batchim | None) -> None:
     else:
         assert judgment == Judgment(batchim, Grade.CERTAIN, Source.READINGS)
         assert ko.attach(word, "으로/로") == word + ("으로" if batchim is Batchim.OTHER else "로")
+
+
+@pytest.mark.parametrize(
+    ("key", "word", "found"),
+    [
+        # 숫자 바로 뒤의 단위
+        ("kg", "10kg", True),
+        ("kg", "10 kg", True),
+        ("kg", "10.5kg", True),
+        ("kg", "무게 1,000KG", True),
+        ("µm", "5µm", True),
+        # 영문 뒤의 숫자와 영문은 낱말의 일부다
+        ("3", "MP3", False),
+        ("kg", "pkg", False),
+    ],
+)
+def test_word_boundary_next_to_a_digit(key: str, word: str, found: bool) -> None:
+    ko = Eunneun(readings={key: "발음"})
+    assert (ko.judge(word).source is Source.READINGS) is found
+    if not found:
+        assert ko.judge(word) == judge(word)
 
 
 def test_readings_come_before_reading_hangul() -> None:
