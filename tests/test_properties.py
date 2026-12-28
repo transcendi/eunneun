@@ -6,6 +6,7 @@ from hypothesis import strategies as st
 
 from eunneun import Eunneun, Final, Grade, Judgment, Source, judge
 from eunneun._josa import INVARIANT_FORMS, WITHOUT_FINAL_FORMS
+from eunneun._lexicon import read_entries
 
 # 한글과 자모, 영문, 숫자, 기호가 충분히 섞이도록 임의의 문자와 함께 뽑는다
 CHARACTERS = st.one_of(
@@ -13,6 +14,7 @@ CHARACTERS = st.one_of(
     st.characters(min_codepoint=0xAC00, max_codepoint=0xD7A3),
     st.characters(min_codepoint=0x1100, max_codepoint=0x11FF),
     st.sampled_from("나저너누구 가각갈abzABZ0123456789.,-()[]{}<>/'\"!?%$#+&*_~`:\u200b\n"),
+    st.sampled_from("abcegiklmnoprstuyABCEGIKLMNOPRSTUY"),
     st.sampled_from("ㄱㅋㅏ①⑩⑴㈜㉠㎏㎡℃１０Ａ％（）［］｛｝ⅢX²½éñ漢かα°₩€×→★🍎❤\ufe0f\u0301\u20e3"),
 )
 WORDS = st.text(CHARACTERS, max_size=12)
@@ -28,6 +30,7 @@ INSTANCES = {
     "with_final": Eunneun(on_unknown="with_final"),
     "readings": Eunneun(readings={"a": "에이", "Z": "제트", "3": "셋"}),
     "resolver": Eunneun(resolver=lambda chunk: "답" if chunk.isascii() else None),
+    "no_estimate_resolver": Eunneun(estimate=False, resolver=lambda chunk: "답"),
 }
 IRREGULAR = ("나", "저", "너", "누구")
 
@@ -171,3 +174,96 @@ def test_any_notation_is_either_understood_or_a_notation_error(josa: str) -> Non
     else:
         # 받은 표기에서 나오는 형태는 한글뿐이다
         assert all("가" <= char <= "힣" for form in forms for char in form)
+
+
+# ── 영어 ────────────────────────────────────────────────────────────────────
+
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+# 규칙이 보는 끝 철자가 고루 나오도록 임의의 영문 뒤에 흔한 끝 철자를 붙인다
+ENDINGS = ["", "l", "le", "me", "ne", "ng", "ck", "tt", "tte", "ook", "iot", "mb", "R", "OS", "S"]
+TOKENS = st.builds(
+    str.__add__, st.text(st.sampled_from(LETTERS), max_size=8), st.sampled_from(ENDINGS)
+).filter(bool)
+LEXICON = {word for word, _, _ in read_entries()}
+# 영문 한 자리 뒤에서 영어로 읽은 숫자의 끝소리
+ENGLISH_DIGITS = ["제로", "원", "투", "스리", "포", "파이브", "식스", "세븐", "에이트", "나인"]
+
+
+@no_deadline
+@given(token=TOKENS)
+@example(token="type")
+@example(token="GET")
+def test_english_token_is_estimated_unless_it_is_in_the_lexicon(token: str) -> None:
+    judgment = judge(token)
+    assert judgment.final is not Final.UNKNOWN
+    unknown_topic = INSTANCES["no_estimate"].pick("", "은/는")
+    if token in LEXICON or token.lower() in LEXICON:
+        assert (judgment.grade, judgment.source) == (Grade.CERTAIN, Source.DICTIONARY)
+        assert INSTANCES["no_estimate"].pick(token, "은/는") != unknown_topic
+    else:
+        assert judgment.grade is Grade.ESTIMATED
+        assert judgment.source in (Source.ENGLISH, Source.ACRONYM)
+        # 추정을 끄면 고르지 않는다
+        assert INSTANCES["no_estimate"].pick(token, "은/는") == unknown_topic
+
+
+@no_deadline
+@given(token=TOKENS)
+def test_case_of_the_first_letter_does_not_matter_for_a_word(token: str) -> None:
+    # 소문자 낱말과 첫 글자만 대문자로 쓴 낱말은 같은 말이다
+    lower = token.lower()
+    if {lower, lower.capitalize()} & LEXICON:
+        return
+    assert judge(lower).final is judge(lower.capitalize()).final
+
+
+@no_deadline
+@given(
+    token=TOKENS,
+    number=st.integers(0, 10**7),
+    separator=st.sampled_from(["", " ", "-", ".", "_", ". "]),
+)
+@example(token="e", number=3, separator="-")
+def test_number_after_letters_is_never_certain(token: str, number: int, separator: str) -> None:
+    judgment = judge(f"{token}{separator}{number}")
+    assert (judgment.grade, judgment.source) == (Grade.ESTIMATED, Source.ALNUM)
+    if number < 10:
+        assert judgment.final is judge(ENGLISH_DIGITS[number]).final
+    else:
+        assert judgment.final is judge(number).final
+
+
+@no_deadline
+@given(token=TOKENS, syllable=SYLLABLES)
+def test_hangul_after_english_decides(token: str, syllable: str) -> None:
+    expected = Judgment(judge("가" + syllable).final, Grade.CERTAIN, Source.HANGUL)
+    assert judge(token + syllable) == judge(f"{token} {syllable}") == expected
+
+
+ENGLISH = st.one_of(
+    TOKENS,
+    st.tuples(TOKENS, st.sampled_from(["", " ", "-"]), st.integers(0, 999).map(str)).map("".join),
+    st.tuples(SYLLABLES, st.just(" "), TOKENS).map("".join),
+)
+
+
+@no_deadline
+@given(word=ENGLISH, wrappers=st.lists(WRAPPERS, max_size=4))
+def test_wrapping_does_not_change_the_reading_of_english(word: str, wrappers: list[str]) -> None:
+    alone = judge(word)
+    wrapped = word
+    for wrapper in wrappers:
+        wrapped = wrapper.replace("{}", wrapped)
+    assert judge(wrapped) == alone
+
+
+@no_deadline
+@given(word=ENGLISH, josa=JOSA)
+def test_estimates_are_never_attached_when_turned_off(word: str, josa: str) -> None:
+    ko = INSTANCES["no_estimate"]
+    if judge(word).grade is not Grade.CERTAIN:
+        assert ko.attach(word, josa) == word + ko.pick("", josa)
+    # 콜백이 있으면 추정한 말도 콜백에 묻는다
+    asked = INSTANCES["no_estimate_resolver"].judge(word)
+    assert asked.grade is Grade.CERTAIN
+    assert asked.source in (Source.RESOLVER, Source.DICTIONARY, Source.HANGUL, Source.NUMBER)

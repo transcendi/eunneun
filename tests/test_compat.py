@@ -30,6 +30,9 @@ UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
         ("ＡＰＩ", "API"),
         ("ⓐ", "a"),
         ("㎾", "kW"),
+        ("ﬁ", "fi"),
+        ("Ｇｏｏｇｌｅ", "Google"),
+        ("ＭＰ３", "MP3"),
     ],
 )
 def test_expanded_characters(word: str, same_as: str) -> None:
@@ -131,7 +134,7 @@ def test_jamo_that_is_not_read(word: str) -> None:
         ),
         *("สวัสดี", "नमस्ते", "שלום", "مرحبا", "ⴰ", "𠮷", "㊗", "㍿", "㏠", "ª", "ß"),
         *("café", "cafe\u0301", "Beyoncé", "Nguyễn", "Zürich", "Malmö", "İstanbul", "Ｃａｆé"),
-        *("Ⅲ", "ⅳ", "Ⅻ", "½", "x²", "CO₂", "ﬁ"),
+        *("Ⅲ", "ⅳ", "Ⅻ", "½", "x²", "CO₂", "Ⅲ3", "α3", "東京 3"),
         *("⺀", "⼀", "々", "ー", "〆"),
     ],
     ids=ascii,

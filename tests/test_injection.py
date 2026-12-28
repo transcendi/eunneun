@@ -124,7 +124,9 @@ def test_readings(word: str, final: Final | None) -> None:
     ko = Eunneun(readings=READINGS)
     judgment = ko.judge(word)
     if final is None:
-        assert judgment.source is Source.UNREADABLE
+        # 키가 맞지 않으면 사전 없이 읽은 결과다
+        assert judgment == judge(word)
+        assert judgment.source is not Source.DICTIONARY
     else:
         assert judgment == Judgment(final, Grade.CERTAIN, Source.DICTIONARY)
         assert ko.attach(word, "으로/로") == word + ("으로" if final is Final.OTHER else "로")
@@ -144,7 +146,7 @@ def test_readings_are_copied() -> None:
     readings["google"] = "구그"
     readings["slack"] = "슬랙"
     assert ko.judge("google").final is Final.RIEUL
-    assert ko.judge("slack").final is Final.UNKNOWN
+    assert ko.judge("slack").source is Source.ENGLISH
 
 
 @pytest.mark.parametrize("reading", BAD_READINGS, ids=ascii)
@@ -213,7 +215,7 @@ def test_key_can_end_with_a_symbol_that_is_read() -> None:
         ("AT&T", "AT&T"),
         ("Levi’s", "Levi’s"),
         ("user@example.com", "user@example.com"),
-        (".NET", ".NET"),
+        (".env", ".env"),
         ("No.1", "No.1"),
         ("1/2", "1/2"),
         ("ＡＢ－Ｃ", "ＡＢ－Ｃ"),
@@ -234,8 +236,9 @@ def test_key_can_end_with_a_symbol_that_is_read() -> None:
     ],
 )
 def test_resolver_receives_the_last_token(word: str, chunk: str | None) -> None:
+    # 추정으로 읽는 영어도 콜백에 넘어가도록 추정을 끈다
     asked: list[str] = []
-    ko = Eunneun(resolver=lambda chunk: asked.append(chunk))
+    ko = Eunneun(estimate=False, resolver=lambda chunk: asked.append(chunk))
     assert ko.attach(word, "은/는") == word + "은(는)"
     assert asked == ([] if chunk is None else [chunk])
 
@@ -248,14 +251,15 @@ def test_resolver_answers() -> None:
         asked.append(chunk)
         return answers.get(chunk)
 
-    ko = Eunneun(resolver=resolver)
+    ko = Eunneun(estimate=False, resolver=resolver)
     assert ko.attach("삼성 Galaxy", "은/는") == "삼성 Galaxy는"
     assert ko.pick("S24", "은/는") == "는"
     assert ko.judge("Slack") == Judgment(Final.OTHER, Grade.CERTAIN, Source.RESOLVER)
-    # None은 모른다는 답이다. on_unknown으로 간다
+    # None은 모른다는 답이다. on_unknown으로 간다. judge는 추정한 결과를 그대로 알려 준다
     assert ko.attach("Kubernetes", "은/는") == "Kubernetes은(는)"
-    assert ko.judge("Kubernetes") == Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
-    assert asked == ["Galaxy", "S24", "Slack", "Kubernetes", "Kubernetes"]
+    assert ko.judge("Kubernetes") == Judgment(Final.NONE, Grade.ESTIMATED, Source.ENGLISH)
+    assert ko.judge("東京") == Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+    assert asked == ["Galaxy", "S24", "Slack", "Kubernetes", "Kubernetes", "東京"]
 
 
 def test_resolver_is_called_only_when_unknown() -> None:
@@ -267,15 +271,18 @@ def test_resolver_is_called_only_when_unknown() -> None:
     assert ko.attach("Google", "은/는") == "Google은"
     assert ko.attach("Slack", "은/는", reading="슬랙") == "Slack은"
     assert ko.attach("Slack", "에서") == "Slack에서"
-    # 숫자와 추정으로 읽은 말도 묻지 않는다
+    # 숫자와 추정으로 읽은 말, 예외 사전에 있는 말도 묻지 않는다
     assert ko.attach("2024", "은/는") == "2024는"
     assert ko.attach("10kg", "은/는") == "10kg은"
+    assert ko.attach("Slack", "은/는") == "Slack은"
+    assert ko.attach("MP3", "은/는") == "MP3는"
+    assert ko.attach("type", "은/는") == "type은"
 
 
 @pytest.mark.parametrize("answer", BAD_READINGS, ids=ascii)
 def test_unreadable_answer(answer: object) -> None:
     ko = Eunneun(resolver=lambda chunk: answer)  # type: ignore[arg-type, return-value]
-    for call in (lambda: ko.attach("Slack", "은/는"), lambda: ko.judge("Slack")):
+    for call in (lambda: ko.attach("東京", "은/는"), lambda: ko.judge("東京")):
         with pytest.raises(ReadingError):
             call()
 
@@ -284,8 +291,8 @@ def test_resolver_exception_is_not_caught() -> None:
     def resolver(chunk: str) -> str:
         raise TimeoutError(chunk)
 
-    with pytest.raises(TimeoutError, match="Slack"):
-        Eunneun(resolver=resolver).attach("Slack", "은/는")
+    with pytest.raises(TimeoutError, match="東京"):
+        Eunneun(resolver=resolver).attach("東京", "은/는")
 
 
 # ── 추정 끄기 ───────────────────────────────────────────────────────────────

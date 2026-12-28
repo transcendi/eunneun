@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from unicodedata import category
 
+from ._english import read_after_letters
 from ._hangul import hangul_final, is_jamo
-from ._skipping import is_silent
+from ._skipping import MAX_NUMBER, is_silent
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -86,8 +87,6 @@ _ZERO_FINALS = tuple(
     hangul_final(name)
     for name in "영십백천" + "".join(unit * 4 for unit in "만억조경해자양구간정재극")
 )
-# 숫자 토큰 길이의 상한. 단위 표의 끝(극, 10의 48제곱)에 쉼표를 넣어 적어도 70자를 넘지 않는다
-MAX_NUMBER = 100
 
 
 def read_number(text: str) -> Verdict:
@@ -100,8 +99,9 @@ def read_number(text: str) -> Verdict:
     if final == UNKNOWN:
         return UNREADABLE
     before = text[: len(text) - len(number)]
-    if _follows_letters(before):
-        return UNREADABLE  # 영문+숫자(MP3, F-16)는 아직 읽지 않는다
+    letters = _letters_end(before)
+    if letters >= 0:
+        return read_after_letters(before[:letters], number, final)
     return _read_after(before, (final, Grade.CERTAIN, Source.NUMBER))
 
 
@@ -144,15 +144,19 @@ def _is_date(groups: list[str]) -> bool:
     return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
 
 
-def _follows_letters(before: str) -> bool:
-    """숫자 앞에 한글이 아닌 글자가 있는가. 바로 앞이나 공백·`.`·`-`·`_` 하나를 둔 앞을 본다."""
+def _letters_end(before: str) -> int:
+    """숫자 앞의 글에서 한글이 아닌 글자가 끝나는 자리. 그런 글자 뒤의 숫자가 아니면 -1이다.
+
+    숫자 바로 앞이나 공백·`.`·`-`·`_`·`+` 하나를 둔 앞을 본다(`MP3`, `Level 3`, `No.1`, `F-16`).
+    """
     if _is_foreign(before[-1:]):
-        return True
+        return len(before)
     if not (before[-1:].isspace() or before[-1:] in tuple(".-_+")):
-        return False
+        return -1
     if before[-2:-1] == "." and before[-1:].isspace():
-        return _is_foreign(before[-3:-2])  # 점을 찍고 띄어 쓴 꼴(No. 1)
-    return _is_foreign(before[-2:-1])
+        # 점을 찍고 띄어 쓴 꼴(No. 1)
+        return len(before) - 2 if _is_foreign(before[-3:-2]) else -1
+    return len(before) - 1 if _is_foreign(before[-2:-1]) else -1
 
 
 def _is_foreign(char: str) -> bool:

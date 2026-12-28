@@ -12,9 +12,13 @@ import eunneun
 from eunneun import (
     Eunneun,
     EunneunError,
+    Final,
     ForewordTypeError,
+    Grade,
     JosaNotationError,
+    Judgment,
     ReadingError,
+    Source,
     TemplateError,
     UnknownForewordError,
     attach,
@@ -40,8 +44,6 @@ from eunneun import (
         (1e16, "1e+16은(는)"),
         (1.5e-07, "1.5e-07은(는)"),
         (Decimal("1E+3"), "1E+3은(는)"),
-        (float("nan"), "nan은(는)"),
-        (float("-inf"), "-inf은(는)"),
     ],
     ids=repr,
 )
@@ -52,6 +54,33 @@ def test_numbers_are_read_as_their_str(
     assert judge(word) == judge(str(word))
     assert attach(word, "에서") == f"{word}에서"
     assert attach(word, "은/는", reading="삼") == f"{word}은"
+
+
+@pytest.mark.parametrize(
+    "word",
+    [float("nan"), float("inf"), float("-inf"), 1e16, Decimal("NaN"), Decimal("-Infinity")],
+    ids=repr,
+)
+def test_numbers_without_digits_are_not_read_as_english(
+    word: float | Decimal,
+) -> None:
+    # 문자열 "nan"은 영어 낱말이지만 수 nan은 읽을 것이 없다
+    unknown = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+    assert judge(word) == unknown
+    assert attach(word, "은/는") == f"{word}은(는)"
+    assert pick(word, "으로/로") == "(으)로"
+    assert attach(word, "에서") == f"{word}에서"
+    assert attach(word, "은/는", reading="무한대") == f"{word}는"
+    # 추정을 꺼도, 콜백이 있어도 같다
+    asked: list[str] = []
+    ko = Eunneun(estimate=False, resolver=asked.append, readings={"nan": "난", "inf": "인프"})
+    assert ko.attach(word, "은/는") == f"{word}은(는)"
+    assert asked == []
+
+
+def test_nan_as_a_string_is_an_english_word() -> None:
+    assert judge("nan").source is Source.ENGLISH
+    assert judge("inf").source is Source.ENGLISH
 
 
 @pytest.mark.parametrize("word", [None, True, False, b"x", ["책"], ("책",), object, 1j], ids=repr)
@@ -95,11 +124,11 @@ def test_errors_survive_pickling() -> None:
     with pytest.raises(JosaNotationError) as notation:
         attach("책", "관/완")
     with pytest.raises(UnknownForewordError) as unknown:
-        Eunneun(on_unknown="raise").attach("Google", "은/는")
+        Eunneun(on_unknown="raise").attach("東京", "은/는")
     copied = pickle.loads(pickle.dumps(notation.value))
     assert (str(copied), copied.josa) == (str(notation.value), "관/완")
     copied = pickle.loads(pickle.dumps(unknown.value))
-    assert (str(copied), copied.word, copied.josa) == (str(unknown.value), "Google", "은/는")
+    assert (str(copied), copied.word, copied.josa) == (str(unknown.value), "東京", "은/는")
 
 
 CHECKS = """
@@ -114,8 +143,8 @@ for expected, call in [
     (ForewordTypeError, lambda: judge(True)),
     (ReadingError, lambda: attach("책", "은/는", reading="book")),
     (ReadingError, lambda: Eunneun(readings={"book": "book"})),
-    (ReadingError, lambda: Eunneun(resolver=lambda chunk: "book").judge("book")),
-    (UnknownForewordError, lambda: ko.attach("book", "은/는")),
+    (ReadingError, lambda: Eunneun(resolver=lambda chunk: "book").judge("東京")),
+    (UnknownForewordError, lambda: ko.attach("東京", "은/는")),
     (ValueError, lambda: Eunneun(on_unknown="x")),
     (ValueError, lambda: Eunneun(both_style="x")),
     (TypeError, lambda: Eunneun(resolver="x")),
