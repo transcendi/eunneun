@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from eunneun import Batchim, Eunneun, JosaNotationError, attach, format, judge
+from eunneun import Batchim, Eunneun, Grade, JosaNotationError, attach, format, judge
 from eunneun import _skipping as skipping
 from eunneun._skipping import (
     LOOKBACK,
@@ -225,6 +225,34 @@ def test_unmatched_bracket_is_skipped_only_when_the_whole_word_was_seen() -> Non
     assert judge("가" * (LOOKBACK - 2) + "책)").batchim is Batchim.OTHER
     # 상한보다 앞에 짝이 있을지 알 수 없다
     assert judge("가" * LOOKBACK + "책)").batchim is Batchim.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("MP", "3</a>"),
+        ("2024. 12. ", "24.</a>"),
+        ("$", "10</a>"),
+        ("$", "10</a>m"),
+        ("A", "5</a>m"),
+    ],
+)
+def test_number_after_a_tag_at_the_limit_is_never_certain(before: str, after: str) -> None:
+    # 태그가 상한에 걸리면 숫자 앞의 글자가 보이지 않는다
+    for size in range(LOOKBACK - 40, LOOKBACK - len(after) + 1):
+        tag = '<a href="' + "u" * (size - 11) + '">'
+        assert len(tag) == size
+        assert judge(before + tag + after).grade is not Grade.CERTAIN, size
+        assert judge(tag + after.removesuffix("m")).grade is Grade.CERTAIN
+
+
+@pytest.mark.parametrize("word", ["MP" + "★" * 200 + "3", "\uffff3", "é" + "\u200b" * 200 + "a"])
+def test_nothing_is_read_when_the_text_before_it_was_cut(word: str) -> None:
+    assert judge(word).batchim is Batchim.UNKNOWN
+
+
+def test_greater_than_sign_in_a_long_text_is_not_a_tag() -> None:
+    assert judge("가 " * LOOKBACK + "5 > 3") == judge("5 > 3")
 
 
 def test_text_before_the_limit_is_not_seen() -> None:

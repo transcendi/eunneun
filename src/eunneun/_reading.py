@@ -21,6 +21,7 @@ from ._numbers import (
     read_unit,
 )
 from ._skipping import (
+    CUT,
     LOOKBACK,
     MAX_ENTITY,
     WINDOW,
@@ -100,10 +101,12 @@ def _breaks_chunk(char: str) -> bool:
 def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
     char = word[end - 1]
-    text = word[max(start, end - WINDOW) : end]
-    if end - start > WINDOW and ">" in text:
+    begin = max(start, end - WINDOW)
+    text = word[begin:end]
+    if begin > start and ">" in text:
         # 숫자 앞의 태그를 건너뛰려면 태그의 처음과 그 앞의 글자까지 있어야 한다
-        text = word[max(start, end - LOOKBACK) : end]
+        begin = max(start, end - LOOKBACK)
+        text = word[begin:end]
     if ";" in text:
         text = _expand_entities(text)
     if not char.isascii():
@@ -113,6 +116,8 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
         text = enclosed(char) or text
     if not text.isascii():
         text = _expand(text).rstrip(".,")  # '⒈'은 풀면 '1.'이다
+    if begin > start:
+        text = CUT + text
     last = text[-1]
     if last in DIGITS:
         return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text, is_number)

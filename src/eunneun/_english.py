@@ -10,7 +10,7 @@ from unicodedata import category
 
 from ._hangul import is_jamo
 from ._lexicon import lookup
-from ._skipping import WINDOW
+from ._skipping import CUT, WINDOW
 from ._types import NONE, OTHER, RIEUL, UNREADABLE, Grade, Source, Verdict
 
 _LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -47,6 +47,8 @@ def english_start(text: str) -> int:
     before = text[start - 1 : start]
     if not before:
         return start if len(text) < WINDOW else -1
+    if before == CUT:
+        return -1
     if before.isascii() or is_jamo(before):
         return start
     return -1 if category(before) in ("Lu", "Ll", "Lt", "Lm", "Mn", "Mc", "Me") else start

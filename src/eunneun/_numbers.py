@@ -6,7 +6,7 @@ from unicodedata import category
 
 from ._english import read_after_letters
 from ._hangul import hangul_batchim, is_jamo
-from ._skipping import MAX_NUMBER, find_entity, is_silent
+from ._skipping import CUT, MAX_NUMBER, find_entity, is_silent
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -230,6 +230,8 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
     if before[len(lead) : len(lead) + 1] == ";" and find_entity(before, len(lead), 0)[0] >= 0:
         return UNREADABLE  # 무엇인지 모르는 엔티티(caf&eacute; 3). 앞의 글자를 알 수 없다
     last, marks = lead[-1:], gap.strip()
+    if last == CUT:
+        return UNREADABLE
     if last.isdigit():
         if last in DIGITS and gap in (".", ",", "-") and gap in before[len(lead) :]:
             # 태그나 강조 기호로 나뉜 한 숫자(<b>3</b>.14). 이어 붙여 읽는다
@@ -284,6 +286,8 @@ def _split_gap(before: str) -> tuple[str, str]:
             continue
         if char == ">":
             opening = before.rfind("<")
+            if opening < 0 and before[0] == CUT and not before[-2].isspace():
+                return CUT, gap  # 태그의 처음이 잘렸다
             tag = before[opening + 1 : -1] if opening >= 0 else ""
             if tag[:3].lower() in ("sup", "sub") and (len(tag) == 3 or tag[3].isspace()):
                 gap = "^" + gap
@@ -411,7 +415,7 @@ def read_unit(before: str, unit: str) -> Verdict | None:
     if last and not gap.strip():
         # `_`는 강조가 아니라 낱말을 잇는 기호일 때가 많다(size_5cm)
         is_joined = not gap and "_" not in head[len(lead) :]
-        if category(last) == "Sc" or (is_joined and _is_foreign(last)):
+        if last == CUT or category(last) == "Sc" or (is_joined and _is_foreign(last)):
             return None
     return verdict
 
