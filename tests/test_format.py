@@ -6,7 +6,7 @@ import unicodedata
 from collections import UserString
 from datetime import datetime, time
 from decimal import Decimal
-from enum import Enum
+from enum import Enum, IntEnum
 from fractions import Fraction
 from typing import Any
 
@@ -300,6 +300,15 @@ def test_pronoun_must_be_the_whole_foreword(josa: str) -> None:
     for before in ("", " ", "오늘 ", "'", "(", "<b>", "안,", "안-", "안\n", "🍎", "\u200b"):
         assert ko.format(template, a=before, b="나") == before + "내가"
         assert ko.format(before + field(josa), "너") == before + "네가"
+    # 이형 선택자(U+FE0F)는 결합 부호지만 앞의 이모지까지 글자가 아니다
+    for emoji in ("❤\ufe0f", "⚠\ufe0f", "✔\ufe0f", "☎\ufe0f", "ℹ\ufe0f", "1\ufe0f\u20e3", "👍🏽"):
+        for word, irregular in (("나", "내가"), ("저", "제가"), ("너", "네가"), ("누구", "누가")):
+            assert ko.format(template, a=emoji, b=word) == emoji + irregular
+            assert ko.format(emoji + field(josa) + " 좋아", word) == f"{emoji}{irregular} 좋아"
+            assert ko.format("안" + emoji + field(josa), word) == f"안{emoji}{irregular}"
+    # 글자에 붙은 결합 부호는 여럿이어도 글자의 일부다
+    for marks in ("\u0301\u0323", "\ufe0f", "\u0301" * 29, "\u0301" * 5000):
+        assert ko.format(template, a="e" + marks, b="나") == "e" + marks + "나가"
     # 앞의 필드가 붙인 조사도 앞의 글이다
     assert ko.format("{:은}{:이}", "책", "나") == "책은나가"
 
@@ -365,6 +374,39 @@ def test_integer_with_too_many_digits_for_str() -> None:
     assert ko.format("{:x:은}", (1 << 20000) + 10) == attach("0a", "은/는").replace(
         "0a", f"{(1 << 20000) + 10:x}"
     )
+
+
+class Plain(int):
+    pass
+
+
+class Shown(int):
+    def __str__(self) -> str:
+        return "Shown"
+
+
+class Represented(int):
+    def __repr__(self) -> str:
+        return "Represented"
+
+
+class Bits(IntEnum):
+    HUGE = (1 << 20000) + 10
+    SMALL = 255
+
+
+def test_int_subclass_with_too_many_digits_for_str() -> None:
+    text = "1" + "0" * 4999 + "a"
+    # str()이 int의 것 그대로면 int와 같다
+    assert ko.format("{:x:은}", Plain(Bits.HUGE)) == attach(text, "은/는") == text + "는"
+    # 하위 클래스가 str을 바꿨으면 attach가 읽는 글을 따른다. IntEnum은 3.11에서 int와 같아졌다
+    for value in (Bits.HUGE, Bits.SMALL):
+        form = "는" if str(Bits.SMALL) == "255" else "은(는)"
+        assert ko.format("{:x:은}", value) == f"{value:x}" + form
+    for shown in (Shown(255), Represented(255)):
+        assert attach(shown, "은/는") == f"{shown}은(는)"
+        assert ko.format("{:x:은}", shown) == "ff은(는)"
+    assert ko.format("{:d:은}", Shown(3)) == "3은"
 
 
 def test_number_is_read_as_formatted() -> None:

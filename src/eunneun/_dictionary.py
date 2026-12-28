@@ -14,6 +14,9 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+# 글자 하나에 붙은 것으로 보는 결합 부호의 상한. 유니코드의 Stream-Safe Text Format(UAX #15)과 같다
+_MAX_MARKS = 30
+
 _CODES = {final: code for code, final in enumerate(FINALS)}
 
 
@@ -60,7 +63,7 @@ class ReadingTable:
         """`word[:end]`가 키로 끝나고 그 앞이 낱말 경계이면 그 판정 값."""
         for length in self._lengths:
             start = end - length
-            if start < 0 or (start and not _is_boundary(word[start - 1], word[start])):
+            if start < 0 or (start and not _is_boundary(word, start)):
                 continue
             key = word[start:end]
             found = self._exact.get(key) or self._folded.get(key.lower())
@@ -80,21 +83,35 @@ def _check_key(word: object) -> None:
         raise ReadingError(f"발음 사전의 키는 끝의 문장부호와 괄호를 빼고 적어야 한다: {word!r}")
 
 
-def _is_boundary(before: str, after: str) -> bool:
-    """두 글자 사이가 낱말 경계인가.
+def _is_boundary(word: str, start: int) -> bool:
+    """`word[start]`의 앞이 낱말 경계인가.
 
     글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이도 경계다(`삼성Galaxy`).
     영문과 숫자 사이는 경계가 아니다(`MP3`의 `3`).
     """
-    if not (is_letter(before) and is_letter(after)):
+    before, after = letter_at(word, start - 1), letter_at(word, start)
+    if not (before and after):
         return True
     return _is_hangul(before) != _is_hangul(after)
 
 
-def is_letter(char: str) -> bool:
-    """글자나 숫자인가. 빈 문자열이면 거짓이다."""
-    # 결합 부호는 앞 글자의 일부다. `é`가 NFD로 들어와도 뒤 글자와 한 낱말이다
-    return char.isalnum() or (char != "" and category(char).startswith("M"))
+def letter_at(text: str, index: int) -> str:
+    """`text[index]`의 글자나 숫자. 글자가 아니거나 `index`가 음수면 빈 문자열이다.
+
+    결합 부호는 앞 글자의 일부이므로 그 글자를 본다. NFD로 들어온 `é`는 `e`이고, 이형 선택자가 붙은
+    이모지(`❤️`)는 글자가 아니다.
+    """
+    char, is_emoji = "", False
+    for i in range(index, max(index - _MAX_MARKS, 0) - 1, -1):
+        char = text[i]
+        if category(char)[0] != "M":
+            # ℹ는 범주가 글자지만 이형 선택자가 붙으면 이모지다
+            return char if char.isalnum() and not (is_emoji and char == "ℹ") else ""
+        if char == "\u20e3":
+            return ""  # 숫자를 이모지로 만드는 네모(1️⃣)
+        is_emoji = is_emoji or char == "\ufe0f"
+    # 부호가 상한보다 길게 이어지면 글자로 본다. 처음까지 부호뿐이면 붙을 글자가 없다
+    return char if index > _MAX_MARKS else ""
 
 
 def _is_hangul(char: str) -> bool:
