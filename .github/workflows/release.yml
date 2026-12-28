@@ -43,8 +43,11 @@ jobs:
             echo "커밋이 main에 없는 태그다: ${GITHUB_REF_NAME}" >&2
             exit 1
           fi
+      # uv build는 uv.lock을 보지 않는다. 짓는 도구의 버전과 해시를 uv.lock에서 꺼내 제약으로 준다
       - name: Build sdist and wheel
-        run: uv build
+        run: |
+          uv export --locked --only-group build --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
       - name: Check that the wheel contains py.typed and the lexicon
         run: uv run --no-project python tools/check_dist.py
       - name: Install msgfmt
