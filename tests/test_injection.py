@@ -111,6 +111,17 @@ READINGS: dict[str, str | Final] = {
         ("3google", None),
         ("Air Max 197", None),
         ("\u0065\u0301google", None),  # NFD 'é' 뒤
+        # 이형 선택자가 붙은 이모지는 글자가 아니다
+        ("❤\ufe0fGoogle", Final.RIEUL),
+        ("⚠\ufe0fgoogle", Final.RIEUL),
+        ("ℹ\ufe0fgoogle", Final.RIEUL),
+        ("1\ufe0f\u20e3google", Final.RIEUL),
+        ("🍎Google", Final.RIEUL),
+        ("\ufe0fgoogle", Final.RIEUL),
+        ("가\u0301google", Final.RIEUL),
+        ("e\ufe0fgoogle", None),
+        ("e" + "\u0301" * 29 + "google", None),
+        ("e" + "\u0301" * 1000 + "google", None),
         ("ASP.NET", Final.OTHER),
         ("C++", Final.RIEUL),
         ("Objective-C++", Final.RIEUL),

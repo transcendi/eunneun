@@ -6,7 +6,7 @@ import unicodedata
 from collections import UserString
 from datetime import datetime, time
 from decimal import Decimal
-from enum import Enum
+from enum import Enum, IntEnum
 from fractions import Fraction
 from typing import Any
 
@@ -183,6 +183,11 @@ def test_josa_site_does_not_use_the_arguments() -> None:
     assert ko.format("{1}{~:은} {0}{~:을}", "책", "사과") == "사과는 책을"
 
 
+def test_name_that_looks_like_a_number_is_an_ordinary_name() -> None:
+    # str.format은 십진수 숫자만 번호로 본다. 첨자와 동그라미 숫자는 이름이다
+    assert ko.format("{²:은} {:을}", "사과", **{"²": "책"}) == "책은 사과를"
+
+
 def test_name_that_starts_with_the_mark_is_an_ordinary_name() -> None:
     assert ko.format("{~x:은}", **{"~x": "책"}) == "책은"
     with pytest.raises(KeyError):
@@ -220,6 +225,17 @@ def test_foreword_is_the_assembled_text(
     template: str, args: tuple[object, ...], expected: str
 ) -> None:
     assert ko.format(template, *args) == expected
+
+
+def test_dictionary_keys_of_different_lengths() -> None:
+    # 글의 끝만 잘라 읽어도 가장 긴 키까지 볼 수 있어야 한다
+    longest = "a" * (2 * LOOKBACK) + " end"
+    instance = Eunneun(readings={"b": "비", longest: "끝", "end": "엔드"})
+    for text, form in (("x " + longest, "은"), ("x end", "는"), ("x b", "는")):
+        skipped = "." * (LOOKBACK - 1)
+        assert instance.pick(text + skipped, "은/는") == form
+        assert instance.format("{}{~:은}", text + skipped) == text + skipped + form
+        assert instance.format("{:은}", text + skipped) == text + skipped + form
 
 
 def test_values_are_not_interpreted_again() -> None:
@@ -261,6 +277,40 @@ def test_irregular_pronoun(word: str, expected: str) -> None:
     assert ko.format("{:이라고}", word) == word + "라고"
     assert ko.format("{:은}", word) == word + "는"
     assert Eunneun(irregular=False).format("{:이}", word) == word + "가"
+
+
+@pytest.mark.parametrize("josa", ["이", "이/가"])
+def test_pronoun_must_be_the_whole_foreword(josa: str) -> None:
+    template = "{a}" + field(josa, "b")
+    # 앞의 글이 글자나 숫자로 끝나면 값은 낱말의 일부다
+    for before in (
+        "안",
+        "김",
+        "안".encode().decode(),
+        "A",
+        "3",
+        "é",
+        "e\u0301",
+        "\u110b\u1161",
+        "漢",
+    ):
+        assert ko.format(template, a=before, b="나") == before + "나가"
+        assert ko.format(before + field(josa), "너") == before + "너가"
+    # 공백이나 문장부호로 끝나거나 맨 앞이면 값이 앞말 전체다
+    for before in ("", " ", "오늘 ", "'", "(", "<b>", "안,", "안-", "안\n", "🍎", "\u200b"):
+        assert ko.format(template, a=before, b="나") == before + "내가"
+        assert ko.format(before + field(josa), "너") == before + "네가"
+    # 이형 선택자(U+FE0F)는 결합 부호지만 앞의 이모지까지 글자가 아니다
+    for emoji in ("❤\ufe0f", "⚠\ufe0f", "✔\ufe0f", "☎\ufe0f", "ℹ\ufe0f", "1\ufe0f\u20e3", "👍🏽"):
+        for word, irregular in (("나", "내가"), ("저", "제가"), ("너", "네가"), ("누구", "누가")):
+            assert ko.format(template, a=emoji, b=word) == emoji + irregular
+            assert ko.format(emoji + field(josa) + " 좋아", word) == f"{emoji}{irregular} 좋아"
+            assert ko.format("안" + emoji + field(josa), word) == f"안{emoji}{irregular}"
+    # 글자에 붙은 결합 부호는 여럿이어도 글자의 일부다
+    for marks in ("\u0301\u0323", "\ufe0f", "\u0301" * 29, "\u0301" * 5000):
+        assert ko.format(template, a="e" + marks, b="나") == "e" + marks + "나가"
+    # 앞의 필드가 붙인 조사도 앞의 글이다
+    assert ko.format("{:은}{:이}", "책", "나") == "책은나가"
 
 
 # ── 값의 타입(I3, E6) ───────────────────────────────────────────────────────
@@ -315,6 +365,50 @@ def test_numbers_with_letters_are_not_read_as_english(value: float | Decimal) ->
     assert asked == []
 
 
+def test_integer_with_too_many_digits_for_str() -> None:
+    # Python은 4,300자리가 넘는 정수를 str로 바꾸지 않는다. 16진수로 적는 데에는 제한이 없다
+    for value in ((1 << 20000) - 1, -(1 << 20000)):
+        text = f"{value:x}"
+        assert ko.format("{:x:은}", value) == attach(text, "은/는")
+        assert ko.format("{:x}{~:은}", value) == attach(text, "은/는")
+    assert ko.format("{:x:은}", (1 << 20000) + 10) == attach("0a", "은/는").replace(
+        "0a", f"{(1 << 20000) + 10:x}"
+    )
+
+
+class Plain(int):
+    pass
+
+
+class Shown(int):
+    def __str__(self) -> str:
+        return "Shown"
+
+
+class Represented(int):
+    def __repr__(self) -> str:
+        return "Represented"
+
+
+class Bits(IntEnum):
+    HUGE = (1 << 20000) + 10
+    SMALL = 255
+
+
+def test_int_subclass_with_too_many_digits_for_str() -> None:
+    text = "1" + "0" * 4999 + "a"
+    # str()이 int의 것 그대로면 int와 같다
+    assert ko.format("{:x:은}", Plain(Bits.HUGE)) == attach(text, "은/는") == text + "는"
+    # 하위 클래스가 str을 바꿨으면 attach가 읽는 글을 따른다. IntEnum은 3.11에서 int와 같아졌다
+    for value in (Bits.HUGE, Bits.SMALL):
+        form = "는" if str(Bits.SMALL) == "255" else "은(는)"
+        assert ko.format("{:x:은}", value) == f"{value:x}" + form
+    for shown in (Shown(255), Represented(255)):
+        assert attach(shown, "은/는") == f"{shown}은(는)"
+        assert ko.format("{:x:은}", shown) == "ff은(는)"
+    assert ko.format("{:d:은}", Shown(3)) == "3은"
+
+
 def test_number_is_read_as_formatted() -> None:
     assert ko.format("{:,.0f:은}", 1e16) == "10,000,000,000,000,000은"
     assert ko.format("{:%:은}", 0.5) == "50.000000%는"
@@ -340,6 +434,8 @@ def outcome(function: Any, *args: object, **kwargs: object) -> tuple[object, str
         *("{0.missing}", "{", "}", "{0", "{0!", "{0!z}", "{0!rr}", "{0.}", "{0[]}", "{0[a]b}"),
         *("{0:{1:{2}}}", "{0:{1:{2}}:은}", "{0:{", "{0:}}", "{9999999999999999999999}", "{ 0}"),
         *("{.missing}", "{[0]}", "{[0]}{0}", "{0:{}}", "{:{0}}", "{１}", "{-1}", "{0:>{1}}"),
+        # 숫자처럼 보이지만 번호가 아닌 이름
+        *("{²}", "{①}", "{²}{}", "{²:은}"),
     ],
 )
 def test_errors_of_str_format(template: str) -> None:
@@ -440,6 +536,21 @@ def test_josa_site_passes_the_end_of_the_text() -> None:
     instance.format("{}{~:은}", text)
     instance.format("{:은}", text)
     assert words == [text[-LOOKBACK:], text]
+
+
+def test_empty_value_is_passed_as_it_is() -> None:
+    # 앞의 글에 읽을 것이 없고 값이 비어 있어도 앞말은 값이다
+    words: list[str] = []
+
+    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+        words.append(word)
+        return "?"
+
+    assert Eunneun(on_unknown=on_unknown).format("東京{:은}", "") == "東京?"
+    assert words == [""]
+    with pytest.raises(UnknownForewordError) as caught:
+        Eunneun(on_unknown="raise").format("東京{:은}", "")
+    assert (caught.value.word, caught.value.josa) == ("", "은")
 
 
 def test_error_carries_the_formatted_value_and_notation() -> None:

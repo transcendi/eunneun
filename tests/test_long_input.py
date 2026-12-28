@@ -1,7 +1,7 @@
 """긴 입력에서도 호출 한 번이 하는 일에 상한이 있다(Q1, E7).
 
-시간 검사는 자릿수가 틀어진 회귀만 잡도록 느슨하게 둔다. 개발 기계에서는 가장 느린 입력도 1 ms 안에
-끝난다.
+시간 검사는 자릿수가 틀어진 회귀만 잡도록 느슨하게 둔다. 개발 기계에서 긴 앞말은 1 ms, 긴 조사
+표기는 5 ms 안에 끝난다. 표기의 해석이 길이의 제곱에 비례하면 몇 초가 걸린다.
 """
 
 import time
@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import pytest
 
-from eunneun import Eunneun, Final, attach, format, judge
+from eunneun import Eunneun, Final, JosaNotationError, attach, format, judge
 from eunneun._skipping import LOOKBACK
 
 SIZE = 100_000
@@ -89,6 +89,29 @@ def test_length_of_a_hangul_word_does_not_matter() -> None:
         short = best_seconds(lambda josa=josa: attach("사과", josa), 2000)  # type: ignore[misc]
         long = best_seconds(lambda josa=josa: attach(long_word, josa), 2000)  # type: ignore[misc]
         assert long < short * 10
+
+
+@pytest.mark.parametrize(
+    "notation",
+    ["(은)" + "가" * SIZE, "까지로" * (SIZE // 3), "은/" + "는" * SIZE],
+    ids=["괄호", "이어 적은 조사", "쌍"],
+)
+def test_long_notation_ends_in_time(notation: str) -> None:
+    template = f"{{:{notation}}}"
+
+    def call() -> None:
+        with pytest.raises(JosaNotationError):
+            attach("책", notation)
+        with pytest.raises(JosaNotationError):
+            format(template, "책")
+
+    assert best_seconds(call) < LIMIT_SECONDS
+
+
+@pytest.mark.parametrize("word", ["사과", "Google", "2024", "'책(도서)'", "東京"])
+def test_time_of_a_short_call(word: str) -> None:
+    # 합격선(한글 1 µs, 그 밖 3 µs)은 릴리스 판정에서 잰다
+    assert best_seconds(lambda: attach(word, "은/는"), 1000) < 100e-6
 
 
 # ── 상한 ────────────────────────────────────────────────────────────────────

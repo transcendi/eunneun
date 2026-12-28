@@ -1,5 +1,6 @@
 """임포트가 무거운 표준 모듈을 불러오지 않는지 검사한다(Q3, I5)."""
 
+import json
 import subprocess
 import sys
 
@@ -49,3 +50,55 @@ def test_lexicon_is_read_on_first_use() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.split() == ["True", "True"]
+
+
+def test_import_time() -> None:
+    # 합격선(10 ms)은 릴리스 판정에서 잰다. 여기에서는 자릿수가 틀어진 회귀만 잡는다
+    code = (
+        "import time; start = time.perf_counter(); import eunneun; "
+        "print(time.perf_counter() - start)"
+    )
+    seconds = [
+        float(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout)
+        for _ in range(5)
+    ]
+    assert min(seconds) < 0.1
+
+
+def test_import_and_use_change_nothing_outside_the_package() -> None:
+    # 내장 이름, 경고 설정, 로캘처럼 프로세스 전체가 함께 쓰는 상태(I5)
+    code = """
+import builtins, json, locale, sys, warnings
+
+def state():
+    return [
+        sorted(vars(builtins)), repr(warnings.filters), locale.setlocale(locale.LC_ALL),
+        sys.getrecursionlimit(), sys.path[:], len(sys.meta_path), len(sys.path_hooks),
+    ]
+
+before, modules = state(), set(sys.modules)
+import eunneun
+public = {name: id(value) for name, value in vars(eunneun).items()}
+ko = eunneun.Eunneun(on_unknown="with_final", readings={"google": "구그"}, irregular=False)
+for instance in (ko, eunneun):
+    instance.attach("Google", "은/는"), instance.format("{:이}", "나"), instance.judge("東京")
+added = {name.partition(".")[0] for name in set(sys.modules) - modules}
+print(json.dumps({
+    "state": state() == before,
+    "public": {k: id(v) for k, v in vars(eunneun).items() if k in public} == public,
+    "default": [eunneun.attach("東京", "은/는"), eunneun.attach("나", "이/가")],
+    "third_party": sorted(added - sys.stdlib_module_names - {"eunneun"}),
+}))
+"""
+    result = subprocess.run(
+        [sys.executable, "-W", "error", "-X", "utf8", "-c", code],
+        capture_output=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {
+        "state": True,
+        "public": True,
+        "default": ["東京은(는)", "내가"],
+        "third_party": [],
+    }

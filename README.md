@@ -1,85 +1,236 @@
 # eunneun (은는)
 
-앞말에 맞는 한글 조사를 고르는 Python 라이브러리다.
-
-> 개발 중이고 PyPI에 올리지 않았다. 한글, 숫자, 영어로 끝나는 앞말을 읽는다.
+앞말에 맞는 한글 조사(은/는, 이/가, 을/를, 으로/로)를 고르는 Python 라이브러리다. 한글뿐 아니라 숫자, 영어, 약어로
+끝나는 말도 읽고, 읽지 못하면 틀린 조사 대신 `은(는)`을 적는다. 이름은 조사 "은는"을 로마자로 적은 것이다.
 
 ```pycon
->>> from eunneun import Eunneun, attach, judge, pick
+>>> from eunneun import attach
 >>> attach("책", "은/는"), attach("사과", "은/는"), attach("물", "으로/로")
 ('책은', '사과는', '물로')
->>> pick("서울", "이/가")
-'이'
->>> attach("Google", "은/는"), attach("Java", "을/를"), attach("API", "이/가")
-('Google은', 'Java를', 'API가')
+>>> attach("2024", "은/는"), attach("Google", "을/를"), attach("API", "이/가"), attach("MP3", "은/는")
+('2024는', 'Google을', 'API가', 'MP3는')
 >>> attach("東京", "은/는")
 '東京은(는)'
->>> attach("東京", "은/는", reading="도쿄")
-'東京는'
->>> judge("물").final
-<Final.RIEUL: 'rieul'>
 
 ```
 
-한자, 가나, 그 밖의 문자와 발음 구별 부호가 붙은 로마자(`café`)는 읽지 않는다. 읽지 못한 앞말에는 두 형태를
-함께 적는다. 발음을 알면 `reading`으로 준다.
+## 설치
 
-숫자는 한자어 수사로 읽고, 따옴표·괄호·태그·이모지처럼 소리 나지 않는 것은 건너뛴다. 앞말은 바꾸지 않는다.
+```console
+pip install eunneun
+```
+
+Python 3.10 이상에서 동작한다. 순수 Python이고 런타임 의존성은 없다.
+
+## 빠른 시작
 
 ```pycon
->>> attach("2024", "은/는"), attach("1,000", "은/는"), attach("$100", "을/를"), attach("5km", "이/가")
-('2024는', '1,000은', '$100를', '5km가')
->>> attach("'사과'", "은/는"), attach("책(도서)", "은/는"), attach("<b>물</b>", "으로/로")
-("'사과'는", '책(도서)은', '<b>물</b>로')
+>>> import eunneun
+>>> eunneun.attach("사과", "을/를")
+'사과를'
+>>> eunneun.pick("사과", "을/를")
+'를'
+>>> eunneun.judge("사과")
+Judgment(final=Final.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
+>>> eunneun.format("{name:은} {item:을} 샀습니다.", name="철수", item="책")
+'철수는 책을 샀습니다.'
 
 ```
 
-영어는 철자 규칙으로 읽는다. 전부 대문자인 짧은 토큰과 모음 글자가 없는 토큰은 글자 이름으로 읽고(`API`,
-`HTML`), 영문 바로 뒤의 숫자 한 자리는 영어로(`MP3` → 스리), 두 자리 이상은 한국어로(`F-16` → 십육) 읽는다.
-규칙이 틀리는 흔한 말은 패키지에 든 예외 사전에 있다.
+| 함수 | 돌려주는 것 |
+|---|---|
+| `attach(word, josa)` | 앞말 + 조사 |
+| `pick(word, josa)` | 조사만. 앞말에 링크나 태그를 입혀 따로 출력할 때 쓴다 |
+| `judge(word)` | 끝소리와 그것을 어떻게 알았는지 |
+| `format(template, ...)` | 조사를 붙여 채운 문장. [문장 안에서 붙이기](#문장-안에서-붙이기)를 본다 |
+
+앞말은 문자열이나 수(`int`, `float`, `Decimal`, `Fraction`)다. `None`이나 `bool` 같은 다른 값은
+`ForewordTypeError`다. 앞말은 바꾸지 않는다. 예외는 `나`·`저`·`너`·`누구`에 이/가를 붙일 때뿐이다.
 
 ```pycon
->>> attach("NAVER", "은/는"), attach("GDPR", "은/는"), attach("iPhone", "을/를")
-('NAVER는', 'GDPR은', 'iPhone을')
->>> attach("MP3", "은/는"), attach("F-16", "은/는"), attach("삼성 Galaxy", "으로/로")
-('MP3는', 'F-16은', '삼성 Galaxy로')
+>>> eunneun.attach(1000, "은/는"), eunneun.attach("나", "이/가"), eunneun.attach("누구", "이/가")
+('1000은', '내가', '누가')
+>>> eunneun.pick("나", "이/가"), eunneun.judge("나").irregular
+('가', '내가')
+
+```
+
+## 조사를 적는 방법
+
+`받침형/무받침형` 쌍으로 적는 것이 기본이다. 순서를 바꿔 적거나 괄호로 적어도 된다. 목록에 없는 조사도 규칙으로
+받는다.
+
+```pycon
+>>> [attach("책", josa) for josa in ("은/는", "는/은", "은(는)", "(은)는")]
+['책은', '책은', '책은', '책은']
+>>> attach("서울", "(으)로"), attach("서울", "(이)라고"), attach("사과", "이에요/예요")
+('서울로', '서울이라고', '사과예요')
+>>> attach("사과", "은커녕/는커녕"), attach("책", "이라면서/라면서")
+('사과는커녕', '책이라면서')
+
+```
+
+한 형태만 적어도 되는 것은 알려진 조사와 그것을 이어 적은 꼴이다. 받침에 따라 바뀌지 않는 조사(`에서`, `까지`,
+`도`)도 이렇게 적는다.
+
+```pycon
+>>> attach("사과", "은"), attach("사과", "이라고"), attach("책", "로부터"), attach("책", "와는")
+('사과는', '사과라고', '책으로부터', '책과는')
+>>> attach("Google", "에서"), attach("東京", "까지도")
+('Google에서', '東京까지도')
+
+```
+
+이름 뒤의 `이`가 붙은 꼴(`영숙이도`, `영숙이에게`)도 받는다. 그래서 `이도`는 `도`와 다른 조사다. `attach("책", "이도")`는
+`책이도`, `attach("사과", "이도")`는 `사과도`다. 받침에 따라 바뀌는 조사가 붙은 `이가`, `이는`, `이를`, `이와`, `이로`는 한
+형태로는 오류이고 쌍으로 적을 때만 받는다.
+
+```pycon
+>>> (
+...     attach("영숙", "이도"),
+...     attach("영숙", "이가/가"),
+...     attach("영희", "이를/를"),
+...     attach("영숙", "이와/와"),
+... )
+('영숙이도', '영숙이가', '영희를', '영숙이와')
+
+```
+
+규칙으로 방향을 알 수 없는 쌍은 `(받침형, 무받침형)` 튜플로 넘긴다. 형태가 하나뿐인데 받지 않는 조사도 같은 것을 둘
+담은 튜플로 넘긴다. 포맷 문자열에는 튜플을 적을 수 없다. 형태가 하나뿐인 조사는 필드 밖 본문에 그대로 적는다.
+
+```pycon
+>>> attach("책", ("관", "완")), attach("사과", ("관", "완"))
+('책관', '사과완')
+
+```
+
+알아볼 수 없는 표기는 다른 조사로 짐작하지 않고 `JosaNotationError`를 낸다.
+
+| 받지 않는 꼴 | 이유와 대신 적을 것 |
+|---|---|
+| `은행`, `이름` | 조사로 시작하는 다른 낱말이다. 조사가 맞으면 쌍으로 적는다 |
+| `야` | `아/야`(부르는 말)인지 `이야/야`(서술)인지 알 수 없다 |
+| `에요`, `이예요`, `이에요/에요` | 맞춤법에 어긋난다. `이에요/예요`로 적는다 |
+| `이가`, `이는`, `이를`, `이와`, `이로` | 이름 뒤의 `이`(`영숙이가`)인지 알 수 없다. `이가/가`로 적는다 |
+| `관/완` | 어느 쪽이 받침형인지 알 수 없다. 튜플로 넘긴다 |
+| 빈 문자열, 한글이 아닌 글자, 100자가 넘는 표기 | 조사가 아니다 |
+
+```pycon
+>>> attach("사과", "은행")
+Traceback (most recent call last):
+    ...
+eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 표기다: '은행'. '이라고/라고'처럼 '받침형/무받침형' 쌍으로 적는다. 형태가 하나뿐인 조사는 pick과 attach에는 같은 것을 둘 담은 튜플로 넘기고, 포맷 문자열에는 필드 밖 본문에 그대로 적는다
+
+```
+
+타입 힌트가 들어 있다. 자주 쓰는 쌍은 편집기의 자동 완성에 뜨고, 그 밖의 문자열도 타입 오류 없이 받는다.
+
+## 확실, 추정, 모름
+
+판정에는 등급이 있다. `judge`가 돌려주는 `Judgment`에서 끝소리(`final`), 등급(`grade`), 근거(`source`)를 볼 수
+있다.
+
+| 등급 | 해당하는 앞말 |
+|---|---|
+| `Grade.CERTAIN` | 한글, 숫자, 예외 사전에 있는 낱말, 호출하는 쪽이 준 발음 |
+| `Grade.ESTIMATED` | 철자로 읽은 영어, 약어, 영문 뒤의 숫자, 읽는 법에 따라 끝소리가 달라지는 단위. 틀릴 수 있다 |
+| `Grade.UNKNOWN` | 그 밖의 문자, 읽을 것이 없는 앞말, 읽는 법을 정할 수 없는 꼴 |
+
+```pycon
+>>> from eunneun import judge
+>>> judge("물")
+Judgment(final=Final.RIEUL, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
 >>> judge("Google")
 Judgment(final=Final.RIEUL, grade=Grade.ESTIMATED, source=Source.ENGLISH, irregular=None)
->>> judge("type")
-Judgment(final=Final.OTHER, grade=Grade.CERTAIN, source=Source.DICTIONARY, irregular=None)
+>>> judge("東京")
+Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irregular=None)
 
 ```
 
-철자로 읽은 영어와 읽는 법에 따라 끝소리가 달라지는 말(`10kg`: 킬로그램, 킬로)은 추정 등급이다. 틀릴 수 있다.
-`estimate=False`면 추정한 말에도 두 형태를 함께 적고, 한글·숫자·예외 사전의 말처럼 확실한 것만 고른다.
+끝소리는 `Final.NONE`(받침 없음), `Final.RIEUL`(ㄹ 받침), `Final.OTHER`(그 밖의 받침), `Final.UNKNOWN`이다.
+
+### 추정을 쓰지 않으려면
+
+틀리면 안 되는 자리에서는 `estimate=False`로 추정을 끈다. 추정한 앞말을 모르는 앞말과 똑같이 다룬다.
+설정은 `Eunneun` 인스턴스에 담고, 모듈의 함수는 기본 설정을 쓴다. 인스턴스는 만든 뒤에 바뀌지 않는다.
 
 ```pycon
->>> attach("10kg", "은/는"), judge("10kg").grade
-('10kg은', <Grade.ESTIMATED: 'estimated'>)
+>>> from eunneun import Eunneun
 >>> ko = Eunneun(estimate=False)
->>> ko.attach("10kg", "은/는"), ko.attach("Google", "은/는"), ko.attach("type", "은/는")
-('10kg은(는)', 'Google은(는)', 'type은')
+>>> ko.attach("Google", "은/는"), ko.attach("10kg", "은/는"), ko.attach("2024", "은/는")
+('Google은(는)', '10kg은(는)', '2024는')
 
 ```
 
-설정은 인스턴스에 담는다. `readings`의 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀 자리에
-맞춘다.
+### 모를 때의 동작
+
+기본은 두 형태를 함께 적는 것이다. `both_style`로 적는 형식을, `on_unknown`으로 동작을 바꾼다.
+
+| `on_unknown` | 동작 |
+|---|---|
+| `"both"` (기본) | 두 형태를 함께 적는다. `은(는)`, `(으)로` |
+| `"with_final"`, `"without_final"` | 받침형이나 무받침형으로 고정한다 |
+| `"raise"` | `UnknownForewordError`를 낸다 |
+| 콜백 | 앞말, 세 형태(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정을 받아 붙일 문자열을 돌려준다 |
+
+`both_style`은 `"은(는)"`, `"(은)는"`, `"는(은)"`, `"(는)은"`, `"은/는"` 중 하나다.
 
 ```pycon
->>> ko = Eunneun(readings={"LaTeX": "레이텍", "Galaxy S24": "갤럭시 에스이십사"}, both_style="은/는")
->>> ko.attach("LaTeX", "으로/로"), ko.attach("東京", "으로/로")
-('LaTeX으로', '東京으로/로')
->>> ko.attach("삼성 Galaxy S24(자급제)", "을/를")
-'삼성 Galaxy S24(자급제)를'
+>>> Eunneun(both_style="은/는").attach("東京", "으로/로")
+'東京으로/로'
+>>> Eunneun(on_unknown="without_final").attach("東京", "은/는")
+'東京는'
+>>> Eunneun(on_unknown=lambda word, forms, judgment: f" 쪽{forms[0]}").attach("東京", "으로/로")
+'東京 쪽으로'
 
 ```
+
+대명사 불규칙(`내가`, `누가`)은 `irregular=False`로 끈다. "가, 나, 다"의 `나`처럼 대명사가 아닌 값을 다룰 때 쓴다.
+
+## 발음 알려 주기
+
+읽지 못하거나 잘못 읽는 말은 발음을 주면 된다. 출력에는 앞말을 그대로 쓴다. 발음은 한글로 끝나는 문자열이나
+`Final` 값이다.
+
+한 번만 쓸 때는 `reading`으로 준다.
+
+```pycon
+>>> attach("東京", "은/는", reading="도쿄"), attach("GitLab", "을/를", reading="깃랩")
+('東京는', 'GitLab을')
+
+```
+
+자주 나오는 말은 `readings`에 등록한다. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀 자리에
+맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다.
+
+```pycon
+>>> ko = Eunneun(readings={"gitlab": "깃랩", "Galaxy S24": "갤럭시 에스이십사"})
+>>> ko.attach("GitLab", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
+('GitLab은', '삼성 Galaxy S24(자급제)를')
+
+```
+
+`resolver`는 앞말을 읽지 못했을 때 부르는 콜백이다. 끝의 문장부호와 괄호를 뺀 마지막 낱말을 받아 발음을 돌려주고,
+모르면 `None`을 돌려준다. `estimate=False`면 추정한 말에도 부른다.
+
+```pycon
+>>> names = {"東京": "도쿄", "北京": "베이징"}
+>>> ko = Eunneun(resolver=names.get)
+>>> ko.attach("일본 東京", "은/는"), ko.attach("大阪", "은/는")
+('일본 東京는', '大阪은(는)')
+
+```
+
+`resolver`에 LLM을 연결한다면 조사가 아니라 **발음을 묻는다**. "東京 뒤에 은/는 중 무엇이 오는가"보다 "東京를 한글로
+어떻게 읽는가"를 물을 때 더 잘 맞힌다. 발음 하나로 모든 조사를 고를 수 있으므로 답을 저장해 두고 다시 쓰기도 좋다.
+이 라이브러리는 네트워크를 쓰지 않고, 콜백의 결과를 저장하지 않는다.
 
 ## 문장 안에서 붙이기
 
 `format`은 `str.format` 문법의 포맷 문자열을 받는다. 조사는 포맷 스펙 자리에 적는다.
 
 ```pycon
->>> import eunneun
 >>> eunneun.format("{name:은} {item:을} 샀습니다.", name="철수", item="책")
 '철수는 책을 샀습니다.'
 >>> eunneun.format("{:은/는} {:(으)로} 갔습니다.", "영희", "서울")
@@ -118,6 +269,7 @@ Judgment(final=Final.OTHER, grade=Grade.CERTAIN, source=Source.DICTIONARY, irreg
   `JosaNotationError`다. 그래서 `{t:%H:시}`처럼 콜론 뒤에 한글만 오는 시각 스펙은 쓸 수 없다.
 - 조사를 적은 필드의 값이 `None`이나 `bool`이면 `ForewordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
   문자열을 읽는다.
+- `{who:이}`에 `나`를 넣으면 `내가`가 된다. 바로 앞의 글이 글자나 숫자로 끝나면 낱말의 일부로 보고 바꾸지 않는다.
 - 포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다(`{user.name}`). 믿을 수 없는 곳에서 받은 문자열을
   포맷 문자열로 쓰지 않는다. 사용자가 입력한 글은 값으로 넘긴다.
 
@@ -125,8 +277,8 @@ Judgment(final=Final.OTHER, grade=Grade.CERTAIN, source=Source.DICTIONARY, irreg
 
 > `msgfmt --check-format`(Django의 `compilemessages`가 쓴다)으로 번역 파일을 검사한다면, 조사를 적을 문자열에
 > `# xgettext: no-python-brace-format` 주석을 달아야 한다. `msgfmt`는 표준 포맷 스펙만 알아서 `{name:은}`이 든
-> 번역을 오류로 본다. 주석은 번역 함수를 부르는 줄이나 바로 윗줄에 적는다. 주석을 단 문자열은 `msgfmt`가 필드
-> 이름을 검사하지 않는다.
+> 번역을 오류로 본다. 주석은 `_(`가 있는 줄의 바로 윗줄에 적는다. 같은 줄 끝에 적으면 적용되지 않는다. 주석을
+> 단 문자열은 `msgfmt`가 필드 이름을 검사하지 않는다.
 
 조사는 `msgstr`에 적고, 번역 함수가 돌려준 문자열을 `format`에 넘긴다. 원문과 호출 코드는 다른 언어와 같다.
 
@@ -143,9 +295,82 @@ msgstr "{name:은} {item:을} 샀습니다."
 
 Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므로 주석이 필요 없다.
 
-## 요구 사항
+## 읽는 범위
 
-Python 3.10 이상. 런타임 의존성은 없다.
+앞말의 끝에서부터 보고, 조사 바로 앞에서 소리 나는 부분이 조사를 정한다.
+
+**한글.** 완성형과 조합형(NFD) 음절을 읽는다. 홀로 있는 낱자모는 이름으로 읽는다(`ㄱ` → 기역).
+
+**숫자.** 한자어 수사로 읽는다. 소수점 아래, 전화번호, 0으로 시작하는 숫자는 한 자리씩 읽는다. 숫자 뒤의 단위(`km`,
+`%`, `℃`)와 앞의 통화 기호(`$`, `₩`, `€`)도 읽는다.
+
+```pycon
+>>> [attach(word, "은/는") for word in ("1,000", "3.14", "010-1234-5678", "5km", "50%", "$100")]
+['1,000은', '3.14는', '010-1234-5678은', '5km는', '50%는', '$100는']
+
+```
+
+**영어.** 철자 규칙으로 읽는다. 전부 대문자인 짧은 토큰과 모음 글자가 없는 토큰은 글자 이름으로 읽는다(`API`,
+`HTML`). 영문 바로 뒤의 숫자는 한 자리면 영어로(`MP3` → 스리), 두 자리 이상이면 한국어로(`F-16` → 십육) 읽는다.
+규칙이 틀리는 흔한 말은 패키지에 든 예외 사전에 있다.
+
+```pycon
+>>> [attach(word, "은/는") for word in ("Java", "Slack", "NAVER", "GDPR", "iPhone", "F-16", "type")]
+['Java는', 'Slack은', 'NAVER는', 'GDPR은', 'iPhone은', 'F-16은', 'type은']
+
+```
+
+**건너뛰는 것.** 따옴표, 문장부호, 공백, 이모지, HTML 태그, 마크다운 기호, 뒤에 붙은 괄호는 소리 나지 않으므로
+건너뛴다. 괄호를 건너뛰고 남는 것이 없으면 괄호 안을 읽는다.
+
+```pycon
+>>> [attach(word, "은/는") for word in ("'사과'", "책(도서)", "<b>물</b>", "**사과**", "(책)", "책🍎")]
+["'사과'는", '책(도서)은', '<b>물</b>은', '**사과**는', '(책)은', '책🍎은']
+
+```
+
+**읽지 않는 것.** 모름으로 답하고 두 형태를 함께 적는다. 발음을 알면 `reading`, `readings`, `resolver`로 준다.
+
+- 한자, 가나, 그리스 문자, 키릴 문자와 발음 구별 부호가 붙은 로마자(`café`)
+- 로마 숫자 문자(`Ⅲ`), 첨자(`5²`), 분수 문자(`½`)
+- 읽는 법이 여럿인 숫자: 분수 꼴(`1/2`), 시각(`10:30`), 날짜(`2024-12-24`), 버전 번호(`v1.2.3`)
+- 어느 쪽을 읽을지 알 수 없는 꼴: 띄어 쓴 대괄호(`공지 [사과]`), 화살괄호로 감싼 영어 제목(`영화 <Titanic>`)
+- 읽을 것이 없는 앞말: 빈 문자열, 공백, 이모지, 치환되지 않은 `{name}`
+- 끝에서 1,000자 안에 읽을 글자가 없는 앞말
+
+## 알려진 한계
+
+추정은 틀릴 수 있다. 다음은 지금 잘못 읽는 대표적인 꼴이다. 전체 목록은
+[틀리거나 읽지 못하는 입력](https://github.com/transcendi/eunneun/blob/main/docs/unresolved.md)에 있다.
+
+- 세 글자 이하의 대문자 단어를 글자로 읽는다. `MAP`은 "맵"이 아니라 "엠에이피"다.
+- 숫자 뒤의 대문자 단위를 글자로 읽는다. `10KG`은 "킬로그램"이 아니라 "케이지"다.
+- 대소문자가 섞인 이름의 마지막 조각에는 예외 사전을 쓰지 않는다. `GitLab`의 `Lab`은 "랩"이 아니라 "래브"로 읽는다.
+- `callout`처럼 `out`으로 끝나는 합성어는 예외 사전에 있는 것(`layout`, `timeout`)만 맞는다.
+- 영어식으로 읽지 않는 사람 이름과 땅 이름은 철자로 알 수 없다.
+
+이런 말이 자주 나오면 `readings`에 등록하고, 하나라도 틀리면 안 되면 `estimate=False`를 쓴다.
+
+용언 활용, 띄어쓰기와 맞춤법 교정, 이미 완성된 문장에서 틀린 조사를 찾아 고치는 일은 하지 않는다.
+
+## 오류
+
+모두 `EunneunError`의 하위 클래스다.
+
+| 예외 | 언제 |
+|---|---|
+| `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기 |
+| `ForewordTypeError` (`TypeError`) | 앞말이 문자열도 수도 아님 |
+| `ReadingError` (`ValueError`) | 준 발음이 한글로 끝나지 않음 |
+| `TemplateError` (`ValueError`) | 포맷 문자열의 조사 자리를 잘못 적음 |
+| `UnknownForewordError` | `on_unknown="raise"`일 때 앞말을 읽지 못함 |
+
+`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다.
+
+## 버전
+
+같은 버전은 같은 입력에 언제나 같은 결과를 낸다. 규칙이나 예외 사전이 바뀌어 출력이 달라지는 릴리스는
+[변경 내역](https://github.com/transcendi/eunneun/blob/main/CHANGELOG.md)에 달라지는 낱말을 적는다.
 
 ## 개발
 
@@ -160,12 +385,16 @@ uv run mypy
 uv run pyright
 ```
 
+README와 `docs/`의 예제도 `pytest`가 doctest로 돌린다.
+
 2판 벡터의 항목별 결과는 `tests/snapshots/v2.json`과 비교한다. 출력이 달라지는 변경을 의도했으면 기준 파일을
 다시 만들어 같은 커밋에 넣는다.
 
 ```console
 uv run python tools/snapshot_v2.py --update
 ```
+
+릴리스 절차는 [docs/release.md](https://github.com/transcendi/eunneun/blob/main/docs/release.md)에 있다.
 
 ## 라이선스
 

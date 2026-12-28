@@ -5,6 +5,7 @@
 
 # pyright: reportUnnecessaryTypeIgnoreComment=true
 
+from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
 
@@ -12,6 +13,7 @@ from typing_extensions import assert_type
 
 import eunneun
 from eunneun import Eunneun, Final, Grade, Judgment, Source, attach, judge, pick
+from eunneun._typing import CommonJosa
 
 # 앞말
 assert_type(pick("책", "은/는"), str)
@@ -27,8 +29,23 @@ some_josa: str = "이나마/나마"
 assert_type(attach("책", "관/완"), str)
 assert_type(attach("책", some_josa), str)
 assert_type(attach("책", ("관", "완")), str)
+assert_type(attach("책", "은"), str)
+assert_type(attach("책", some_josa if some_josa else ("관", "완")), str)
+for listed_josa in ("은/는", "관/완", ("관", "완")):
+    assert_type(attach("책", listed_josa), str)
 attach("책", None)  # type: ignore[call-overload]
 attach("책", ("은", "는", "을"))  # type: ignore[arg-type]
+
+
+def with_common_josa(josa: CommonJosa) -> str:
+    return pick("책", josa)
+
+
+with_common_josa("은/는")
+with_common_josa("관/완")  # type: ignore[arg-type]
+# 함수를 값으로 넘길 때
+attach_function: Callable[[str, str], str] = attach
+attach_method: Callable[[str, str], str] = Eunneun().attach
 
 # 발음
 assert_type(pick("MP3", "은/는", reading="엠피스리"), str)
