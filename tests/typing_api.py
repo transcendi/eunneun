@@ -145,3 +145,6 @@ Eunneun(False)  # type: ignore[call-arg]
 
 # 예외가 싣는 입력
 assert_type(eunneun.UnknownWordError("", "Google", "은/는").word, str)
+assert_type(eunneun.ReadingError("", "slack", "slack").word, object)
+assert_type(eunneun.ReadingError("", "slack", "slack").reading, object)
+_ = eunneun.ReadingError("").josa  # type: ignore[attr-defined]

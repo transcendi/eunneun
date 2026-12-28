@@ -1,5 +1,8 @@
 """발음 주입(P1 ~ P3)과 판정 순서(플랜 5.7절), 추정 끄기의 경로(U3)."""
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
 from eunneun import (
@@ -318,6 +321,39 @@ def test_resolver_exception_is_not_caught() -> None:
 
     with pytest.raises(TimeoutError, match="東京"):
         Eunneun(resolver=resolver).attach("東京", "은/는")
+
+
+# ── 발음을 읽을 수 없을 때 어느 낱말인지 ─────────────────────────────────────
+
+
+@pytest.mark.parametrize("reading", ["book", "", Batchim.UNKNOWN, 3], ids=ascii)
+def test_reading_error_carries_the_word_and_the_reading(reading: Any) -> None:
+    ko = Eunneun(resolver=lambda chunk: reading)
+    calls: list[tuple[object, Callable[[], object]]] = [
+        # 호출한 앞말
+        ("책", lambda: attach("책", "은/는", reading=reading)),
+        ("일본 東京!", lambda: judge("일본 東京!", reading=reading)),
+        ("3", lambda: pick(3, "은/는", reading=reading)),
+        # 사전의 키
+        ("b", lambda: Eunneun(readings={"a": "가", "b": reading, "c": "다"})),
+        # resolver에 넘긴 낱말
+        ("東京", lambda: ko.attach("일본 東京!", "은/는")),
+        ("東京", lambda: ko.judge("(東京)")),
+        ("東京", lambda: ko.format("일본 {}({}){~:은}", "東京", "도시")),
+    ]
+    for word, call in calls:
+        with pytest.raises(ReadingError) as caught:
+            call()
+        assert (caught.value.word, caught.value.reading) == (word, reading)
+        assert str(caught.value).startswith(f"{word!r}의 발음을 읽을 수 없다: {reading!r}. ")
+
+
+@pytest.mark.parametrize("word", ["", " google", "Yahoo!", 3, None])
+def test_reading_error_carries_the_key_that_can_never_match(word: Any) -> None:
+    with pytest.raises(ReadingError) as caught:
+        Eunneun(readings={"a": "가", word: "구글"})
+    assert (caught.value.word, caught.value.reading) == (word, None)
+    assert repr(word) in str(caught.value)
 
 
 # ── 추정 끄기 ───────────────────────────────────────────────────────────────

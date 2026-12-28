@@ -21,7 +21,16 @@ class WordTypeError(EunneunError, TypeError):
 
 
 class ReadingError(EunneunError, ValueError):
-    """주입한 발음을 읽을 수 없다."""
+    """주입한 발음을 읽을 수 없다. `word`에 낱말이, `reading`에 그 발음이 들어 있다.
+
+    낱말은 `reading`으로 주었으면 앞말, `readings`면 사전의 키, `resolver`면 콜백에 넘긴 낱말이다.
+    사전의 키가 잘못됐으면 `word`가 그 키이고 `reading`은 None이다.
+    """
+
+    def __init__(self, message: str, word: object = None, reading: object = None) -> None:
+        super().__init__(message)
+        self.word = word
+        self.reading = reading
 
 
 class TemplateError(EunneunError, ValueError):

@@ -168,7 +168,7 @@ class Eunneun:
         `is_number`는 앞말이 수로 받은 값이거나 그 값을 포맷한 글로 끝날 때 참이다.
         """
         if reading is not None:
-            return verdict_from(reading, Source.GIVEN)
+            return verdict_from(reading, Source.GIVEN, word)
         if unreadable:
             return UNREADABLE
         verdict, end = read(word, is_number)
@@ -180,7 +180,7 @@ class Eunneun:
             chunk = last_chunk(word, end)
             answer = self._resolver(chunk) if chunk else None
             if answer is not None:
-                return verdict_from(answer, Source.RESOLVER)
+                return verdict_from(answer, Source.RESOLVER, chunk)
         return verdict
 
     def _is_usable(self, verdict: Verdict) -> bool:

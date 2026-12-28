@@ -1,5 +1,6 @@
 """앞말의 타입과 예외(I3, Y3)."""
 
+import copy
 import pickle
 import subprocess
 import sys
@@ -125,10 +126,16 @@ def test_errors_survive_pickling() -> None:
         attach("책", "관/완")
     with pytest.raises(UnknownWordError) as unknown:
         Eunneun(on_unknown="raise").attach("東京", "은/는")
-    copied = pickle.loads(pickle.dumps(notation.value))
-    assert (str(copied), copied.josa) == (str(notation.value), "관/완")
-    copied = pickle.loads(pickle.dumps(unknown.value))
-    assert (str(copied), copied.word, copied.josa) == (str(unknown.value), "東京", "은/는")
+    with pytest.raises(ReadingError) as reading:
+        attach("책", "은/는", reading="book")
+    for error, attributes in [
+        (notation.value, {"josa": "관/완"}),
+        (unknown.value, {"word": "東京", "josa": "은/는"}),
+        (reading.value, {"word": "책", "reading": "book"}),
+    ]:
+        for copied in (pickle.loads(pickle.dumps(error)), copy.copy(error), copy.deepcopy(error)):
+            assert type(copied) is type(error)
+            assert (str(copied), vars(copied)) == (str(error), attributes)
 
 
 CHECKS = """

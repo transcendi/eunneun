@@ -408,6 +408,18 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 | `TemplateError` (`ValueError`) | 포맷 문자열의 조사 자리를 잘못 적음 |
 | `UnknownWordError` | `on_unknown="raise"`일 때 앞말을 읽지 못함 |
 
+잘못된 입력은 예외의 속성에 들어 있다. `ReadingError`는 `word`(낱말)와 `reading`(그 낱말의 발음), `JosaNotationError`는
+`josa`, `UnknownWordError`는 `word`와 `josa`다. `ReadingError`의 `word`는 `readings`의 키나 `resolver`에 넘긴 낱말이라서,
+큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다.
+
+```pycon
+>>> Eunneun(readings={"datadog": "데이터독", "slack": "slack"})
+Traceback (most recent call last):
+    ...
+eunneun._errors.ReadingError: 'slack'의 발음을 읽을 수 없다: 'slack'. 발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Batchim이어야 한다
+
+```
+
 `Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다.
 
 ## 버전
