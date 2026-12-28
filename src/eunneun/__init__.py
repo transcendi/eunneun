@@ -9,6 +9,7 @@ from ._errors import (
     UnknownWordError,
     WordTypeError,
 )
+from ._functions import attach, format, judge, pick
 from ._types import Batchim, Grade, Judgment, Source
 
 __all__ = [
@@ -28,10 +29,3 @@ __all__ = [
     "judge",
     "pick",
 ]
-
-# 모듈 수준 함수는 기본 설정 인스턴스의 메서드다. 설정을 바꾸려면 `Eunneun`을 만든다
-_default = Eunneun()
-pick = _default.pick
-attach = _default.attach
-format = _default.format
-judge = _default.judge

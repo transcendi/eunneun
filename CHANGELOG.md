@@ -10,7 +10,8 @@
 ### 조사 붙이기
 
 - `pick`(조사만 고르기), `attach`(붙이기), `judge`(끝소리와 근거 알려 주기), `format`(문장 안에서 붙이기)과
-  설정을 담는 `Eunneun`.
+  설정을 담는 `Eunneun`. 모듈의 함수 넷은 평범한 함수라 템플릿 필터(Django의 `register.filter("josa", eunneun.attach)`)로
+  바로 등록할 수 있다.
 - `format`: `str.format` 문법의 포맷 문자열에 조사를 적는다.
   - `{name:은}`은 값 + 조사, `{price:,:을}`은 표준 포맷 스펙으로 포맷한 값 + 조사, `{~:은}`은 값이 없는 조사
     자리다. 조사가 없는 필드는 `str.format`과 같다.

@@ -1,6 +1,7 @@
 """공개 API의 모양. 판정 결과와 인스턴스는 바뀌지 않는 값이다(I1, I5, Y5, Y6)."""
 
 import copy
+import inspect
 import pickle
 
 import pytest
@@ -99,11 +100,27 @@ def test_instances_do_not_share_settings() -> None:
     assert Eunneun().attach("나", "이/가") == attach("나", "이/가") == "내가"
 
 
-def test_module_functions_are_methods_of_the_default_instance() -> None:
+def test_module_functions_use_the_default_settings() -> None:
     words = ("책", "물", "사과", "나", "Google", "東京", "", 3)
     ko = Eunneun()
     for word in words:
         assert judge(word) == ko.judge(word)
+        assert judge(word, reading="구글") == ko.judge(word, reading="구글")
+        assert eunneun.format("{:은} {x:이}", word, x=word) == ko.format(
+            "{:은} {x:이}", word, x=word
+        )
         for josa in ("은/는", "이/가", "으로/로", "에서"):
             assert pick(word, josa) == ko.pick(word, josa)
             assert attach(word, josa) == ko.attach(word, josa)
+            assert pick(word, josa, reading="구글") == ko.pick(word, josa, reading="구글")
+            assert attach(word, josa, reading="구글") == ko.attach(word, josa, reading="구글")
+
+
+@pytest.mark.parametrize("name", ["attach", "format", "judge", "pick"])
+def test_module_functions_match_the_methods(name: str) -> None:
+    # 메서드에 넘기기만 하는 함수라 시그니처와 docstring을 두 곳에 적는다
+    function, method = getattr(eunneun, name), getattr(Eunneun, name)
+    assert inspect.isfunction(function)
+    assert (function.__name__, function.__qualname__) == (name, name)
+    assert inspect.signature(function) == inspect.signature(getattr(Eunneun(), name))
+    assert inspect.getdoc(function) == inspect.getdoc(method)
