@@ -465,7 +465,16 @@ def test_marked_up_text_around_a_unit(word: str, same: str) -> None:
             "2*3*m",
             "2*3 * m",
         ),
-        *("**F = 3*m**", "*F = 3*m*", "(a+b)*3*m", "*3 * m", "2*m*(x)", "x²*3*m", "a * 3* m"),
+        *(
+            "**F = 3*m**",
+            "**F = 3 *m**",
+            "*F = 3*m*",
+            "(a+b)*3*m",
+            "*3 * m",
+            "2*m*(x)",
+            "x²*3*m",
+            "a * 3* m",
+        ),
     ],
 )
 def test_a_variable_after_a_multiplication_sign_is_not_a_unit(word: str) -> None:
