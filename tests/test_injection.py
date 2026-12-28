@@ -2,31 +2,31 @@
 
 import pytest
 
-from eunneun import Eunneun, Final, Grade, Judgment, ReadingError, Source, attach, judge, pick
+from eunneun import Batchim, Eunneun, Grade, Judgment, ReadingError, Source, attach, judge, pick
 
-BAD_READINGS = ["", "google", "구글!", "구글 ", "ㄱ", "\u11a8", "3", Final.UNKNOWN, 3, b"x", True]
+BAD_READINGS = ["", "google", "구글!", "구글 ", "ㄱ", "\u11a8", "3", Batchim.UNKNOWN, 3, b"x", True]
 
 
 # ── reading ─────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
-    ("reading", "final"),
+    ("reading", "batchim"),
     [
-        ("엠피스리", Final.NONE),
-        ("구글", Final.RIEUL),
-        ("슬랙", Final.OTHER),
-        ("\u1109\u1173\u11af", Final.RIEUL),  # NFD '슬'
-        ("Google 구글", Final.RIEUL),
-        (Final.NONE, Final.NONE),
-        (Final.RIEUL, Final.RIEUL),
-        (Final.OTHER, Final.OTHER),
+        ("엠피스리", Batchim.NONE),
+        ("구글", Batchim.RIEUL),
+        ("슬랙", Batchim.OTHER),
+        ("\u1109\u1173\u11af", Batchim.RIEUL),  # NFD '슬'
+        ("Google 구글", Batchim.RIEUL),
+        (Batchim.NONE, Batchim.NONE),
+        (Batchim.RIEUL, Batchim.RIEUL),
+        (Batchim.OTHER, Batchim.OTHER),
     ],
 )
-def test_reading_decides(reading: str | Final, final: Final) -> None:
-    assert judge("x", reading=reading) == Judgment(final, Grade.CERTAIN, Source.GIVEN)
-    topic = "는" if final is Final.NONE else "은"
-    direction = "으로" if final is Final.OTHER else "로"
+def test_reading_decides(reading: str | Batchim, batchim: Batchim) -> None:
+    assert judge("x", reading=reading) == Judgment(batchim, Grade.CERTAIN, Source.GIVEN)
+    topic = "는" if batchim is Batchim.NONE else "은"
+    direction = "으로" if batchim is Batchim.OTHER else "로"
     # 출력에는 앞말을 그대로 쓴다
     for word in ("x", "", "책", "사과 ", 3):
         assert pick(word, "은/는", reading=reading) == topic
@@ -52,11 +52,11 @@ def test_reading_is_not_asked_for_an_invariant_josa() -> None:
 
 # ── readings ────────────────────────────────────────────────────────────────
 
-READINGS: dict[str, str | Final] = {
+READINGS: dict[str, str | Batchim] = {
     "google": "구글",
     "IT": "아이티",
     "it": "잇",
-    "GET": Final.OTHER,
+    "GET": Batchim.OTHER,
     "pro": "프로",
     "maxpro": "맥스프롬",
     "c++": "시플플",
@@ -69,83 +69,83 @@ READINGS: dict[str, str | Final] = {
 
 
 @pytest.mark.parametrize(
-    ("word", "final"),
+    ("word", "batchim"),
     [
         # 소문자 키는 대소문자를 가리지 않는다
-        ("google", Final.RIEUL),
-        ("Google", Final.RIEUL),
-        ("GOOGLE", Final.RIEUL),
+        ("google", Batchim.RIEUL),
+        ("Google", Batchim.RIEUL),
+        ("GOOGLE", Batchim.RIEUL),
         # 대문자가 든 키는 그대로일 때만 맞고, 같은 길이면 소문자 키보다 먼저다
-        ("IT", Final.NONE),
-        ("it", Final.OTHER),
-        ("It", Final.OTHER),
-        ("GET", Final.OTHER),
+        ("IT", Batchim.NONE),
+        ("it", Batchim.OTHER),
+        ("It", Batchim.OTHER),
+        ("GET", Batchim.OTHER),
         ("get", None),
         ("Get", None),
         # 여러 낱말로 된 키
-        ("Galaxy S24", Final.NONE),
-        ("삼성 Galaxy S24", Final.NONE),
-        ("삼성Galaxy S24", Final.NONE),
+        ("Galaxy S24", Batchim.NONE),
+        ("삼성 Galaxy S24", Batchim.NONE),
+        ("삼성Galaxy S24", Batchim.NONE),
         ("MyGalaxy S24", None),
         ("Galaxy  S24", None),
         ("S24", None),
-        ("Nike Air Max 97", Final.RIEUL),
-        ("Nike air max 97", Final.NONE),
+        ("Nike Air Max 97", Batchim.RIEUL),
+        ("Nike air max 97", Batchim.NONE),
         # 키 앞의 공백은 낱말 경계다
-        ("삼성 Google", Final.RIEUL),
-        ("Google\tPro", Final.NONE),
+        ("삼성 Google", Batchim.RIEUL),
+        ("Google\tPro", Batchim.NONE),
         ("Google Play", None),
         # 건너뛰기를 마친 자리에 맞춘다
-        ("Google ", Final.RIEUL),
-        ("'Google'", Final.RIEUL),
-        ("Google(검색)", Final.RIEUL),
-        ("[Google](https://a.example)", Final.RIEUL),
-        ("<b>Galaxy S24</b>!", Final.NONE),
-        ("(Galaxy S24)", Final.NONE),
+        ("Google ", Batchim.RIEUL),
+        ("'Google'", Batchim.RIEUL),
+        ("Google(검색)", Batchim.RIEUL),
+        ("[Google](https://a.example)", Batchim.RIEUL),
+        ("<b>Galaxy S24</b>!", Batchim.NONE),
+        ("(Galaxy S24)", Batchim.NONE),
         ("Galaxy (S24)", None),
         # 낱말 경계
-        ("한글Google", Final.RIEUL),
-        ("my-google", Final.RIEUL),
-        ("(google", Final.RIEUL),
+        ("한글Google", Batchim.RIEUL),
+        ("my-google", Batchim.RIEUL),
+        ("(google", Batchim.RIEUL),
         ("mygoogle", None),
         ("3google", None),
         ("Air Max 197", None),
         ("\u0065\u0301google", None),  # NFD 'é' 뒤
         # 이형 선택자가 붙은 이모지는 글자가 아니다
-        ("❤\ufe0fGoogle", Final.RIEUL),
-        ("⚠\ufe0fgoogle", Final.RIEUL),
-        ("ℹ\ufe0fgoogle", Final.RIEUL),
-        ("1\ufe0f\u20e3google", Final.RIEUL),
-        ("🍎Google", Final.RIEUL),
-        ("\ufe0fgoogle", Final.RIEUL),
-        ("가\u0301google", Final.RIEUL),
+        ("❤\ufe0fGoogle", Batchim.RIEUL),
+        ("⚠\ufe0fgoogle", Batchim.RIEUL),
+        ("ℹ\ufe0fgoogle", Batchim.RIEUL),
+        ("1\ufe0f\u20e3google", Batchim.RIEUL),
+        ("🍎Google", Batchim.RIEUL),
+        ("\ufe0fgoogle", Batchim.RIEUL),
+        ("가\u0301google", Batchim.RIEUL),
         ("e\ufe0fgoogle", None),
         ("e" + "\u0301" * 29 + "google", None),
         ("e" + "\u0301" * 1000 + "google", None),
-        ("ASP.NET", Final.OTHER),
-        ("C++", Final.RIEUL),
-        ("Objective-C++", Final.RIEUL),
+        ("ASP.NET", Batchim.OTHER),
+        ("C++", Batchim.RIEUL),
+        ("Objective-C++", Batchim.RIEUL),
         # 가장 긴 키가 이긴다. 긴 키의 경계가 맞지 않으면 짧은 키를 본다
-        ("maxpro", Final.OTHER),
-        ("max-pro", Final.NONE),
+        ("maxpro", Batchim.OTHER),
+        ("max-pro", Batchim.NONE),
         ("xmaxpro", None),
     ],
 )
-def test_readings(word: str, final: Final | None) -> None:
+def test_readings(word: str, batchim: Batchim | None) -> None:
     ko = Eunneun(readings=READINGS)
     judgment = ko.judge(word)
-    if final is None:
+    if batchim is None:
         # 키가 맞지 않으면 사전 없이 읽은 결과다
         assert judgment == judge(word)
         assert judgment.source is not Source.DICTIONARY
     else:
-        assert judgment == Judgment(final, Grade.CERTAIN, Source.DICTIONARY)
-        assert ko.attach(word, "으로/로") == word + ("으로" if final is Final.OTHER else "로")
+        assert judgment == Judgment(batchim, Grade.CERTAIN, Source.DICTIONARY)
+        assert ko.attach(word, "으로/로") == word + ("으로" if batchim is Batchim.OTHER else "로")
 
 
 def test_readings_come_before_reading_hangul() -> None:
     ko = Eunneun(readings={"값": "가"})
-    assert ko.judge("값") == Judgment(Final.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    assert ko.judge("값") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.DICTIONARY)
     # 한글 사이는 낱말 경계가 아니다
     assert ko.judge("대푯값").source is Source.HANGUL
     assert judge("값").source is Source.HANGUL
@@ -156,7 +156,7 @@ def test_readings_are_copied() -> None:
     ko = Eunneun(readings=readings)
     readings["google"] = "구그"
     readings["slack"] = "슬랙"
-    assert ko.judge("google").final is Final.RIEUL
+    assert ko.judge("google").batchim is Batchim.RIEUL
     assert ko.judge("slack").source is Source.ENGLISH
 
 
@@ -255,21 +255,21 @@ def test_resolver_receives_the_last_token(word: str, chunk: str | None) -> None:
 
 
 def test_resolver_answers() -> None:
-    answers: dict[str, str | Final] = {"Galaxy": "갤럭시", "S24": Final.NONE, "Slack": "슬랙"}
+    answers: dict[str, str | Batchim] = {"Galaxy": "갤럭시", "S24": Batchim.NONE, "Slack": "슬랙"}
     asked: list[str] = []
 
-    def resolver(chunk: str) -> str | Final | None:
+    def resolver(chunk: str) -> str | Batchim | None:
         asked.append(chunk)
         return answers.get(chunk)
 
     ko = Eunneun(estimate=False, resolver=resolver)
     assert ko.attach("삼성 Galaxy", "은/는") == "삼성 Galaxy는"
     assert ko.pick("S24", "은/는") == "는"
-    assert ko.judge("Slack") == Judgment(Final.OTHER, Grade.CERTAIN, Source.RESOLVER)
+    assert ko.judge("Slack") == Judgment(Batchim.OTHER, Grade.CERTAIN, Source.RESOLVER)
     # None은 모른다는 답이다. on_unknown으로 간다. judge는 추정한 결과를 그대로 알려 준다
     assert ko.attach("Kubernetes", "은/는") == "Kubernetes은(는)"
-    assert ko.judge("Kubernetes") == Judgment(Final.NONE, Grade.ESTIMATED, Source.ENGLISH)
-    assert ko.judge("東京") == Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+    assert ko.judge("Kubernetes") == Judgment(Batchim.NONE, Grade.ESTIMATED, Source.ENGLISH)
+    assert ko.judge("東京") == Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
     assert asked == ["Galaxy", "S24", "Slack", "Kubernetes", "Kubernetes", "東京"]
 
 
@@ -318,11 +318,11 @@ def test_estimates_can_be_treated_as_unknown() -> None:
     ko = Eunneun(estimate=False)
     assert ko.pick("10kg", "은/는") == "은(는)"
     assert ko.attach("10kg", "은/는") == "10kg은(는)"
-    assert Eunneun(estimate=False, on_unknown="without_final").attach("10kg", "은/는") == "10kg는"
+    assert Eunneun(estimate=False, on_unknown="without_batchim").attach("10kg", "은/는") == "10kg는"
     # 확실 등급은 그대로다
     assert ko.attach("10km", "은/는") == "10km는"
     # judge는 추정한 결과를 그대로 알려 준다
-    assert ko.judge("10kg") == Judgment(Final.OTHER, Grade.ESTIMATED, Source.NUMBER)
+    assert ko.judge("10kg") == Judgment(Batchim.OTHER, Grade.ESTIMATED, Source.NUMBER)
 
 
 def test_on_unknown_receives_the_estimate_when_estimates_are_off() -> None:
@@ -333,13 +333,13 @@ def test_on_unknown_receives_the_estimate_when_estimates_are_off() -> None:
         return forms[0]
 
     assert Eunneun(estimate=False, on_unknown=on_unknown).attach("C#", "은/는") == "C#은"
-    assert judgments == [Judgment(Final.OTHER, Grade.ESTIMATED, Source.ALNUM)]
+    assert judgments == [Judgment(Batchim.OTHER, Grade.ESTIMATED, Source.ALNUM)]
 
 
 def test_resolver_is_asked_when_estimates_are_off() -> None:
     ko = Eunneun(estimate=False, resolver={"10kg": "십 킬로", "C#": "시샵"}.get)
     assert ko.attach("10kg", "은/는") == "10kg는"
-    assert ko.judge("무게 10kg") == Judgment(Final.NONE, Grade.CERTAIN, Source.RESOLVER)
+    assert ko.judge("무게 10kg") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.RESOLVER)
     # 콜백도 모르면 추정은 추정으로 남고 붙일 때는 모름이다
     assert ko.judge("C++").grade is Grade.ESTIMATED
     assert ko.attach("C++", "은/는") == "C++은(는)"

@@ -6,14 +6,14 @@ import pickle
 import pytest
 
 import eunneun
-from eunneun import Eunneun, Final, Grade, Judgment, Source, attach, judge, pick
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, judge, pick
 
 
 def test_public_names() -> None:
     assert sorted(eunneun.__all__) == [
+        "Batchim",
         "Eunneun",
         "EunneunError",
-        "Final",
         "ForewordTypeError",
         "Grade",
         "JosaNotationError",
@@ -32,7 +32,7 @@ def test_public_names() -> None:
 
 
 def test_enum_members() -> None:
-    assert [x.name for x in Final] == ["NONE", "RIEUL", "OTHER", "UNKNOWN"]
+    assert [x.name for x in Batchim] == ["NONE", "RIEUL", "OTHER", "UNKNOWN"]
     assert [x.name for x in Grade] == ["CERTAIN", "ESTIMATED", "UNKNOWN"]
     assert {x.name for x in Source} == {
         *("HANGUL", "NUMBER", "DICTIONARY", "GIVEN", "RESOLVER"),
@@ -42,24 +42,25 @@ def test_enum_members() -> None:
 
 def test_judgment_is_an_immutable_value() -> None:
     judgment = judge("나")
-    assert judgment == Judgment(Final.NONE, Grade.CERTAIN, Source.HANGUL, "내가")
-    assert judgment != Judgment(Final.NONE, Grade.CERTAIN, Source.HANGUL)
-    assert judgment != (Final.NONE, Grade.CERTAIN, Source.HANGUL, "내가")
+    assert judgment == Judgment(Batchim.NONE, Grade.CERTAIN, Source.HANGUL, "내가")
+    assert judgment != Judgment(Batchim.NONE, Grade.CERTAIN, Source.HANGUL)
+    assert judgment != (Batchim.NONE, Grade.CERTAIN, Source.HANGUL, "내가")
     assert len({judgment, judge("나")}) == 1
-    for name in ("final", "grade", "source", "irregular", "memo"):
+    for name in ("batchim", "grade", "source", "irregular", "memo"):
         with pytest.raises(AttributeError):
             setattr(judgment, name, None)
     with pytest.raises(AttributeError):
-        del judgment.final  # pyright: ignore[reportAttributeAccessIssue]
+        del judgment.batchim  # pyright: ignore[reportAttributeAccessIssue]
     assert copy.copy(judgment) == judgment == pickle.loads(pickle.dumps(judgment))
     assert repr(judgment) == (
-        "Judgment(final=Final.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregular='내가')"
+        "Judgment(batchim=Batchim.NONE, grade=Grade.CERTAIN, "
+        "source=Source.HANGUL, irregular='내가')"
     )
 
 
 def test_judgment_can_be_matched() -> None:
     match judge("물"):
-        case Judgment(final=Final.RIEUL, grade=grade):
+        case Judgment(batchim=Batchim.RIEUL, grade=grade):
             assert grade is Grade.CERTAIN
         case other:
             pytest.fail(repr(other))
@@ -73,7 +74,7 @@ def test_instance_does_not_change() -> None:
 
 
 def test_instances_do_not_share_settings() -> None:
-    ko = Eunneun(on_unknown="with_final", readings={"google": "구그"}, irregular=False)
+    ko = Eunneun(on_unknown="with_batchim", readings={"google": "구그"}, irregular=False)
     assert ko.attach("Google", "은/는") == "Google는"
     assert ko.attach("東京", "은/는") == "東京은"
     assert attach("Google", "은/는") == "Google은"

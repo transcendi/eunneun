@@ -7,27 +7,27 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from eunneun import Final, Grade, Judgment, Source, attach, format, judge, pick
+from eunneun import Batchim, Grade, Judgment, Source, attach, format, judge, pick
 from eunneun._english import english_start
 from eunneun._numbers import SQUARED_UNITS, UNITS
 
-UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
-def final_of(reading: str) -> Final:
+def batchim_of(reading: str) -> Batchim:
     """구현과 다른 방법(NFD 분해 결과)으로 구한 끝소리."""
     jamo = unicodedata.normalize("NFD", reading[-1])
     if len(jamo) == 2:
-        return Final.NONE
-    return Final.RIEUL if jamo[2] == "\u11af" else Final.OTHER
+        return Batchim.NONE
+    return Batchim.RIEUL if jamo[2] == "\u11af" else Batchim.OTHER
 
 
 def certain(reading: str) -> Judgment:
-    return Judgment(final_of(reading), Grade.CERTAIN, Source.NUMBER)
+    return Judgment(batchim_of(reading), Grade.CERTAIN, Source.NUMBER)
 
 
 def estimated(reading: str, source: Source = Source.NUMBER) -> Judgment:
-    return Judgment(final_of(reading), Grade.ESTIMATED, source)
+    return Judgment(batchim_of(reading), Grade.ESTIMATED, source)
 
 
 # ── 숫자 ────────────────────────────────────────────────────────────────────

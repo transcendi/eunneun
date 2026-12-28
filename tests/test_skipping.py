@@ -5,17 +5,17 @@ import unicodedata
 
 import pytest
 
-from eunneun import Final, Grade, Judgment, Source, attach, judge
+from eunneun import Batchim, Grade, Judgment, Source, attach, judge
 from eunneun._skipping import is_silent
 
-BASES = {"사과": Final.NONE, "책": Final.OTHER, "물": Final.RIEUL}
+BASES = {"사과": Batchim.NONE, "책": Batchim.OTHER, "물": Batchim.RIEUL}
 
 
-def hangul(final: Final) -> Judgment:
-    return Judgment(final, Grade.CERTAIN, Source.HANGUL)
+def hangul(batchim: Batchim) -> Judgment:
+    return Judgment(batchim, Grade.CERTAIN, Source.HANGUL)
 
 
-UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 # {}가 앞말이다
 WRAPPERS = [
@@ -44,102 +44,102 @@ WRAPPERS = [
 
 @pytest.mark.parametrize("wrapper", WRAPPERS, ids=ascii)
 def test_wrapping_does_not_change_the_josa(wrapper: str) -> None:
-    for base, final in BASES.items():
+    for base, batchim in BASES.items():
         word = wrapper.replace("{}", base, 1)
-        assert judge(word) == hangul(final), word
+        assert judge(word) == hangul(batchim), word
         # 출력에는 원문을 그대로 쓴다
-        josa = "으로" if final is Final.OTHER else "로"
+        josa = "으로" if batchim is Batchim.OTHER else "로"
         assert attach(word, "으로/로") == word + josa
 
 
 @pytest.mark.parametrize(
-    ("word", "final"),
+    ("word", "batchim"),
     [
         # 뒤에 붙은 괄호는 읽지 않는다
-        ("사과(책)", Final.NONE),
-        ("책(사과)", Final.OTHER),
-        ("책 (사과)", Final.OTHER),
-        ("책（사과）", Final.OTHER),
-        ("책[사과]", Final.OTHER),
-        ("책［사과］", Final.OTHER),
-        ("책(apple)(사과)", Final.OTHER),
-        ("책(사과)[사과] (사과)!", Final.OTHER),
-        ("책[사과](물)", Final.OTHER),
-        ("책[사과](예: 물)", Final.OTHER),
-        ("책[1](2)", Final.OTHER),
-        ("책 []", Final.OTHER),
-        ("책 [🍎]", Final.OTHER),
-        ("책(사과(물))", Final.OTHER),
-        ("책(사과[물)", Final.OTHER),
-        ("책(사과]물)", Final.OTHER),
-        ("책(3)", Final.OTHER),
-        ("책(kg)", Final.OTHER),
-        ("책(㎡)", Final.OTHER),
-        ("책(:)", Final.OTHER),
-        ("책()", Final.OTHER),
+        ("사과(책)", Batchim.NONE),
+        ("책(사과)", Batchim.OTHER),
+        ("책 (사과)", Batchim.OTHER),
+        ("책（사과）", Batchim.OTHER),
+        ("책[사과]", Batchim.OTHER),
+        ("책［사과］", Batchim.OTHER),
+        ("책(apple)(사과)", Batchim.OTHER),
+        ("책(사과)[사과] (사과)!", Batchim.OTHER),
+        ("책[사과](물)", Batchim.OTHER),
+        ("책[사과](예: 물)", Batchim.OTHER),
+        ("책[1](2)", Batchim.OTHER),
+        ("책 []", Batchim.OTHER),
+        ("책 [🍎]", Batchim.OTHER),
+        ("책(사과(물))", Batchim.OTHER),
+        ("책(사과[물)", Batchim.OTHER),
+        ("책(사과]물)", Batchim.OTHER),
+        ("책(3)", Batchim.OTHER),
+        ("책(kg)", Batchim.OTHER),
+        ("책(㎡)", Batchim.OTHER),
+        ("책(:)", Batchim.OTHER),
+        ("책()", Batchim.OTHER),
         # 앞에 붙은 괄호
-        ("(주)삼성", Final.OTHER),
-        ("(주)카카오", Final.NONE),
-        ("(사과)책", Final.OTHER),
-        ("삼성(주)", Final.OTHER),
-        ("㈜카카오", Final.NONE),
-        ("삼성㈜", Final.OTHER),
-        ("삼성 ㈜!", Final.OTHER),
+        ("(주)삼성", Batchim.OTHER),
+        ("(주)카카오", Batchim.NONE),
+        ("(사과)책", Batchim.OTHER),
+        ("삼성(주)", Batchim.OTHER),
+        ("㈜카카오", Batchim.NONE),
+        ("삼성㈜", Batchim.OTHER),
+        ("삼성 ㈜!", Batchim.OTHER),
         # 남는 것이 없으면 가장 앞쪽 덩어리의 안을 읽는다
-        ("(책)(사과)", Final.OTHER),
-        ("[책](사과)", Final.OTHER),
-        ("'(책)' (사과)", Final.OTHER),
-        ("((책)(사과))", Final.OTHER),
-        ("(책(사과))", Final.OTHER),
-        ("<Java 책>", Final.OTHER),
-        ("(주)", Final.NONE),
-        ("㈜", Final.NONE),
-        ("('㈜')", Final.NONE),
+        ("(책)(사과)", Batchim.OTHER),
+        ("[책](사과)", Batchim.OTHER),
+        ("'(책)' (사과)", Batchim.OTHER),
+        ("((책)(사과))", Batchim.OTHER),
+        ("(책(사과))", Batchim.OTHER),
+        ("<Java 책>", Batchim.OTHER),
+        ("(주)", Batchim.NONE),
+        ("㈜", Batchim.NONE),
+        ("('㈜')", Batchim.NONE),
         # 짝이 없는 괄호는 낱글자로 건너뛴다
-        ("1) 책", Final.OTHER),
-        ("책)", Final.OTHER),
-        ("책))]", Final.OTHER),
-        ("(사과] 책)", Final.OTHER),
+        ("1) 책", Batchim.OTHER),
+        ("책)", Batchim.OTHER),
+        ("책))]", Batchim.OTHER),
+        ("(사과] 책)", Batchim.OTHER),
         # 낫표와 겹화살괄호는 덩어리가 아니다. 안의 말이 조사 바로 앞의 말이다
-        ("영화 《책》", Final.OTHER),
-        ("영화 「책」", Final.OTHER),
-        ("영화 <책>", Final.OTHER),
-        ("영화 <Java 책>", Final.OTHER),
-        ("1 < 2 책>", Final.OTHER),
-        ("<b>사과</b> 책>", Final.OTHER),
-        ("사과 -> 책", Final.OTHER),
+        ("영화 《책》", Batchim.OTHER),
+        ("영화 「책」", Batchim.OTHER),
+        ("영화 <책>", Batchim.OTHER),
+        ("영화 <Java 책>", Batchim.OTHER),
+        ("1 < 2 책>", Batchim.OTHER),
+        ("<b>사과</b> 책>", Batchim.OTHER),
+        ("사과 -> 책", Batchim.OTHER),
         # 태그의 안은 읽지 않는다
-        ("책<br>", Final.OTHER),
-        ('책<img alt="사과">', Final.OTHER),
-        ('책<img alt="사과 > 배">', Final.OTHER),
-        ("책<!-- 사과 -->", Final.OTHER),
+        ("책<br>", Batchim.OTHER),
+        ('책<img alt="사과">', Batchim.OTHER),
+        ('책<img alt="사과 > 배">', Batchim.OTHER),
+        ("책<!-- 사과 -->", Batchim.OTHER),
     ],
 )
-def test_groups(word: str, final: Final) -> None:
-    assert judge(word) == hangul(final)
+def test_groups(word: str, batchim: Batchim) -> None:
+    assert judge(word) == hangul(batchim)
 
 
 @pytest.mark.parametrize(
-    ("word", "final"),
+    ("word", "batchim"),
     [
         # 화면에 보이는 글은 대괄호 안이다
-        ("사과 [책](https://a.example)", Final.OTHER),
-        ("사과[책](https://a.example/a_(b))", Final.OTHER),
-        ("사과 [책](/x) (물)!", Final.OTHER),
-        ("사과 [책](#물)", Final.OTHER),
-        ("사과 [책](page.html)", Final.OTHER),
-        ('사과 [책](/x "물")', Final.OTHER),
-        ("사과 [**책**(도서)](/x)", Final.OTHER),
-        ("사과 [(주)책](/x)", Final.OTHER),
-        ("[사과](/x) [책](/y)", Final.OTHER),
+        ("사과 [책](https://a.example)", Batchim.OTHER),
+        ("사과[책](https://a.example/a_(b))", Batchim.OTHER),
+        ("사과 [책](/x) (물)!", Batchim.OTHER),
+        ("사과 [책](#물)", Batchim.OTHER),
+        ("사과 [책](page.html)", Batchim.OTHER),
+        ('사과 [책](/x "물")', Batchim.OTHER),
+        ("사과 [**책**(도서)](/x)", Batchim.OTHER),
+        ("사과 [(주)책](/x)", Batchim.OTHER),
+        ("[사과](/x) [책](/y)", Batchim.OTHER),
         # 이미지와 글이 없는 링크는 읽을 것이 없으므로 건너뛴다
-        ("책 ![사과](a.png)", Final.OTHER),
-        ("책 [](/x)", Final.OTHER),
-        ("책 [🍎](/x)", Final.OTHER),
+        ("책 ![사과](a.png)", Batchim.OTHER),
+        ("책 [](/x)", Batchim.OTHER),
+        ("책 [🍎](/x)", Batchim.OTHER),
     ],
 )
-def test_markdown_link_is_read_by_its_text(word: str, final: Final) -> None:
-    assert judge(word) == hangul(final)
+def test_markdown_link_is_read_by_its_text(word: str, batchim: Batchim) -> None:
+    assert judge(word) == hangul(batchim)
 
 
 @pytest.mark.parametrize(
@@ -174,7 +174,7 @@ def test_square_brackets_after_a_space_are_ambiguous(word: str) -> None:
     ],
 )
 def test_square_brackets_that_are_not_ambiguous(word: str) -> None:
-    assert judge(word) == hangul(Final.OTHER)
+    assert judge(word) == hangul(Batchim.OTHER)
 
 
 @pytest.mark.parametrize(
@@ -198,7 +198,7 @@ def test_opening_tag_after_a_word_is_ambiguous(word: str) -> None:
     ],
 )
 def test_html_tags_are_skipped(word: str) -> None:
-    assert judge(word) == hangul(Final.OTHER)
+    assert judge(word) == hangul(Batchim.OTHER)
 
 
 @pytest.mark.parametrize(
@@ -270,4 +270,4 @@ def test_every_character_is_classified_by_its_category() -> None:
 def test_newer_emoji_is_skipped_on_every_python() -> None:
     # 유니코드 14 ~ 17의 이모지. Python 3.10의 표에는 없다
     for emoji in "\U0001fae0\U0001fae8\U0001fae9\U0001face":
-        assert judge("책" + emoji) == hangul(Final.OTHER)
+        assert judge("책" + emoji) == hangul(Batchim.OTHER)

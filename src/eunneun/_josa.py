@@ -6,7 +6,7 @@ from functools import lru_cache
 from unicodedata import normalize
 
 from ._errors import JosaNotationError
-from ._hangul import hangul_final
+from ._hangul import hangul_batchim
 from ._types import NONE, OTHER
 
 TYPE_CHECKING = False
@@ -70,7 +70,7 @@ _DROPPED_I_FORMS = (
 )
 
 # 무받침형 → 받침형
-WITHOUT_FINAL_FORMS = {
+WITHOUT_BATCHIM_FORMS = {
     **{form: "이" + form for form in _DROPPED_I_FORMS},
     "예요": "이에요",
     "였다": "이었다",
@@ -128,10 +128,10 @@ _TOPIC = (("은", "는"),)
 _ANY_PAIR = (
     *(("은", "는"), ("이", "가"), ("을", "를"), ("과", "와"), ("으로", "로")),
     *(
-        (with_final, without_final)
-        for without_final, with_final in WITHOUT_FINAL_FORMS.items()
+        (with_batchim, without_batchim)
+        for without_batchim, with_batchim in WITHOUT_BATCHIM_FORMS.items()
         # 여와 시여는 부르는 말에만 붙고, 나머지 셋은 앞말에 바로 붙는 꼴만 받는다
-        if without_final not in ("여", "시여", "거나", "라며", "라고는")
+        if without_batchim not in ("여", "시여", "거나", "라며", "라고는")
     ),
 )
 _AGREEING_TAILS: dict[str, tuple[Pair, ...]] = {
@@ -152,22 +152,22 @@ class Josa:
 
     __slots__ = ("both", "forms", "invariant", "is_subject", "notation")
 
-    def __init__(self, notation: object, with_final: str, without_final: str) -> None:
+    def __init__(self, notation: object, with_batchim: str, without_batchim: str) -> None:
         self.notation = notation
         # ㄹ 뒤에서는 받침형이 '으'로 시작하는 조사만 무받침형을 쓴다
-        after_rieul = without_final if with_final.startswith("으") else with_final
+        after_rieul = without_batchim if with_batchim.startswith("으") else with_batchim
         # 끝소리 정수(NONE, RIEUL, OTHER)로 바로 꺼낸다
-        self.forms = (without_final, after_rieul, with_final)
-        self.invariant = with_final == without_final
-        self.is_subject = with_final == "이" and without_final == "가"
-        self.both = _both_forms(with_final, without_final)
+        self.forms = (without_batchim, after_rieul, with_batchim)
+        self.invariant = with_batchim == without_batchim
+        self.is_subject = with_batchim == "이" and without_batchim == "가"
+        self.both = _both_forms(with_batchim, without_batchim)
 
     @property
-    def with_final(self) -> str:
+    def with_batchim(self) -> str:
         return self.forms[OTHER]
 
     @property
-    def without_final(self) -> str:
+    def without_batchim(self) -> str:
         return self.forms[NONE]
 
 
@@ -177,20 +177,20 @@ def irregular_subject(word: str) -> str | None:
     return _IRREGULAR_SUBJECTS.get(word) if len(word) <= 4 else None
 
 
-def _both_forms(with_final: str, without_final: str) -> dict[str, str]:
+def _both_forms(with_batchim: str, without_batchim: str) -> dict[str, str]:
     """병기 형식 → 병기 표기. 조사마다 적어 두지 않고 두 형태에서 계산한다."""
-    if with_final == without_final:
-        return dict.fromkeys(BOTH_STYLES, with_final)
-    slash = f"{with_final}/{without_final}"
-    short, long = sorted((with_final, without_final), key=len)
+    if with_batchim == without_batchim:
+        return dict.fromkeys(BOTH_STYLES, with_batchim)
+    slash = f"{with_batchim}/{without_batchim}"
+    short, long = sorted((with_batchim, without_batchim), key=len)
     if long.endswith(short):
         optional = f"({long[: -len(short)]}){short}"
         return {**dict.fromkeys(BOTH_STYLES, optional), "은/는": slash}
     size = 0
-    while with_final[-size - 1] == without_final[-size - 1]:
+    while with_batchim[-size - 1] == without_batchim[-size - 1]:
         size += 1
     cut = -size or None
-    a, b, tail = with_final[:cut], without_final[:cut], with_final[len(with_final) - size :]
+    a, b, tail = with_batchim[:cut], without_batchim[:cut], with_batchim[len(with_batchim) - size :]
     return {
         "은(는)": f"{a}({b}){tail}",
         "(은)는": f"({a}){b}{tail}",
@@ -206,8 +206,8 @@ def resolve_josa(josa: object) -> Josa:
         # str의 하위 클래스(문자열 열거형 등)는 내용만 쓴다
         return _parse(josa if type(josa) is str else str.__str__(josa))
     if _is_string_pair(josa):
-        with_final, without_final = josa
-        return _parse_tuple(str.__str__(with_final), str.__str__(without_final))
+        with_batchim, without_batchim = josa
+        return _parse_tuple(str.__str__(with_batchim), str.__str__(without_batchim))
     raise _not_a_form_pair(josa)
 
 
@@ -250,14 +250,17 @@ def _check_length(notation: object, *forms: str) -> None:
 
 
 @lru_cache(maxsize=256)
-def _parse_tuple(with_final: str, without_final: str) -> Josa:
-    notation = (with_final, without_final)
+def _parse_tuple(with_batchim: str, without_batchim: str) -> Josa:
+    notation = (with_batchim, without_batchim)
     _check_length(notation, *notation)
     # NFD로 들어온 표기는 합쳐서 해석한다
-    with_final, without_final = normalize("NFC", with_final), normalize("NFC", without_final)
-    if not (_is_hangul(with_final) and _is_hangul(without_final)):
+    with_batchim, without_batchim = (
+        normalize("NFC", with_batchim),
+        normalize("NFC", without_batchim),
+    )
+    if not (_is_hangul(with_batchim) and _is_hangul(without_batchim)):
         raise _not_a_form_pair(notation)
-    return Josa(notation, with_final, without_final)
+    return Josa(notation, with_batchim, without_batchim)
 
 
 @lru_cache(maxsize=256)
@@ -270,12 +273,12 @@ def _parse(notation: str) -> Josa:
         pair = _from_slash(notation, composed)
     else:
         pair = _from_parentheses(notation, composed)
-    with_final, without_final = pair
-    if with_final == "이" + without_final:
-        instead = _correct_copula(without_final)
+    with_batchim, without_batchim = pair
+    if with_batchim == "이" + without_batchim:
+        instead = _correct_copula(without_batchim)
         if instead is not None:
             raise _rejected(notation, instead)
-    return Josa(notation, with_final, without_final)
+    return Josa(notation, with_batchim, without_batchim)
 
 
 def _from_slash(notation: str, composed: str) -> Pair:
@@ -330,13 +333,13 @@ def _orient(a: str, b: str) -> Pair | None:
     return None
 
 
-def _is_pair(with_final: str, without_final: str) -> bool:
-    if with_final == "으" + without_final:
-        return without_final.startswith(_RO)
-    return with_final == "이" + without_final or any(
-        with_final.startswith(a)
-        and without_final.startswith(b)
-        and with_final[len(a) :] == without_final[len(b) :]
+def _is_pair(with_batchim: str, without_batchim: str) -> bool:
+    if with_batchim == "으" + without_batchim:
+        return without_batchim.startswith(_RO)
+    return with_batchim == "이" + without_batchim or any(
+        with_batchim.startswith(a)
+        and without_batchim.startswith(b)
+        and with_batchim[len(a) :] == without_batchim[len(b) :]
         for a, b in (*_BASIC_PAIRS, *_CONTRACTED_PAIRS)
     )
 
@@ -345,8 +348,8 @@ def _from_single(notation: str, form: str) -> Pair:
     """한 형태만 적은 표기. 내장 목록에 있거나 알려진 조사를 이어 적은 꼴만 받는다."""
     if form in INVARIANT_FORMS:
         return form, form
-    if form in WITHOUT_FINAL_FORMS:
-        return WITHOUT_FINAL_FORMS[form], form
+    if form in WITHOUT_BATCHIM_FORMS:
+        return WITHOUT_BATCHIM_FORMS[form], form
     if form in AMBIGUOUS_FORMS:
         raise _rejected(notation, AMBIGUOUS_FORMS[form])
     if form.startswith(MISTAKEN_PREFIXES):
@@ -386,7 +389,7 @@ def _from_variable_form(form: str) -> Pair | None:
     if form[0] == "이":
         # 이라고, 이라고는, 이야와 이름 뒤의 '이'(영숙이에게)
         rest = form[1:]
-        if _is_josa_chain(form, ("이야", *WITHOUT_FINAL_FORMS.values())):
+        if _is_josa_chain(form, ("이야", *WITHOUT_BATCHIM_FORMS.values())):
             return form, rest
         if _is_josa_chain(rest, INVARIANT_FORMS):
             return form, rest
@@ -404,9 +407,9 @@ def _is_tail(piece: str, tail: str) -> bool:
         return True
     if _is_josa_chain(tail, _TAILS.get(piece, ())):
         return True
-    without_final = hangul_final(piece) == NONE
+    without_batchim = hangul_batchim(piece) == NONE
     # 앞 조각의 받침에 맞는 형태만 온다(만은, 까지는). ㄹ로 끝나는 조각은 없다
-    return _is_josa_chain(tail, [pair[without_final] for pair in _AGREEING_TAILS.get(piece, ())])
+    return _is_josa_chain(tail, [pair[without_batchim] for pair in _AGREEING_TAILS.get(piece, ())])
 
 
 def _correct_copula(rest: str) -> str | None:

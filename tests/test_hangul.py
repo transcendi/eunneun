@@ -5,17 +5,17 @@ from typing import Literal
 
 import pytest
 
-from eunneun import Final, Grade, Judgment, Source, attach, judge, pick
+from eunneun import Batchim, Grade, Judgment, Source, attach, judge, pick
 
 SYLLABLES = [chr(code) for code in range(ord("가"), ord("힣") + 1)]
 
 
-def expected_final(syllable: str) -> Final:
+def expected_batchim(syllable: str) -> Batchim:
     """구현과 다른 방법(NFD 분해 결과)으로 구한 끝소리."""
     jamo = unicodedata.normalize("NFD", syllable)
     if len(jamo) == 2:
-        return Final.NONE
-    return Final.RIEUL if unicodedata.name(jamo[2]) == "HANGUL JONGSEONG RIEUL" else Final.OTHER
+        return Batchim.NONE
+    return Batchim.RIEUL if unicodedata.name(jamo[2]) == "HANGUL JONGSEONG RIEUL" else Batchim.OTHER
 
 
 @pytest.mark.parametrize("form", ["NFC", "NFD"])
@@ -23,23 +23,23 @@ def test_every_syllable(form: Literal["NFC", "NFD"]) -> None:
     assert len(SYLLABLES) == 11172
     for syllable in SYLLABLES:
         word = unicodedata.normalize(form, syllable)
-        final = expected_final(syllable)
+        batchim = expected_batchim(syllable)
         # 앞에 '가'를 붙여 불규칙 대명사와 겹치지 않게 한다
         judgment = judge("가" + word)
-        assert judgment == Judgment(final, Grade.CERTAIN, Source.HANGUL), syllable
-        assert judge(word).final is final, syllable
-        assert pick(word, "은/는") == ("는" if final is Final.NONE else "은"), syllable
-        assert pick(word, "으로/로") == ("으로" if final is Final.OTHER else "로"), syllable
-        assert attach(word, "을/를") == word + ("를" if final is Final.NONE else "을"), syllable
+        assert judgment == Judgment(batchim, Grade.CERTAIN, Source.HANGUL), syllable
+        assert judge(word).batchim is batchim, syllable
+        assert pick(word, "은/는") == ("는" if batchim is Batchim.NONE else "은"), syllable
+        assert pick(word, "으로/로") == ("으로" if batchim is Batchim.OTHER else "로"), syllable
+        assert attach(word, "을/를") == word + ("를" if batchim is Batchim.NONE else "을"), syllable
 
 
-def test_precomposed_syllable_followed_by_conjoining_final() -> None:
+def test_precomposed_syllable_followed_by_conjoining_batchim() -> None:
     # '가' + 받침 자모는 정규화하면 한 음절('각')이다
     for index in range(1, 28):
         jongseong = chr(0x11A7 + index)
         composed = unicodedata.normalize("NFC", "가" + jongseong)
         assert len(composed) == 1
-        assert judge("가" + jongseong).final is expected_final(composed)
+        assert judge("가" + jongseong).batchim is expected_batchim(composed)
 
 
 @pytest.mark.parametrize(
@@ -63,7 +63,7 @@ def test_precomposed_syllable_followed_by_conjoining_final() -> None:
 )
 def test_not_a_complete_syllable_is_unknown(word: str) -> None:
     # 한글 음절 범위를 검사하지 않고 나머지만 구하는 구현은 여기서 틀린 답을 낸다
-    assert judge(word) == Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+    assert judge(word) == Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
 def test_only_the_last_syllable_decides() -> None:

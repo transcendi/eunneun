@@ -5,8 +5,8 @@ from typing import get_args
 import pytest
 
 from eunneun import (
+    Batchim,
     Eunneun,
-    Final,
     Grade,
     Judgment,
     Source,
@@ -18,7 +18,7 @@ from eunneun._core import _UNKNOWN_ACTIONS  # pyright: ignore[reportPrivateUsage
 from eunneun._josa import BOTH_STYLES
 from eunneun._typing import BothStyle, UnknownAction
 
-UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
 def test_default_writes_both_forms() -> None:
@@ -50,7 +50,7 @@ def test_both_style(both_style: str, topic: str, direction: str, quote: str) -> 
 
 @pytest.mark.parametrize(
     ("action", "topic", "direction"),
-    [("with_final", "은", "으로"), ("without_final", "는", "로")],
+    [("with_batchim", "은", "으로"), ("without_batchim", "는", "로")],
 )
 def test_fixed_form(action: str, topic: str, direction: str) -> None:
     ko = Eunneun(on_unknown=action)  # type: ignore[arg-type]

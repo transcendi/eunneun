@@ -14,8 +14,8 @@ import pytest
 
 import eunneun
 from eunneun import (
+    Batchim,
     Eunneun,
-    Final,
     ForewordTypeError,
     Grade,
     JosaNotationError,
@@ -469,7 +469,7 @@ def test_template_must_be_a_string() -> None:
 
 # ── 모를 때와 발음 주입. 어느 경로로 불러도 같다(U4, E16) ───────────────────
 
-UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
 def describe(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
@@ -485,8 +485,8 @@ def describe(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
     [
         {},
         *({"both_style": style} for style in ("은(는)", "(은)는", "는(은)", "(는)은", "은/는")),
-        {"on_unknown": "with_final"},
-        {"on_unknown": "without_final"},
+        {"on_unknown": "with_batchim"},
+        {"on_unknown": "without_batchim"},
         {"on_unknown": "raise"},
         {"on_unknown": describe},
         {"estimate": False},
@@ -494,7 +494,7 @@ def describe(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
         {"irregular": False},
         {"readings": {"東京": "도쿄", "google": "구그", "책": "북"}},
         {"resolver": {"東京": "동경"}.get},
-        {"estimate": False, "resolver": {"Google": "구글", "東京": Final.RIEUL}.get},
+        {"estimate": False, "resolver": {"Google": "구글", "東京": Batchim.RIEUL}.get},
     ],
     ids=str,
 )  # fmt: skip

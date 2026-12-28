@@ -8,8 +8,8 @@ import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from eunneun import Eunneun, Final, Grade, Judgment, Source, judge
-from eunneun._josa import INVARIANT_FORMS, WITHOUT_FINAL_FORMS
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, judge
+from eunneun._josa import INVARIANT_FORMS, WITHOUT_BATCHIM_FORMS
 from eunneun._lexicon import read_entries
 
 # 한글과 자모, 영문, 숫자, 기호가 충분히 섞이도록 임의의 문자와 함께 뽑는다
@@ -24,14 +24,14 @@ CHARACTERS = st.one_of(
 WORDS = st.text(CHARACTERS, max_size=12)
 JOSA = st.sampled_from(
     ["은/는", "이/가", "을/를", "과/와", "아/야", "으로/로", "이에요/예요", "은커녕/는커녕", "론"]
-    + [f"{a}/{b}" for b, a in WITHOUT_FINAL_FORMS.items()]
+    + [f"{a}/{b}" for b, a in WITHOUT_BATCHIM_FORMS.items()]
 )
 INSTANCES = {
     "default": Eunneun(),
     "no_estimate": Eunneun(estimate=False),
     "regular": Eunneun(irregular=False),
     "slash": Eunneun(both_style="은/는"),
-    "with_final": Eunneun(on_unknown="with_final"),
+    "with_batchim": Eunneun(on_unknown="with_batchim"),
     "readings": Eunneun(readings={"a": "에이", "Z": "제트", "3": "셋"}),
     "resolver": Eunneun(resolver=lambda chunk: "답" if chunk.isascii() else None),
     "no_estimate_resolver": Eunneun(estimate=False, resolver=lambda chunk: "답"),
@@ -71,7 +71,7 @@ def test_invariant_josa_is_always_attached_as_is(ko: Eunneun, word: str, josa: s
 def test_judgment_is_consistent(ko: Eunneun, word: str) -> None:
     judgment = ko.judge(word)
     assert ko.judge(word) == judgment
-    unknown = judgment.final is Final.UNKNOWN
+    unknown = judgment.batchim is Batchim.UNKNOWN
     assert unknown == (judgment.grade is Grade.UNKNOWN) == (judgment.source is Source.UNREADABLE)
     if judgment.grade is Grade.ESTIMATED:
         # judge는 추정한 것을 그대로 알려 주고, 추정을 끈 인스턴스는 붙일 때 모름으로 다룬다
@@ -85,10 +85,10 @@ def test_judgment_is_consistent(ko: Eunneun, word: str) -> None:
 def test_form_follows_the_judgment(word: str, josa: str) -> None:
     ko = INSTANCES["default"]
     judgment = ko.judge(word)
-    if judgment.final is Final.UNKNOWN:
+    if judgment.batchim is Batchim.UNKNOWN:
         assert ko.pick(word, josa) == ko.pick("", josa)
     else:
-        assert ko.pick(word, josa) == ko.pick("", josa, reading=judgment.final)
+        assert ko.pick(word, josa) == ko.pick("", josa, reading=judgment.batchim)
 
 
 @no_deadline
@@ -99,7 +99,7 @@ def test_only_the_end_of_the_word_matters(prefix: str, word: str) -> None:
     # 글자나 숫자로 끝나면 건너뛸 것이 없다. 한글과 공백 앞에는 무엇이 와도 끝소리가 같다
     ko = INSTANCES["readings"]
     alone, after = ko.judge(word), ko.judge(f"{prefix}가 {word}")
-    assert (after.final, after.grade, after.source) == (alone.final, alone.grade, alone.source)
+    assert (after.batchim, after.grade, after.source) == (alone.batchim, alone.grade, alone.source)
 
 
 # 확실하게 읽는 앞말. 한글로 끝나거나 숫자다
@@ -140,7 +140,7 @@ def test_wrapping_does_not_change_the_judgment(word: str, wrappers: list[str]) -
     for wrapper in wrappers:
         wrapped = wrapper.replace("{}", wrapped)
     after = judge(wrapped)
-    assert (after.final, after.grade, after.source) == (alone.final, alone.grade, alone.source)
+    assert (after.batchim, after.grade, after.source) == (alone.batchim, alone.grade, alone.source)
 
 
 @no_deadline
@@ -155,12 +155,12 @@ def test_whole_word_in_brackets_is_read_inside(word: str) -> None:
         f"[{word}](https://a.example)",
         f"([{word}])",
     ):
-        assert judge(wrapped).final is judge(word).final
+        assert judge(wrapped).batchim is judge(word).batchim
 
 
 @no_deadline
-@given(word=WORDS, reading=st.sampled_from([Final.NONE, Final.RIEUL, Final.OTHER]))
-def test_given_reading_always_wins(word: str, reading: Final) -> None:
+@given(word=WORDS, reading=st.sampled_from([Batchim.NONE, Batchim.RIEUL, Batchim.OTHER]))
+def test_given_reading_always_wins(word: str, reading: Batchim) -> None:
     for ko in INSTANCES.values():
         judgment = ko.judge(word, reading=reading)
         irregular = ko.judge(word).irregular
@@ -175,7 +175,9 @@ def test_any_notation_is_either_understood_or_a_notation_error(josa: str) -> Non
     from eunneun import JosaNotationError
 
     try:
-        forms = {INSTANCES["default"].pick("", josa, reading=x) for x in (Final.NONE, Final.OTHER)}
+        forms = {
+            INSTANCES["default"].pick("", josa, reading=x) for x in (Batchim.NONE, Batchim.OTHER)
+        }
     except JosaNotationError as error:
         assert error.josa == josa
     else:
@@ -202,7 +204,7 @@ ENGLISH_DIGITS = ["제로", "원", "투", "스리", "포", "파이브", "식스"
 @example(token="GET")
 def test_english_token_is_estimated_unless_it_is_in_the_lexicon(token: str) -> None:
     judgment = judge(token)
-    assert judgment.final is not Final.UNKNOWN
+    assert judgment.batchim is not Batchim.UNKNOWN
     unknown_topic = INSTANCES["no_estimate"].pick("", "은/는")
     if token in LEXICON or token.lower() in LEXICON:
         assert (judgment.grade, judgment.source) == (Grade.CERTAIN, Source.DICTIONARY)
@@ -221,7 +223,7 @@ def test_case_of_the_first_letter_does_not_matter_for_a_word(token: str) -> None
     lower = token.lower()
     if {lower, lower.capitalize()} & LEXICON:
         return
-    assert judge(lower).final is judge(lower.capitalize()).final
+    assert judge(lower).batchim is judge(lower.capitalize()).batchim
 
 
 @no_deadline
@@ -235,9 +237,9 @@ def test_number_after_letters_is_never_certain(token: str, number: int, separato
     judgment = judge(f"{token}{separator}{number}")
     assert (judgment.grade, judgment.source) == (Grade.ESTIMATED, Source.ALNUM)
     if number < 10:
-        assert judgment.final is judge(ENGLISH_DIGITS[number]).final
+        assert judgment.batchim is judge(ENGLISH_DIGITS[number]).batchim
     else:
-        assert judgment.final is judge(number).final
+        assert judgment.batchim is judge(number).batchim
 
 
 INLINE = st.sampled_from(
@@ -263,7 +265,7 @@ def test_marking_up_the_parts_does_not_change_a_number_after_letters(
 @no_deadline
 @given(token=TOKENS, syllable=SYLLABLES)
 def test_hangul_after_english_decides(token: str, syllable: str) -> None:
-    expected = Judgment(judge("가" + syllable).final, Grade.CERTAIN, Source.HANGUL)
+    expected = Judgment(judge("가" + syllable).batchim, Grade.CERTAIN, Source.HANGUL)
     assert judge(token + syllable) == judge(f"{token} {syllable}") == expected
 
 

@@ -5,12 +5,12 @@ from decimal import Decimal
 from fractions import Fraction
 from typing import Literal, TypeAlias
 
-from ._types import Final, Judgment
+from ._types import Batchim, Judgment
 
 Word: TypeAlias = str | int | float | Decimal | Fraction
 """앞말. bool은 정적으로는 막지 못하고 실행할 때 `ForewordTypeError`다."""
 
-Reading: TypeAlias = str | Final
+Reading: TypeAlias = str | Batchim
 """한글로 끝나는 발음이나 끝소리."""
 
 CommonJosa: TypeAlias = Literal[
@@ -58,7 +58,7 @@ CommonJosa: TypeAlias = Literal[
 
 BothStyle: TypeAlias = Literal["은(는)", "(은)는", "는(은)", "(는)은", "은/는"]
 
-UnknownAction: TypeAlias = Literal["both", "with_final", "without_final", "raise"]
+UnknownAction: TypeAlias = Literal["both", "with_batchim", "without_batchim", "raise"]
 
 UnknownCallback: TypeAlias = Callable[[str, tuple[str, str, str], Judgment], str]
 """(앞말, (받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정) → 붙일 문자열."""

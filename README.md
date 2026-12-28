@@ -31,7 +31,7 @@ Python 3.10 이상에서 동작한다. 순수 Python이고 런타임 의존성�
 >>> eunneun.pick("사과", "을/를")
 '를'
 >>> eunneun.judge("사과")
-Judgment(final=Final.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
+Judgment(batchim=Batchim.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
 >>> eunneun.format("{name:은} {item:을} 샀습니다.", name="철수", item="책")
 '철수는 책을 샀습니다.'
 
@@ -128,7 +128,7 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 
 ## 확실, 추정, 모름
 
-판정에는 등급이 있다. `judge`가 돌려주는 `Judgment`에서 끝소리(`final`), 등급(`grade`), 근거(`source`)를 볼 수
+판정에는 등급이 있다. `judge`가 돌려주는 `Judgment`에서 끝소리(`batchim`), 등급(`grade`), 근거(`source`)를 볼 수
 있다.
 
 | 등급 | 해당하는 앞말 |
@@ -140,15 +140,15 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 ```pycon
 >>> from eunneun import judge
 >>> judge("물")
-Judgment(final=Final.RIEUL, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
+Judgment(batchim=Batchim.RIEUL, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=None)
 >>> judge("Google")
-Judgment(final=Final.RIEUL, grade=Grade.ESTIMATED, source=Source.ENGLISH, irregular=None)
+Judgment(batchim=Batchim.RIEUL, grade=Grade.ESTIMATED, source=Source.ENGLISH, irregular=None)
 >>> judge("東京")
-Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irregular=None)
+Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irregular=None)
 
 ```
 
-끝소리는 `Final.NONE`(받침 없음), `Final.RIEUL`(ㄹ 받침), `Final.OTHER`(그 밖의 받침), `Final.UNKNOWN`이다.
+끝소리는 `Batchim.NONE`(받침 없음), `Batchim.RIEUL`(ㄹ 받침), `Batchim.OTHER`(그 밖의 받침), `Batchim.UNKNOWN`이다.
 
 ### 추정을 쓰지 않으려면
 
@@ -170,7 +170,7 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 | `on_unknown` | 동작 |
 |---|---|
 | `"both"` (기본) | 두 형태를 함께 적는다. `은(는)`, `(으)로` |
-| `"with_final"`, `"without_final"` | 받침형이나 무받침형으로 고정한다 |
+| `"with_batchim"`, `"without_batchim"` | 받침형이나 무받침형으로 고정한다 |
 | `"raise"` | `UnknownForewordError`를 낸다 |
 | 콜백 | 앞말, 세 형태(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정을 받아 붙일 문자열을 돌려준다 |
 
@@ -179,7 +179,7 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 ```pycon
 >>> Eunneun(both_style="은/는").attach("東京", "으로/로")
 '東京으로/로'
->>> Eunneun(on_unknown="without_final").attach("東京", "은/는")
+>>> Eunneun(on_unknown="without_batchim").attach("東京", "은/는")
 '東京는'
 >>> Eunneun(on_unknown=lambda word, forms, judgment: f" 쪽{forms[0]}").attach("東京", "으로/로")
 '東京 쪽으로'
@@ -191,7 +191,7 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 ## 발음 알려 주기
 
 읽지 못하거나 잘못 읽는 말은 발음을 주면 된다. 출력에는 앞말을 그대로 쓴다. 발음은 한글로 끝나는 문자열이나
-`Final` 값이다.
+`Batchim` 값이다.
 
 한 번만 쓸 때는 `reading`으로 준다.
 

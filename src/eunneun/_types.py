@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from typing import TypeAlias
 
 
-class Final(Enum):
+class Batchim(Enum):
     """앞말의 끝소리."""
 
     NONE = "none"
@@ -45,9 +45,9 @@ class Source(Enum):
 
 
 # 패키지 안에서는 끝소리를 정수로 다룬다. 조사의 형태를 튜플에서 바로 꺼내기 위해서다.
-# 값은 Final에 적은 순서와 같다.
+# 값은 Batchim에 적은 순서와 같다.
 NONE, RIEUL, OTHER, UNKNOWN = range(4)
-FINALS = tuple(Final)
+BATCHIMS = tuple(Batchim)
 
 # 내부 판정 값: (끝소리 정수, 등급, 근거). 공개 타입인 Judgment는 judge가 부를 때만 만든다.
 Verdict: TypeAlias = "tuple[int, Grade, Source]"
@@ -58,22 +58,22 @@ UNREADABLE: Verdict = (UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 class Judgment:
     """앞말 하나의 판정 결과. 바뀌지 않는 값이다."""
 
-    __slots__ = ("_final", "_grade", "_irregular", "_source")
-    __match_args__ = ("final", "grade", "source", "irregular")
+    __slots__ = ("_batchim", "_grade", "_irregular", "_source")
+    __match_args__ = ("batchim", "grade", "source", "irregular")
 
     # 임포트 시간 때문에 dataclasses를 쓰지 않는다
     def __init__(
-        self, final: Final, grade: Grade, source: Source, irregular: str | None = None
+        self, batchim: Batchim, grade: Grade, source: Source, irregular: str | None = None
     ) -> None:
-        self._final = final
+        self._batchim = batchim
         self._grade = grade
         self._source = source
         self._irregular = irregular
 
     @property
-    def final(self) -> Final:
+    def batchim(self) -> Batchim:
         """끝소리."""
-        return self._final
+        return self._batchim
 
     @property
     def grade(self) -> Grade:
@@ -90,8 +90,8 @@ class Judgment:
         """이/가가 붙을 때의 불규칙형 전체(`내가`). 해당하지 않으면 None."""
         return self._irregular
 
-    def _fields(self) -> tuple[Final, Grade, Source, str | None]:
-        return self._final, self._grade, self._source, self._irregular
+    def _fields(self) -> tuple[Batchim, Grade, Source, str | None]:
+        return self._batchim, self._grade, self._source, self._irregular
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Judgment):
@@ -103,6 +103,6 @@ class Judgment:
 
     def __repr__(self) -> str:
         return (
-            f"Judgment(final={self._final}, grade={self._grade}, "
+            f"Judgment(batchim={self._batchim}, grade={self._grade}, "
             f"source={self._source}, irregular={self._irregular!r})"
         )

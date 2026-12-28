@@ -91,7 +91,7 @@ def state():
 before, modules = state(), set(sys.modules)
 import eunneun
 public = {name: id(value) for name, value in vars(eunneun).items()}
-ko = eunneun.Eunneun(on_unknown="with_final", readings={"google": "구그"}, irregular=False)
+ko = eunneun.Eunneun(on_unknown="with_batchim", readings={"google": "구그"}, irregular=False)
 for instance in (ko, eunneun):
     instance.attach("Google", "은/는"), instance.format("{:이}", "나"), instance.judge("東京")
 added = {name.partition(".")[0] for name in set(sys.modules) - modules}

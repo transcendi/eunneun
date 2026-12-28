@@ -2,9 +2,9 @@
 
 import pytest
 
-from eunneun import Final, Grade, Judgment, Source, attach, judge
+from eunneun import Batchim, Grade, Judgment, Source, attach, judge
 
-UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
 @pytest.mark.parametrize(
@@ -42,26 +42,26 @@ def test_expanded_characters(word: str, same_as: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("word", "final", "grade"),
+    ("word", "batchim", "grade"),
     [
         # 단위 문자는 숫자가 없어도 단위 표로 읽는다
-        ("㎏", Final.OTHER, Grade.ESTIMATED),
-        ("㎎", Final.OTHER, Grade.ESTIMATED),
-        ("㎞", Final.NONE, Grade.CERTAIN),
-        ("㎝", Final.NONE, Grade.CERTAIN),
-        ("㎖", Final.NONE, Grade.CERTAIN),
-        ("㏄", Final.NONE, Grade.CERTAIN),
-        ("㎡", Final.NONE, Grade.CERTAIN),
-        ("㎢", Final.NONE, Grade.CERTAIN),
-        ("㎥", Final.NONE, Grade.CERTAIN),
-        ("℃", Final.NONE, Grade.CERTAIN),
-        ("℉", Final.NONE, Grade.CERTAIN),
-        ("84㎡", Final.NONE, Grade.CERTAIN),
-        ("10㎏", Final.OTHER, Grade.ESTIMATED),
+        ("㎏", Batchim.OTHER, Grade.ESTIMATED),
+        ("㎎", Batchim.OTHER, Grade.ESTIMATED),
+        ("㎞", Batchim.NONE, Grade.CERTAIN),
+        ("㎝", Batchim.NONE, Grade.CERTAIN),
+        ("㎖", Batchim.NONE, Grade.CERTAIN),
+        ("㏄", Batchim.NONE, Grade.CERTAIN),
+        ("㎡", Batchim.NONE, Grade.CERTAIN),
+        ("㎢", Batchim.NONE, Grade.CERTAIN),
+        ("㎥", Batchim.NONE, Grade.CERTAIN),
+        ("℃", Batchim.NONE, Grade.CERTAIN),
+        ("℉", Batchim.NONE, Grade.CERTAIN),
+        ("84㎡", Batchim.NONE, Grade.CERTAIN),
+        ("10㎏", Batchim.OTHER, Grade.ESTIMATED),
     ],
 )
-def test_unit_characters(word: str, final: Final, grade: Grade) -> None:
-    assert judge(word) == Judgment(final, grade, Source.NUMBER)
+def test_unit_characters(word: str, batchim: Batchim, grade: Grade) -> None:
+    assert judge(word) == Judgment(batchim, grade, Source.NUMBER)
 
 
 NAMES = {
@@ -86,9 +86,9 @@ def test_every_letter_name_is_covered() -> None:
 
 @pytest.mark.parametrize("jamo", NAMES)
 def test_single_jamo_is_read_by_its_name(jamo: str) -> None:
-    final = judge("가" + NAMES[jamo]).final
+    batchim = judge("가" + NAMES[jamo]).batchim
     for word in (jamo, f"'{jamo}'", f"자음 {jamo}", f"{jamo}!", f"ㄱ, {jamo}"):
-        assert judge(word) == Judgment(final, Grade.CERTAIN, Source.HANGUL)
+        assert judge(word) == Judgment(batchim, Grade.CERTAIN, Source.HANGUL)
 
 
 @pytest.mark.parametrize(

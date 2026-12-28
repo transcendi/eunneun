@@ -5,10 +5,10 @@ from __future__ import annotations
 from unicodedata import category
 
 from ._errors import ReadingError
-from ._hangul import hangul_final, is_jamo
+from ._hangul import hangul_batchim, is_jamo
 from ._reading import read
 from ._skipping import LOOKBACK
-from ._types import FINALS, UNKNOWN, Final, Grade, Source, Verdict
+from ._types import BATCHIMS, UNKNOWN, Batchim, Grade, Source, Verdict
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -17,20 +17,20 @@ if TYPE_CHECKING:
 # 글자 하나에 붙은 것으로 보는 결합 부호의 상한. 유니코드의 Stream-Safe Text Format(UAX #15)과 같다
 _MAX_MARKS = 30
 
-_CODES = {final: code for code, final in enumerate(FINALS)}
+_CODES = {batchim: code for code, batchim in enumerate(BATCHIMS)}
 
 
 def verdict_from(reading: object, source: Source) -> Verdict:
-    """발음(한글로 끝나는 문자열이나 Final)을 확실 등급의 판정 값으로 바꾼다."""
-    if isinstance(reading, Final):
+    """발음(한글로 끝나는 문자열이나 Batchim)을 확실 등급의 판정 값으로 바꾼다."""
+    if isinstance(reading, Batchim):
         code = _CODES[reading]
     elif isinstance(reading, str):
-        code = hangul_final(reading)
+        code = hangul_batchim(reading)
     else:
         code = UNKNOWN
     if code == UNKNOWN:
         raise ReadingError(
-            f"발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Final이어야 한다: {reading!r}"
+            f"발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Batchim이어야 한다: {reading!r}"
         )
     return code, Grade.CERTAIN, source
 
@@ -44,7 +44,7 @@ class ReadingTable:
 
     __slots__ = ("_exact", "_folded", "_lengths")
 
-    def __init__(self, readings: Mapping[str, str | Final]) -> None:
+    def __init__(self, readings: Mapping[str, str | Batchim]) -> None:
         self._exact: dict[str, Verdict] = {}
         self._folded: dict[str, Verdict] = {}
         for word, reading in readings.items():

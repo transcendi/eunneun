@@ -7,7 +7,7 @@ from ._errors import ForewordTypeError, UnknownForewordError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
 from ._skipping import LOOKBACK
-from ._types import FINALS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verdict
+from ._types import BATCHIMS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verdict
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
         Word,
     )
 
-_UNKNOWN_ACTIONS = ("both", "with_final", "without_final", "raise")
+_UNKNOWN_ACTIONS = ("both", "with_batchim", "without_batchim", "raise")
 
 
 class Eunneun:
@@ -32,14 +32,15 @@ class Eunneun:
 
     - `estimate`: 거짓이면 추정 등급으로 읽은 앞말을 모름과 똑같이 다룬다.
     - `irregular`: 거짓이면 `내가`·`제가`·`네가`·`누가`로 바꾸지 않는다.
-    - `on_unknown`: 앞말을 읽지 못했을 때의 동작. `"both"`(두 형태를 함께), `"with_final"`(받침형),
-      `"without_final"`(무받침형), `"raise"`(`UnknownForewordError`)나 콜백이다. 콜백은 앞말,
-      조사의 세 형태 `(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)`, 판정을 받아 붙일 문자열을 돌려준다.
+    - `on_unknown`: 앞말을 읽지 못했을 때의 동작. `"both"`(두 형태를 함께),
+      `"with_batchim"`(받침형), `"without_batchim"`(무받침형), `"raise"`(`UnknownForewordError`)나
+      콜백이다. 콜백은 앞말, 조사의 세 형태 `(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)`, 판정을 받아 붙일
+      문자열을 돌려준다.
     - `both_style`: 두 형태를 함께 적는 형식.
     - `readings`: 낱말 → 발음 사전. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀
-      자리에 맞춘다. 값은 한글로 끝나는 문자열이나 `Final`이다.
+      자리에 맞춘다. 값은 한글로 끝나는 문자열이나 `Batchim`이다.
     - `resolver`: 앞말을 읽지 못했을 때 끝 덩어리(끝의 문장부호와 괄호를 뺀 마지막 낱말)를 받아
-      발음이나 `Final`을 돌려주는 콜백. 모르면 `None`을 돌려준다. 읽을 것이 없거나 어디를
+      발음이나 `Batchim`을 돌려주는 콜백. 모르면 `None`을 돌려준다. 읽을 것이 없거나 어디를
       읽을지 알 수 없으면(`공지 [Java]`) 부르지 않는다.
     """
 
@@ -221,7 +222,7 @@ class Eunneun:
     ) -> str:
         """`word`에 맞는 조사. `foreword`는 모를 때 콜백과 예외에 넘길 앞말이고 없으면 `word`다."""
         if josa.invariant:
-            return josa.with_final
+            return josa.with_batchim
         verdict = self._judge(word, reading, unreadable, is_number)
         if self._is_usable(verdict):
             return josa.forms[verdict[0]]
@@ -230,15 +231,15 @@ class Eunneun:
     def _choose_unknown(self, word: str, josa: Josa, verdict: Verdict) -> str:
         action = self._on_unknown
         if callable(action):
-            without_final, after_rieul, with_final = josa.forms
-            forms = (with_final, without_final, after_rieul)
+            without_batchim, after_rieul, with_batchim = josa.forms
+            forms = (with_batchim, without_batchim, after_rieul)
             return _checked_form(action(word, forms, _to_judgment(word, verdict)))
         if action == "both":
             return josa.both[self._both_style]
-        if action == "with_final":
-            return josa.with_final
-        if action == "without_final":
-            return josa.without_final
+        if action == "with_batchim":
+            return josa.with_batchim
+        if action == "without_batchim":
+            return josa.without_batchim
         raise UnknownForewordError(
             f"앞말의 끝소리를 알 수 없다: {word!r} + {josa.notation!r}", word, josa.notation
         )
@@ -251,8 +252,8 @@ def _checked_form(form: object) -> str:
 
 
 def _to_judgment(word: str, verdict: Verdict) -> Judgment:
-    final, grade, source = verdict
-    return Judgment(FINALS[final], grade, source, irregular_subject(word))
+    batchim, grade, source = verdict
+    return Judgment(BATCHIMS[batchim], grade, source, irregular_subject(word))
 
 
 def _is_not_a_number(text: str) -> bool:

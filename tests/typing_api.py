@@ -12,7 +12,7 @@ from fractions import Fraction
 from typing_extensions import assert_type
 
 import eunneun
-from eunneun import Eunneun, Final, Grade, Judgment, Source, attach, judge, pick
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, judge, pick
 from eunneun._typing import CommonJosa
 
 # 앞말
@@ -49,18 +49,18 @@ attach_method: Callable[[str, str], str] = Eunneun().attach
 
 # 발음
 assert_type(pick("MP3", "은/는", reading="엠피스리"), str)
-assert_type(pick("MP3", "은/는", reading=Final.NONE), str)
+assert_type(pick("MP3", "은/는", reading=Batchim.NONE), str)
 assert_type(judge("MP3", reading="엠피스리"), Judgment)
 pick("MP3", "은/는", reading=3)  # type: ignore[call-overload]
 pick("MP3", "은/는", "엠피스리")  # type: ignore[call-overload]
 
 # 판정 결과
 judgment = judge("나")
-assert_type(judgment.final, Final)
+assert_type(judgment.batchim, Batchim)
 assert_type(judgment.grade, Grade)
 assert_type(judgment.source, Source)
 assert_type(judgment.irregular, str | None)
-judgment.final = Final.NONE  # type: ignore[misc]
+judgment.batchim = Batchim.NONE  # type: ignore[misc]
 
 
 # 문장 포맷
@@ -75,7 +75,7 @@ def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> st
     return forms[0]
 
 
-def resolver(chunk: str) -> str | Final | None:
+def resolver(chunk: str) -> str | Batchim | None:
     return None
 
 
@@ -84,7 +84,7 @@ ko = Eunneun(
     irregular=False,
     on_unknown=on_unknown,
     both_style="은/는",
-    readings={"google": "구글", "slack": Final.OTHER},
+    readings={"google": "구글", "slack": Batchim.OTHER},
     resolver=resolver,
 )
 assert_type(ko.pick("책", "은/는"), str)

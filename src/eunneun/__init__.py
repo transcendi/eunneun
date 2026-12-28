@@ -9,12 +9,12 @@ from ._errors import (
     TemplateError,
     UnknownForewordError,
 )
-from ._types import Final, Grade, Judgment, Source
+from ._types import Batchim, Grade, Judgment, Source
 
 __all__ = [
+    "Batchim",
     "Eunneun",
     "EunneunError",
-    "Final",
     "ForewordTypeError",
     "Grade",
     "JosaNotationError",

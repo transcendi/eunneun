@@ -10,9 +10,9 @@ import pytest
 
 import eunneun
 from eunneun import (
+    Batchim,
     Eunneun,
     EunneunError,
-    Final,
     ForewordTypeError,
     Grade,
     JosaNotationError,
@@ -65,7 +65,7 @@ def test_numbers_without_digits_are_not_read_as_english(
     word: float | Decimal,
 ) -> None:
     # 문자열 "nan"은 영어 낱말이지만 수 nan은 읽을 것이 없다
-    unknown = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+    unknown = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
     assert judge(word) == unknown
     assert attach(word, "은/는") == f"{word}은(는)"
     assert pick(word, "으로/로") == "(으)로"

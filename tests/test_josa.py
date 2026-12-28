@@ -7,13 +7,13 @@ from typing import get_args
 
 import pytest
 
-from eunneun import Eunneun, Final, JosaNotationError, _josa, attach, pick
+from eunneun import Batchim, Eunneun, JosaNotationError, _josa, attach, pick
 from eunneun._josa import (
     AMBIGUOUS_FORMS,
     BOTH_STYLES,
     INVARIANT_FORMS,
     MAX_NOTATION,
-    WITHOUT_FINAL_FORMS,
+    WITHOUT_BATCHIM_FORMS,
     resolve_josa,
 )
 from eunneun._typing import CommonJosa
@@ -43,9 +43,9 @@ ONLY_AS_PAIRS = ("이가", "이는")
 def forms(josa: str | tuple[str, str]) -> tuple[str, str, str]:
     """(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)."""
     return (
-        pick("", josa, reading=Final.OTHER),
-        pick("", josa, reading=Final.NONE),
-        pick("", josa, reading=Final.RIEUL),
+        pick("", josa, reading=Batchim.OTHER),
+        pick("", josa, reading=Batchim.NONE),
+        pick("", josa, reading=Batchim.RIEUL),
     )
 
 
@@ -54,11 +54,11 @@ def forms(josa: str | tuple[str, str]) -> tuple[str, str, str]:
 
 @pytest.mark.parametrize("pair", PAIRS, ids="/".join)
 def test_pair_grid(pair: tuple[str, str, str]) -> None:
-    with_final, without_final, after_rieul = pair
-    josa = f"{with_final}/{without_final}"
+    with_batchim, without_batchim, after_rieul = pair
+    josa = f"{with_batchim}/{without_batchim}"
     assert forms(josa) == pair
-    assert attach("책", josa) == "책" + with_final
-    assert attach("사과", josa) == "사과" + without_final
+    assert attach("책", josa) == "책" + with_batchim
+    assert attach("사과", josa) == "사과" + without_batchim
     assert attach("물", josa) == "물" + after_rieul
     for unreadable in ("東京", "{name}", "", "🍎"):
         both = attach(unreadable, josa).removeprefix(unreadable)
@@ -67,7 +67,7 @@ def test_pair_grid(pair: tuple[str, str, str]) -> None:
 
 
 @pytest.mark.parametrize("josa", INVARIANT_FORMS)
-@pytest.mark.parametrize("action", ["both", "with_final", "without_final", "raise"])
+@pytest.mark.parametrize("action", ["both", "with_batchim", "without_batchim", "raise"])
 def test_invariant_grid(josa: str, action: str) -> None:
     ko = Eunneun(on_unknown=action)  # type: ignore[arg-type]
     for word in ("사과", "책", "물", "Google", "2024", "", " ", "🍎", "大韓民國"):
@@ -142,7 +142,7 @@ def test_error_keeps_the_notation_as_given() -> None:
 
 
 @pytest.mark.parametrize("pair", PAIRS, ids="/".join)
-def test_with_final_form_alone(pair: tuple[str, str, str]) -> None:
+def test_with_batchim_form_alone(pair: tuple[str, str, str]) -> None:
     if pair[0] in ONLY_AS_PAIRS:
         with pytest.raises(JosaNotationError):
             resolve_josa(pair[0])
@@ -150,10 +150,10 @@ def test_with_final_form_alone(pair: tuple[str, str, str]) -> None:
         assert forms(pair[0]) == pair
 
 
-@pytest.mark.parametrize("without_final", WITHOUT_FINAL_FORMS)
-def test_without_final_form_alone(without_final: str) -> None:
-    with_final = WITHOUT_FINAL_FORMS[without_final]
-    assert forms(without_final) == (with_final, without_final, with_final)
+@pytest.mark.parametrize("without_batchim", WITHOUT_BATCHIM_FORMS)
+def test_without_batchim_form_alone(without_batchim: str) -> None:
+    with_batchim = WITHOUT_BATCHIM_FORMS[without_batchim]
+    assert forms(without_batchim) == (with_batchim, without_batchim, with_batchim)
 
 
 @pytest.mark.parametrize(
@@ -226,7 +226,7 @@ def test_one_form(form: str, expected: tuple[str, str, str]) -> None:
     assert forms(form) == expected
 
 
-def test_joined_josa_after_each_final() -> None:
+def test_joined_josa_after_each_batchim() -> None:
     expected = {
         "로든": "책으로든 사과로든 물로든",
         "로든지": "책으로든지 사과로든지 물로든지",
@@ -454,7 +454,7 @@ def test_message_works_for_functions_and_templates() -> None:
 
 
 def test_built_in_lists_do_not_overlap() -> None:
-    lists = (INVARIANT_FORMS, tuple(WITHOUT_FINAL_FORMS), tuple(AMBIGUOUS_FORMS))
+    lists = (INVARIANT_FORMS, tuple(WITHOUT_BATCHIM_FORMS), tuple(AMBIGUOUS_FORMS))
     everything = [form for forms_ in lists for form in forms_]
     assert len(everything) == len(set(everything))
 
@@ -478,7 +478,7 @@ def test_built_in_lists_cover_the_vectors() -> None:
     without_forms = {without for _, without, _ in COVERAGE}
     # 벡터에는 없지만 흔해서 목록에 둔 것
     without_forms |= {"거나", "라며", "라고는"}
-    assert without_forms == by_rule | set(WITHOUT_FINAL_FORMS) | set(AMBIGUOUS_FORMS)
+    assert without_forms == by_rule | set(WITHOUT_BATCHIM_FORMS) | set(AMBIGUOUS_FORMS)
 
 
 def test_completion_list_is_every_josa_in_the_vectors() -> None:
@@ -487,7 +487,7 @@ def test_completion_list_is_every_josa_in_the_vectors() -> None:
     assert sorted(listed) == sorted(f"{a}/{b}" for a, b, _ in COVERAGE)
     for notation in listed:
         josa = resolve_josa(notation)
-        assert f"{josa.with_final}/{josa.without_final}" == notation
+        assert f"{josa.with_batchim}/{josa.without_batchim}" == notation
 
 
 # ── 병기 표기 ───────────────────────────────────────────────────────────────
