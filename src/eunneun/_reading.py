@@ -129,7 +129,7 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     if last in LETTERS:
         return _read_letters(text, word, start, end)
     if last in SYMBOLS:
-        return read_symbol(text)
+        return read_symbol(text, word, start, end)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
     return _HANGUL[hangul_batchim(text)]
 
@@ -159,7 +159,7 @@ def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:
     if at < 0:
         return UNREADABLE
     token = text[at:]
-    verdict = read_unit(text[:at], token) or read_english(token)
+    verdict = read_unit(text[:at], token, word, start, end) or read_english(token)
     # 태그나 강조 기호로 나뉜 낱말의 뒷부분은 홀로 쓰는 낱말이 아니다(`<b>tool</b>kit`). 사전에 있는
     # 말일 때만 달라지므로 그때만 살핀다
     if (

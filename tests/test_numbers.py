@@ -428,8 +428,9 @@ def test_marking_up_the_parts_does_not_change_a_unit(wrapper: str, number: str, 
     space = unit[: len(unit) - len(unit.lstrip())]
     marked_unit = space + wrapper.replace("{}", unit.lstrip())
     assert judge(wrapper.replace("{}", number) + unit) == alone
-    assert judge(number + marked_unit) == alone
-    assert judge(wrapper.replace("{}", number) + marked_unit) == alone
+    if space or "*" not in wrapper:  # 숫자나 글자 바로 뒤의 `*`는 곱하기일 수 있다
+        assert judge(number + marked_unit) == alone
+        assert judge(wrapper.replace("{}", number) + marked_unit) == alone
 
 
 @pytest.mark.parametrize(
@@ -446,6 +447,45 @@ def test_marking_up_the_parts_does_not_change_a_unit(wrapper: str, number: str, 
     ],
 )
 def test_marked_up_text_around_a_unit(word: str, same: str) -> None:
+    assert judge(word) == judge(same)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *(
+            "3 * m",
+            "3*m",
+            "F = 3 * m",
+            "3**m",
+            "3 ** m",
+            "2 * l",
+            "10*L",
+            "3 * g",
+            "2*3*m",
+            "2*3 * m",
+        ),
+        *("**F = 3*m**", "*F = 3*m*", "(a+b)*3*m", "x²*3*m", "a * 3* m"),
+    ],
+)
+def test_a_variable_after_a_multiplication_sign_is_not_a_unit(word: str) -> None:
+    # 짝이 있는 `*`만 강조 기호다
+    judgment = judge(word)
+    assert judgment.source is Source.ACRONYM
+    assert judgment.batchim is judge(word.rstrip("*")[-1]).batchim
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [
+        *(("총**10** km", "10 km"), ("**약 10** km", "10 km"), ("***10*** km", "10 km")),
+        *(("**<b>10</b>** km", "10 km"), ("<b>**10**</b> km", "10 km"), ("(**10** km)", "10 km")),
+        *(("**무게 10** kg", "10 kg"), ("10 **<b>km</b>**", "10 km"), ("**10** **km**", "10 km")),
+        *(("**10**km", "10km"), ("**25** **°C**", "25 °C"), ("**10** % (약)", "10%")),
+        ("[**10** km](https://a.example)", "10 km"),
+    ],
+)
+def test_paired_asterisks_around_a_unit(word: str, same: str) -> None:
     assert judge(word) == judge(same)
 
 

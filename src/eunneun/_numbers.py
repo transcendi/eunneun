@@ -6,7 +6,7 @@ from unicodedata import category
 
 from ._english import read_after_letters
 from ._hangul import hangul_batchim, is_jamo
-from ._skipping import CUT, MAX_NUMBER, find_entity, is_silent, is_tag
+from ._skipping import CUT, LOOKBACK, MAX_NUMBER, find_entity, is_silent, is_tag
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -408,17 +408,20 @@ def _is_foreign(char: str) -> bool:
 # ── 단위와 기호 ─────────────────────────────────────────────────────────────
 
 
-def read_unit(before: str, unit: str) -> Verdict | None:
+def read_unit(before: str, unit: str, word: str, start: int, end: int) -> Verdict | None:
     """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None.
+
+    `before`는 `word[start:end]`에서 단위를 뺀 글의 끝부분을 읽기 좋게 푼 것이다.
 
     숫자와 단위를 따로 감싼 태그와 강조 기호는 없는 것으로 본다(`<b>10</b> km`, `10 **km**`).
     """
     if unit not in UNITS and unit not in ("C", "F"):
         return None
     if before[-1:] not in _DIGIT_SET:
-        before, has_space = _before_unit(before)
+        before, has_space = _before_unit(before, word, start, end)
         if before[-1:] == "°" and not has_space:
-            before, unit = _before_unit(before[:-1])[0], "°" + unit
+            before, _ = _before_unit(before[:-1], word, start, end)
+            unit = "°" + unit
         if before[-1:] not in _DIGIT_SET:
             return None
     head = before.rstrip(_NUMBER_CHARS)
@@ -435,20 +438,26 @@ def read_unit(before: str, unit: str) -> Verdict | None:
     return UNITS.get(unit)
 
 
-def _before_unit(before: str) -> tuple[str, bool]:
-    """단위나 기호 앞의 글에서 끝의 공백, 태그, 강조 기호를 뺀 것과 공백이 있었는지.
+def _before_unit(before: str, word: str, start: int, end: int) -> tuple[str, bool]:
+    """단위나 기호 앞의 글에서 끝의 공백, 태그, 짝이 있는 강조 기호를 뺀 것과 공백이 있었는지.
 
     따옴표와 백틱은 그 글자를 가리키는 말일 때가 많고(`버튼 2 "m"`), `_`는 낱말을 잇는 기호일 때가
     많아서(`10_m`) 빼지 않는다.
     """
     has_space = False
+    at = end  # `word`에서 지금까지 본 `*`의 자리
     while before:
         char = before[-1]
         if char.isspace():
             before = before.rstrip()
             has_space = True
         elif char == "*":
-            before = before[:-1]
+            rest = before.rstrip("*")
+            mark = before[len(rest) :]
+            at = word.rfind(mark, max(start, end - LOOKBACK), at)
+            if not _is_emphasis(word, start, at, end, mark):
+                break
+            before = rest
         elif char == ">":
             opening = before.rfind("<")
             if opening < 0 or not _is_markup(before[opening + 1 : -1]):
@@ -461,15 +470,42 @@ def _before_unit(before: str) -> tuple[str, bool]:
     return before, has_space
 
 
-def read_symbol(text: str) -> Verdict:
+def _is_emphasis(word: str, start: int, at: int, end: int, mark: str) -> bool:
+    """단위 앞의 `*` 묶음(`word[at:]`)에 짝이 있는가. 없으면 곱하기다(`3 * m`).
+
+    단위에 붙어서 단위 뒤에서 닫히거나(`10 **km**`), 숫자를 감싼 강조를 닫는다(`**10** km`).
+    """
+    if at < 0:
+        return False
+    # 단위와 닫는 짝 사이에는 태그만 낄 수 있다(**<b>km</b>**)
+    inside, found, rest = word[end : end + LOOKBACK].partition(mark)
+    is_closed = found and (not inside or (inside[0] == "<" and inside[-1] == ">"))
+    if is_closed and rest[:1] not in ("*", "(", "[") and word[at:end].split() == [word[at:end]]:
+        return _may_open(word, start, at)
+    if at <= start or word[at - 1].isspace():
+        return False
+    opening = word.rfind(mark, max(start, end - LOOKBACK), at)
+    return _may_open(word, start, opening) and not word[opening + len(mark)].isspace()
+
+
+def _may_open(word: str, start: int, at: int) -> bool:
+    """`word[at:]`이 강조를 여는 자리인가. 숫자, 영문, 닫는 괄호 바로 뒤면 곱하기다(`2*3*m`)."""
+    if at <= start:
+        return at == start
+    previous = word[at - 1]
+    return "가" <= previous <= "힣" or not (previous.isalnum() or previous in ")]*")
+
+
+def read_symbol(text: str, word: str, start: int, end: int) -> Verdict:
     """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다.
 
-    기호와 그 앞의 글을 따로 감싼 태그와 강조 기호는 없는 것으로 본다(`<b>50</b>%`).
+    `text`는 `word[start:end]`의 끝부분을 읽기 좋게 푼 글이다. 기호와 그 앞의 글을 따로 감싼 태그와
+    강조 기호는 없는 것으로 본다(`<b>50</b>%`).
     """
     symbol = text[-1]
     before, has_space = text.rstrip(symbol), False
     if not before[-1:].isalnum():
-        before, has_space = _before_unit(before)
+        before, has_space = _before_unit(before, word, start, end)
         if not before[-1:].isalnum():
             return UNREADABLE
     verdict = _NAME_SYMBOLS.get(symbol)
