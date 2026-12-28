@@ -490,10 +490,24 @@ def test_the_end_of_a_range_of_dates_is_not_read(word: str) -> None:
             ("점수 3 5 ~ 7", "칠"),
             ("100 - 50", "오십"),
         ),
+        *(("2024-12-24 -1", "일"), ("10.10.10.5 ~ 9", "구")),
         *(("사과(도서) ~ 3", "삼"), ("요금(월) - 30", "삼십"), ("2024. 12. 24.\n~ 25", "오")),
     ],
 )
 def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> None:
+    assert judge(word) == certain(reading)
+
+
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        ("24.<br>1,000", "천"),
+        ("3.<BR/>5", "오"),
+        ("12<br />24", "이십사"),
+        ("2024-12-24<br>~ 25", "오"),
+    ],
+)
+def test_a_number_is_not_joined_across_a_br_tag(word: str, reading: str) -> None:
     assert judge(word) == certain(reading)
 
 

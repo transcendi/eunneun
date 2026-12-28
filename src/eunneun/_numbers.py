@@ -231,7 +231,7 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
             # 태그나 강조 기호로 나뉜 한 숫자(<b>3</b>.14). 이어 붙여 읽는다
             return read_number(lead + gap + number, is_number)
         # 1/2, 10:30처럼 확실하게 읽는 꼴로 열거하지 않은 것. 태그만 끼었으면 읽는 법이 같다
-        joined = not any(map(str.isspace, gap)) and (marks or before[-1] != ">")
+        joined = not (" " in gap or "\n" in gap) and (marks or before[-1] != ">")
         if joined or _continues_number(lead, gap, number) or _ends_date_range(lead, gap, number):
             return UNREADABLE
     if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
@@ -258,7 +258,8 @@ def _split_gap(before: str) -> tuple[str, str]:
     """숫자 앞의 글을 (소리 나는 글자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
 
     따옴표, 강조 기호, HTML 태그는 뺀다. 첨자의 여는 태그(`<sup>`, `<sub>`)만 `^`로 적는다. 이어진
-    공백은 하나로 줄이고(줄이 바뀌면 `\\n`), 하이픈과 대시는 전부 `-`로, 물결표는 `~`로 적는다.
+    공백은 하나로 줄이고, 줄바꿈과 `<br>`은 `\\n`으로 적는다. 하이픈과 대시는 전부 `-`로,
+    물결표는 `~`로 적는다.
     """
     gap = ""
     while before:
@@ -280,6 +281,8 @@ def _split_gap(before: str) -> tuple[str, str]:
                 before = before[:opening]
                 continue
             if _is_tag(tag):
+                if tag[:2].lower() == "br" and not tag[2:3].isalpha():
+                    gap = "\n" + gap.lstrip()
                 before = before[:opening]
                 continue
         kind = category(char)
@@ -340,8 +343,12 @@ def _ends_date_range(lead: str, gap: str, number: str) -> bool:
     if lead[-1:] not in DIGITS:
         return False  # ASCII 숫자가 아니다(²)
     marks = gap.strip().replace(" ", "")
+    if marks[-1:] == "-" and gap[-1] == "-":
+        return False  # 부호다(-1)
     if marks not in ("~", ".~", "-", ".-") or "\n" in gap or not _is_day(number):
         return False
+    if marks == "~" and lead.rstrip(DIGITS).rstrip()[-1:] not in ("/", ".", "-"):
+        return False  # 앞이 수 하나다(3 ~ 5)
     written = lead[len(lead.rstrip(DIGITS + "./- ")) :]
     for mark in "./-":
         written = mark.join(part.strip() for part in written.split(mark))
@@ -350,7 +357,8 @@ def _ends_date_range(lead: str, gap: str, number: str) -> bool:
     if "" in groups:
         return False
     if len(groups) > 2:
-        return _is_date(groups[-3:])
+        # 앞에 번호가 붙은 날짜(1. 2024. 12. 24)는 끝의 셋만 본다. 네 자리 연도가 없으면 IP 주소다
+        return _is_date(groups[-3:]) and (len(groups) == 3 or len(groups[-3]) == 4)
     if marks[-1] == "-":
         return False  # 뺄셈일 수 있다
     if len(groups) == 1:
