@@ -104,6 +104,12 @@ def test_long_notation_ends_in_time(notation: str) -> None:
     assert best_seconds(call) < LIMIT_SECONDS
 
 
+@pytest.mark.parametrize("word", ["사과", "Google", "2024", "'책(도서)'", "東京"])
+def test_time_of_a_short_call(word: str) -> None:
+    # 합격선(한글 1 µs, 그 밖 3 µs)은 릴리스 판정에서 잰다
+    assert best_seconds(lambda: attach(word, "은/는"), 1000) < 100e-6
+
+
 # ── 상한 ────────────────────────────────────────────────────────────────────
 
 
