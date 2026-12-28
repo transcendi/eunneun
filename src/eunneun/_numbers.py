@@ -104,28 +104,15 @@ SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
 # 글에 흔히 쓰는 HTML 요소의 대문자 이름
 _UPPERCASE_TAGS = frozenset(
     (
-        *("A", "B", "BIG", "BR", "CODE", "DD", "DEL", "DIV", "DT", "EM", "FONT", "HR", "I", "INS"),
-        *(
-            "LI",
-            "MARK",
-            "OL",
-            "P",
-            "S",
-            "SMALL",
-            "SPAN",
-            "STRONG",
-            "TD",
-            "TH",
-            "TR",
-            "TT",
-            "U",
-            "UL",
-        ),
-        *("H1", "H2", "H3", "H4", "H5", "H6"),
+        *("A", "B", "BIG", "CODE", "DEL", "EM", "FONT", "I", "INS", "MARK", "S", "SMALL", "SPAN"),
+        *("STRONG", "TT", "U", "BR", "DIV", "HR", "P", "H1", "H2", "H3", "H4", "H5", "H6"),
+        *("DD", "DT", "LI", "OL", "UL", "TD", "TH", "TR"),
     )
 )
 # 닫는 따옴표 → 여는 따옴표
 QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
+# 띄어 쓴 두 수를 이어서 읽게 하는 기호. 분수, 시각, 날짜의 구분자다
+_JOINING_MARKS = frozenset("/\u2044\u2215:\u2236.-")
 _WEEKDAYS = "월화수목금토일"
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
@@ -335,18 +322,16 @@ def _split_gap(before: str) -> tuple[str, str]:
 def _is_markup(content: str) -> bool:
     """`<`와 `>` 사이가 제목이 아니라 숫자나 글자를 감싼 HTML 태그나 주석인가.
 
-    대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을
-    전부 대문자로 적은 것(`<B>`)만 태그로 본다.
+    건너뛰기의 `_is_group`과 달리 뒤에 닫는 태그가 있는지 보지 않는다. 숫자 앞의 글만 받으므로
+    `MP<b>3</b>`의 `</b>`는 보이지 않는다. 대신 이름을 적은 모양으로 정한다. 대문자가 든 이름은
+    홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을 전부 대문자로 적은
+    것(`<B>`)만 태그로 본다.
     """
     if not is_tag(content):
         return False
     if content[0] in "/!" or "=" in content or content == content.lower():
         return True
     return content.rstrip(" /") in _UPPERCASE_TAGS
-
-
-# 띄어 쓴 두 수를 이어서 읽게 하는 기호. 분수, 시각, 날짜의 구분자다
-_JOINING_MARKS = frozenset("/\u2044\u2215:\u2236.-")
 
 
 def _continues_number(lead: str, gap: str, number: str) -> bool:
