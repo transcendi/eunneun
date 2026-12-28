@@ -142,7 +142,6 @@ logitech      로지텍  postech과 같은 꼴
 buick         뷰익  모음 둘+ck 규칙은 받침 없음
 upbit         업비트  bit의 합성어. 모음+t 규칙은 받침
 bybit         바이비트  bit의 합성어. 모음+t 규칙은 받침
-fitbit        핏비트  bit의 합성어. 모음+t 규칙은 받침
 lotte         롯데  모음+tte 규칙은 받침
 schick        쉬크  모음+ck 규칙은 받침
 passat        파사트  모음+t 규칙은 받침
@@ -243,7 +242,6 @@ merit        메리트  모음+t 규칙은 받침
 wit          위트  git과 같은 꼴
 hijab        히잡  b 규칙은 받침 없음
 niqab        니캅  b 규칙은 받침 없음
-baobab       바오밥  b 규칙은 받침 없음
 yak          야크  모음+k 규칙은 받침
 tongue       텅  e 규칙은 받침 없음
 nightclub    나이트클럽  club의 합성어
@@ -264,7 +262,6 @@ gavotte      가보트  모음+tte 규칙은 받침
 salome       살로메  me 규칙은 받침
 turandot     투란도트  모음+t 규칙은 받침
 tricot       트리코  프랑스어식
-mitt         미트  모음+tt 규칙은 받침
 putt         퍼트  모음+tt 규칙은 받침
 polyp        폴립  y를 모음으로 세지 않아 p 규칙은 받침 없음
 aftershock   애프터쇼크  shock의 합성어
@@ -298,9 +295,6 @@ LiDAR   라이다  규칙은 끝의 DAR을 글자로 읽는다
 FinFET  핀펫  규칙은 끝의 FET을 글자로 읽는다
 
 # ── 세 글자 이하의 대문자 단어
-MAP  맵  대문자 세 글자지만 단어로 읽는다
-CUP  컵  대문자 세 글자지만 단어로 읽는다
-BAR  바  대문자 세 글자지만 단어로 읽는다. R 규칙은 ㄹ
 AIR  에어  대문자 세 글자지만 단어로 읽는다. R 규칙은 ㄹ
 ONE  원  대문자 세 글자지만 단어로 읽는다. IZ*ONE, WANNA ONE의 끝에도 온다
 NOR  노어  대문자 세 글자지만 단어로 읽는다. R 규칙은 ㄹ

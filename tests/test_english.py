@@ -229,7 +229,7 @@ def test_word_in_capitals(word: str, reading: str) -> None:
     ("word", "reading"),
     [
         # 세 글자 이하의 대문자 토큰은 단어여도 글자로 읽는다. 흔한 것만 예외 사전에 있다
-        ("HAT", "햇"),
+        ("CAP", "캡"),
         ("CAT", "캣"),
         # 모음 + R로 끝나는 세 글자는 단어일 수도 있다
         ("CAR", "카"),
@@ -584,8 +584,8 @@ def test_key_with_capitals_matches_only_as_written() -> None:
     assert judge("NET") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
     assert judge(".NET") == judge("ASP.NET") == judge("NET")
     # 글자로 읽는 대문자 꼴만 틀리고 나머지는 규칙이 맞힌다
-    assert judge("MAP") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
-    assert judge("map") == judge("Map") == estimated("맵", Source.ENGLISH)
+    assert judge("AIR") == Judgment(Final.NONE, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("air") == judge("Air") == estimated("에어", Source.ENGLISH)
 
 
 def test_lexicon_matches_the_whole_token_only() -> None:
@@ -612,7 +612,7 @@ def test_lexicon_matches_the_whole_token_only() -> None:
         *(("Brussels", "브뤼셀"), ("Phnom Penh", "프놈펜"), ("Beirut", "베이루트")),
         # 단어로 읽는 약어와 대문자 단어
         *(("LiDAR", "라이다"), ("FinFET", "핀펫"), ("JASDAQ", "자스닥")),
-        *(("MAP", "맵"), ("CUP", "컵"), ("BAR", "바"), ("MacBook AIR", "맥북 에어")),
+        *(("MacBook AIR", "맥북 에어"), ("WANNA ONE", "워너원"), ("NOR", "노어")),
         # out과 그 합성어
         *(("OUT", "아웃"), ("out", "아웃"), ("Out", "아웃"), ("opt-out", "옵트아웃")),
         *(("Fade Out", "페이드아웃"), ("callout", "콜아웃"), ("Rollout", "롤아웃")),
@@ -623,8 +623,9 @@ def test_lexicon_words_by_kind(word: str, reading: str) -> None:
 
 
 def test_words_read_in_more_than_one_way_are_not_in_the_lexicon() -> None:
-    # 갓/지오디, 긱/기그, 컷/커트, 갭/지에이피, 팝/피오피, 데이터독/데이터도그
-    for word in ("god", "gig", "CUT", "GAP", "K-POP", "Datadog"):
+    # 갓/지오디, 긱/기그, 컷/커트, 갭/지에이피, 팝/피오피, 맵/엠에이피,
+    # 데이터독/데이터도그, 핏비트/핏빗, 바오밥/바오바브
+    for word in ("god", "gig", "CUT", "GAP", "K-POP", "MAP", "Datadog", "Fitbit", "baobab"):
         assert judge(word).grade is Grade.ESTIMATED, word
 
 
