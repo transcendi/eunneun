@@ -709,7 +709,7 @@
 {"cat": "symbol", "word": "R&B", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "symbol", "word": "user_name", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "symbol", "word": "my-app", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
-{"cat": "symbol", "word": "v1.2.3", "default": ["fallback", "unknown"], "no_estimate": ["fallback", "unknown"], "given_reading": ["pass", "certain"]},
+{"cat": "symbol", "word": "v1.2.3", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "symbol", "word": "index.html", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "symbol", "word": "main.py", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "symbol", "word": "100%", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},

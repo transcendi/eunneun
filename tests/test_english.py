@@ -396,6 +396,10 @@ def test_title_in_angle_brackets_is_read_when_alone() -> None:
         ("Claude 3.5", "삼점오"),
         ("Web 2.0", "이점영"),
         ("PM2.5", "이점오"),
+        # 끝 묶음이 한 자리인 버전 번호도 한국어로 읽는다
+        ("v1.2.3", "삼"),
+        ("Python 3.12.1", "일"),
+        ("macOS 10.15.7", "칠"),
         # 풀어서 영문 뒤의 숫자가 되는 꼴
         ("ＭＰ３", "스리"),
         ("№1", "원"),
@@ -418,7 +422,7 @@ def test_number_after_letters(word: str, reading: str) -> None:
         *("café 3", "cafe\u0301 3", "東京 3", "α3", "Ⅲ3", "²3", "Zürich 3"),
         "\u08703",  # Python 3.10의 유니코드 표에 없는 글자
         # 숫자의 꼴이 읽는 꼴이 아니다
-        *("v1.2.3", "A-12-24", "AB 1/2", "Python 3.12.1"),
+        *("v1.2.10", "A-12-24", "AB 1/2", "Python 3.12.15", "v24.1.3"),
     ],
     ids=ascii,
 )

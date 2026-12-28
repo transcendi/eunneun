@@ -102,6 +102,25 @@ def test_decimals_that_are_not_a_year_and_month(text: str, reading: str) -> None
     assert judge(text) == certain(reading)
 
 
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        *(
+            ("1.2.3", "삼"),
+            ("192.168.0.1", "일"),
+            ("1.2.0", "영"),
+            ("10.15.7", "칠"),
+            ("0.0.1", "일"),
+        ),
+        *(("버전 1.2.3", "삼"), ("(1.2.3)", "삼"), ("<b>1.2</b>.3", "삼"), ("2024.13.1", "일")),
+        ("Apple, 1.2.3", "삼"),
+    ],
+)
+def test_version_number_that_ends_with_one_digit_is_estimated(word: str, reading: str) -> None:
+    # 한 자리씩 읽는 것이 보통이지만 이름처럼 달리 읽을 때가 있다
+    assert judge(word) == estimated(reading)
+
+
 def test_a_number_value_is_never_a_year_and_month() -> None:
     for value in (2024.12, Decimal("2024.12"), Decimal("2024.10")):
         reading = "일이" if str(value).endswith("2") else "일영"
@@ -202,7 +221,10 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
         *("x^2", "5m^2", "10^-2", "x ^ 2", "x^**2**", "사과^2", "5<sup>2</sup>", "H<sub>2</sub>"),
         *("사과<sup>1</sup>", "10<sup>-2</sup>", "x<SUP>2</SUP>", "사과<sup><b>1</b></sup>"),
         *('사과<sup class="n">1</sup>', "사과<sup id='" + "a" * 200 + "'>1</sup>", "x＾2"),
-        *("3\u22121", "3×4", "1.2.3", "192.168.0.1", "2024.12.24", "1_000", "1--2", "(2)3"),
+        *("3\u22121", "3×4", "2024.12.24", "1_000", "1--2", "(2)3"),
+        # 끝 묶음이 두 자리 이상인 버전 번호는 읽는 법이 갈리고, 날짜의 꼴이면 날짜일 수 있다
+        *("1.2.10", "3.12.15", "10.0.0.255", "24.1.3", "2024.1.3", "1..3", "1.2.3-4", "₩1.2.3"),
+        *("1.2.3/4", "1,000.2.3"),
         # 날짜는 월과 일을 붙여 읽는다
         *("2024-12-24", "2024-12", "2024-1-3", "24-12-24", "2024-12-21"),
         *("2024. 12. 24.", "2024. 12. 24", "2024. 12.", "2024.  1.  3.", "24. 12. 24."),
