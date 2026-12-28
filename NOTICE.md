@@ -11,6 +11,6 @@
 - 저장소의 `vectors/v2/kornorms_ids.json`(2판 세트의 표본)과 `vectors/kornorms/folds.json`(개발용 풀과
   검증 폴드)에는 항목 ID와 유형만 있다. 낱말과 발음은 담지 않는다.
 - 영어 철자 규칙은 이 용례의 개발용 표본에서 끝 철자마다 끝소리를 세어 정했다.
-- 예외 사전(`src/eunneun/lexicon.txt`)의 낱말 가운데 여덟 개는 이 용례에서 가져왔다. 한 건씩 검토해서 골랐고,
+- 예외 사전(`src/eunneun/_lexicon_data.py`)의 낱말 가운데 여덟 개는 이 용례에서 가져왔다. 한 건씩 검토해서 골랐고,
   발음은 용례의 한글 표기다: `haccp`(해썹), `watt`(와트), `philippines`(필리핀), `winnipeg`(위니펙),
   `nunavut`(누나부트), `cossack`(코사크), `hideout`(하이드아웃), `chalamet`(샬라메).

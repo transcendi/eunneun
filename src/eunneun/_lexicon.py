@@ -1,30 +1,28 @@
-"""예외 사전. 철자 규칙이 틀리는 말의 발음을 패키지 안의 데이터 파일에서 읽는다.
+"""예외 사전. 철자 규칙이 틀리는 말의 발음을 `_lexicon_data.py`의 문자열에서 읽는다.
 
-파일은 처음 쓸 때 한 번 읽는다. 임포트할 때는 읽지 않는다. 규칙은 모른다.
+내용은 처음 쓸 때 한 번 불러온다. 임포트할 때는 불러오지 않는다. 규칙은 모른다.
 """
 
 from __future__ import annotations
 
-from os.path import dirname, join
-
 from ._hangul import hangul_final
 from ._types import Grade, Source, Verdict
-
-# 한 줄에 낱말, 한글 발음, 메모를 공백으로 띄워 적는다. #으로 시작하는 줄은 설명이다
-PATH = join(dirname(__file__), "lexicon.txt")
 
 # (대문자가 든 키 → 판정, 소문자 키 → 판정). 읽기 전에는 None이다
 _tables: tuple[dict[str, Verdict], dict[str, Verdict]] | None = None
 
 
 def read_entries() -> list[tuple[str, str, str]]:
-    """사전 파일의 (낱말, 발음, 메모) 목록."""
+    """사전의 (낱말, 발음, 메모) 목록."""
+    # 데이터 파일이 아니라 모듈이라 zip이나 얼린 실행 파일로 묶어도 읽을 수 있다
+    from ._lexicon_data import TEXT
+
     entries: list[tuple[str, str, str]] = []
-    with open(PATH, encoding="utf-8") as file:
-        for line in file:
-            if line.strip() and not line.startswith("#"):
-                word, reading, *memo = line.split(None, 2)
-                entries.append((word, reading, memo[0].strip() if memo else ""))
+    # 한 줄에 낱말, 한글 발음, 메모를 공백으로 띄워 적는다. #으로 시작하는 줄은 설명이다
+    for line in TEXT.splitlines():
+        if line.strip() and not line.startswith("#"):
+            word, reading, *memo = line.split(None, 2)
+            entries.append((word, reading, memo[0].strip() if memo else ""))
     return entries
 
 
