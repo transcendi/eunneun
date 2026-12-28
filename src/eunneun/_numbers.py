@@ -22,7 +22,9 @@ def _table(readings: dict[str, tuple[str, ...]]) -> dict[str, Verdict]:
     return table
 
 
-# 숫자 뒤에 붙는 영문 단위. 대문자가 든 단위(L, GB)는 영어 토큰이라 여기에 두지 않는다
+# 숫자 뒤에 붙는 영문 단위. 적힌 그대로 맞춘다. 대문자가 든 것은 표준 표기(dB)와 흔히 쓰는 것(KG)만
+# 두고, 글자로 읽을 때와 끝소리가 같은 것(GB, Hz)은 두지 않는다. M(3M, 백만), G(5G), T, px, in은
+# 숫자 뒤에서도 뜻이나 읽는 법이 갈려서 영어 토큰으로 읽는다
 UNITS = _table(
     {
         "m": ("미터",),
@@ -35,9 +37,32 @@ UNITS = _table(
         "t": ("톤", "티"),  # 5t는 두께이기도 하다
         "l": ("리터",),
         "ml": ("밀리리터", "밀리"),
+        "dl": ("데시리터", "디엘"),
+        "nm": ("나노미터", "나노", "엔엠"),
+        "um": ("마이크로미터", "마이크론", "유엠"),
+        "sec": ("초", "섹"),
         "cc": ("시시",),
         "cal": ("칼로리",),
         "kcal": ("킬로칼로리", "칼로리"),
+        "mL": ("밀리리터", "밀리"),
+        "dL": ("데시리터", "디엘"),
+        "L": ("리터", "엘"),
+        "ML": ("밀리리터", "엠엘"),
+        "Km": ("킬로미터", "킬로"),
+        "KM": ("킬로미터", "케이엠"),
+        "CM": ("센티미터", "시엠"),
+        "MM": ("밀리미터", "엠엠"),
+        "Kg": ("킬로그램", "킬로"),
+        "KG": ("킬로그램", "킬로", "케이지"),
+        "MG": ("밀리그램", "엠지"),
+        "Kcal": ("킬로칼로리", "칼로리"),
+        "KCAL": ("킬로칼로리", "칼로리"),
+        "dB": ("데시벨", "디비"),
+        "Pa": ("파스칼", "피에이"),
+        "hPa": ("헥토파스칼", "에이치피에이"),
+        "kPa": ("킬로파스칼", "케이피에이"),
+        "MPa": ("메가파스칼", "엠피에이"),
+        "GPa": ("기가파스칼", "지피에이"),
         "°C": ("도", "도 씨"),
         "°F": ("도", "도 에프"),
     }
@@ -284,14 +309,13 @@ def _is_foreign(char: str) -> bool:
 
 
 def read_unit(before: str, unit: str) -> Verdict | None:
-    """숫자 바로 뒤나 공백 하나 뒤의 영문 단위. 그런 꼴이 아니면 None."""
+    """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None."""
     if before[-1:] == "°":
         before, unit = before[:-1], "°" + unit
     verdict = UNITS.get(unit)
     if verdict is None:
         return None
-    if before[-1:].isspace():
-        before = before[:-1]
+    before = before.rstrip()
     head = before.rstrip(_NUMBER_CHARS)
     if head == before or not before[-1:].isdigit():
         return None
