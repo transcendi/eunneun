@@ -177,6 +177,19 @@ def test_readings_must_be_a_mapping(readings: Any) -> None:
         Eunneun(readings=readings)
 
 
+def test_items_alone_do_not_make_a_mapping() -> None:
+    class Rows:
+        def __len__(self) -> int:
+            return 1
+
+        def items(self) -> list[tuple[str, str]]:
+            return [("東京", "도쿄")]
+
+    rows: Any = Rows()
+    with pytest.raises(TypeError, match="Rows 타입"):
+        Eunneun(readings=rows)
+
+
 def test_any_mapping_can_be_readings() -> None:
     for readings in (
         MappingProxyType({"東京": "도쿄"}),

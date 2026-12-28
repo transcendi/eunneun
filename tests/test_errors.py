@@ -300,6 +300,15 @@ def test_shortened_value_keeps_both_ends() -> None:
         assert f": {shown} + '은/는'." in str(caught.value)
 
 
+def test_end_of_a_very_long_word_is_kept() -> None:
+    # 조사는 앞말의 끝이 정하므로 끝 100자가 보여야 한다. repr의 따옴표가 한 자를 차지한다
+    start, end = "處" * 99, "京" * 99
+    word = start + "漢" * 1000 + end
+    with pytest.raises(UnknownWordError) as caught:
+        RAISING.attach(word, "은/는")
+    assert f": '{start}...{end}' + '은/는'." in str(caught.value)
+
+
 def test_long_option_value_is_shortened() -> None:
     options: list[dict[str, Any]] = [
         {"on_unknown": LONG},
