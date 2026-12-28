@@ -135,6 +135,7 @@ _WRAPPER_CATEGORIES = frozenset(("Pi", "Pf", "Ps", "Pe", "Cc"))
 # ── 숫자 ────────────────────────────────────────────────────────────────────
 
 DIGITS = "0123456789"
+_DIGIT_SET = frozenset(DIGITS)  # 빈 문자열이 들지 않는다
 _NUMBER_CHARS = DIGITS + ",.+-"
 # 자리 이름의 끝소리: 영 일 이 삼 사 오 육 칠 팔 구
 _DIGIT_BATCHIMS = tuple(hangul_batchim(name) for name in "영일이삼사오육칠팔구")
@@ -393,8 +394,9 @@ def _ends_date_range(lead: str, gap: str, number: str) -> bool:
     if marks == "~" and lead.replace(".", "", 1).isdigit():
         return _is_year_month(lead)  # 앞이 소수 하나다(1.5 ~ 2)
     written = lead[len(lead.rstrip(DIGITS + "./- ")) :]
-    for mark in "./-":
-        written = mark.join(part.strip() for part in written.split(mark))
+    if " " in written:
+        for mark in "./-":
+            written = mark.join(part.strip() for part in written.split(mark))
     start = written.split()[-1]
     groups = start.replace("/", ".").replace("-", ".").strip(".").split(".")
     if "" in groups:
@@ -432,14 +434,18 @@ def read_unit(before: str, unit: str) -> Verdict | None:
     """
     if unit not in UNITS and unit not in ("C", "F"):
         return None
-    before, gap = _split_unit_gap(before)
+    gap = ""
+    if before[-1:] not in _DIGIT_SET:
+        before, gap = _split_unit_gap(before)
     if gap[-1:] == "°":
         gap, unit = gap[:-1], "°" + unit
     verdict = UNITS.get(unit)
-    if verdict is None or gap.strip() or not before or before[-1] not in DIGITS:
+    if verdict is None or gap.strip() or before[-1:] not in _DIGIT_SET:
         return None
-    # A5m, $10m의 m은 단위가 아니다
     head = before.rstrip(_NUMBER_CHARS)
+    if not head:
+        return verdict
+    # A5m, $10m의 m은 단위가 아니다
     lead, gap = _split_gap(head)
     last = lead[-1:]
     if last and not gap.strip():
@@ -465,9 +471,11 @@ def read_symbol(text: str) -> Verdict:
     기호와 그 앞의 글을 따로 감싼 태그, 강조 기호, 따옴표는 없는 것으로 본다(`<b>50</b>%`).
     """
     symbol = text[-1]
-    lead, gap = _split_unit_gap(text.rstrip(symbol))
+    lead, gap = text.rstrip(symbol), ""
     if not lead[-1:].isalnum():
-        return UNREADABLE
+        lead, gap = _split_unit_gap(lead)
+        if not lead[-1:].isalnum():
+            return UNREADABLE
     verdict = _NAME_SYMBOLS.get(symbol)
     if verdict is not None:
         return UNREADABLE if gap else verdict

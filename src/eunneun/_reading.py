@@ -41,6 +41,7 @@ _HANGUL: tuple[Verdict, ...] = (
     UNREADABLE,
 )
 
+_ASCII = "".join(map(chr, range(128)))
 _ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 # 풀지 않는 글자의 분해 종류. 위·아래 첨자(5²)와 분수(½)는 풀면 읽는 법이 달라진다
 _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
@@ -49,6 +50,8 @@ _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 REACH = 2 * LOOKBACK
 # 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
 _MARKUP_ENDS = frozenset(">*")
+# 숫자 바로 뒤에서 지수(`5^(2)`, `5 ^ (2)`)나 인치 표시(`27"`, `27&quot;`)가 시작되는 글자
+_AFTER_NUMBER = frozenset((" ", "^", "&", *QUOTES))
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
@@ -120,7 +123,8 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
         text = CUT + text
     last = text[-1]
     if last in DIGITS:
-        if end < len(word) and (_has_exponent(word, end) or _has_inch_mark(word, start, end)):
+        may_differ = end < len(word) and word[end] in _AFTER_NUMBER
+        if may_differ and (_has_exponent(word, end) or _has_inch_mark(word, start, end)):
             return UNREADABLE
         return read_number(text, is_number)
     if last in _ASCII_LETTERS:
@@ -209,6 +213,10 @@ def _expand(text: str) -> str:
     한글(`MP<a title="사과">3</a>`)일 수 있으면 다 남긴다.
     """
     has_tag = ">" in text
+    if not has_tag and text[-1].isascii():
+        head = text.rstrip(_ASCII)
+        if "가" <= head[-1:] <= "힣":
+            return text[len(head) - 1 :]
     parts: list[str] = []
     for char in reversed(text):
         if char.isascii():
@@ -219,6 +227,8 @@ def _expand(text: str) -> str:
                 break
         elif "！" <= char <= "～":
             parts.append(chr(ord(char) - 0xFEE0))  # 전각 ASCII
+        elif char in SYMBOLS:
+            parts.append(char)
         elif not _is_invisible(char):
             parts.append(_expand_char(char))
     return "".join(reversed(parts))
