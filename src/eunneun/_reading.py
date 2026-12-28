@@ -137,13 +137,17 @@ def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:
     if at < 0:
         return UNREADABLE
     token = text[at:]
-    # 태그나 강조 기호로 나뉜 낱말의 뒷부분은 홀로 쓰는 낱말이 아니다(`<b>tool</b>kit`)
-    is_part = (
+    verdict = read_unit(text[:at], token) or read_english(token)
+    # 태그나 강조 기호로 나뉜 낱말의 뒷부분은 홀로 쓰는 낱말이 아니다(`<b>tool</b>kit`). 사전에 있는
+    # 말일 때만 달라지므로 그때만 살핀다
+    if (
         at > 0
         and text[at - 1] in _MARKUP_ENDS
+        and verdict[2] is Source.DICTIONARY
         and is_split_word(word, start, end - len(token), end)
-    )
-    return read_unit(text[:at], token) or read_english(token, is_part)
+    ):
+        return read_english(token, is_part=True)
+    return verdict
 
 
 # ── ASCII와 한글 음절이 아닌 글자 ───────────────────────────────────────────

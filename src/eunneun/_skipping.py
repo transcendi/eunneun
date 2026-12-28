@@ -153,7 +153,8 @@ def find_end(word: str) -> tuple[int, int]:
             elif char == ">":
                 opening = _open_tag(word, end - 1, start, limit)
             elif is_silent(char):
-                if char == ";":
+                # 엔티티의 이름은 ASCII다. `책;`에서는 찾지 않는다
+                if char == ";" and word[end - 2 : end - 1].isascii():
                     entity, meaning = find_entity(word, end - 1, start)
                     if entity >= 0:
                         if not meaning:
@@ -180,11 +181,9 @@ def find_end(word: str) -> tuple[int, int]:
                 return _NOWHERE
             if char == ">":
                 # 태그의 안은 읽지 않는다. 주소와 제목일 수 있는 꼴만 덩어리로 본다
-                if _is_address(word[opening + 1 : end - 1]):
+                if _is_group(word, opening, end - 1):
                     inside = opening + 1, end - 1
-                elif _may_be_title(word, opening, end - 1):
-                    inside = opening + 1, end - 1
-                    unsure = True
+                    unsure = not _is_address(word[opening + 1 : end - 1])
                 end = opening
                 continue
             if _CLOSING[char] == "}":
@@ -397,15 +396,17 @@ def is_split_word(word: str, start: int, at: int, end: int) -> bool:
     return False
 
 
-def _may_be_title(word: str, opening: int, close: int) -> bool:
-    """`<`와 `>` 사이가 홑화살괄호로 감싼 제목일 수 있는가(`<Titanic>`, `<Big Fish>`).
+def _is_group(word: str, opening: int, close: int) -> bool:
+    """`<`와 `>` 사이가 태그가 아니라 화살괄호로 감싼 제목(`<Titanic>`, `<Big Fish>`)이나 주소인가.
 
     닫는 태그와 주석, `/`로 끝나는 태그, 속성이 있는 태그, 뒤에 닫는 태그가 있는 여는 태그,
     `<br>`처럼 홀로 쓰는 요소는 HTML 태그로 본다. 첫 낱말이 요소의 이름인지는 보지 않는다.
     `<Time Machine>`과 `<A Star Is Born>`은 제목이다.
     """
-    if word[opening + 1] in "/!" or word[close - 1] == "/":
+    if word[opening + 1] in "/!":
         return False
+    if word[close - 1] == "/":
+        return _is_address(word[opening + 1 : close])  # `<https://a.example/>`
     name, *attributes = word[opening + 1 : close].split(None, 1)
     if attributes:
         if _is_attributes(name, attributes[0]):
