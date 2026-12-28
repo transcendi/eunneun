@@ -7,6 +7,7 @@ from unicodedata import category
 from ._errors import ReadingError
 from ._hangul import hangul_final, is_jamo
 from ._reading import read
+from ._skipping import LOOKBACK
 from ._types import FINALS, UNKNOWN, Final, Grade, Source, Verdict
 
 TYPE_CHECKING = False
@@ -49,6 +50,11 @@ class ReadingTable:
             table[word] = verdict_from(reading, Source.DICTIONARY)
         # 가장 긴 키가 이기도록 긴 것부터 본다
         self._lengths = sorted({len(word) for word in (*self._exact, *self._folded)}, reverse=True)
+
+    @property
+    def reach(self) -> int:
+        """키를 맞추는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라도 결과가 같다."""
+        return LOOKBACK + self._lengths[0]
 
     def find(self, word: str, end: int) -> Verdict | None:
         """`word[:end]`가 키로 끝나고 그 앞이 낱말 경계이면 그 판정 값."""

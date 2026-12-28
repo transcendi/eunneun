@@ -1,0 +1,501 @@
+"""문장 포맷(S1 ~ S5, J5, I3, U4)."""
+
+import subprocess
+import sys
+import unicodedata
+from collections import UserString
+from datetime import datetime, time
+from decimal import Decimal
+from enum import Enum
+from fractions import Fraction
+from typing import Any
+
+import pytest
+
+import eunneun
+from eunneun import (
+    Eunneun,
+    Final,
+    ForewordTypeError,
+    Grade,
+    JosaNotationError,
+    Judgment,
+    Source,
+    TemplateError,
+    UnknownForewordError,
+    attach,
+)
+from eunneun._skipping import LOOKBACK
+
+ko = Eunneun()
+
+
+def field(josa: str, name: str = "", spec: str = "") -> str:
+    """조사를 적은 필드 하나."""
+    return "{" + name + ":" + (f"{spec}:" if spec else "") + josa + "}"
+
+
+class User:
+    def __init__(self, name: object) -> None:
+        self.name = name
+
+
+class Clock:
+    """한글이 든 시각 스펙을 받는 값. Windows의 `strftime`은 로캘에 따라 한글에서 오류를 낸다."""
+
+    def __format__(self, spec: str) -> str:
+        return spec.replace("%H", "10").replace("%M", "30")
+
+
+# ── 문법 ────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("template", "args", "kwargs", "expected"),
+    [
+        # 값 + 조사
+        ("{name:은} {item:을} 샀다", (), {"name": "철수", "item": "책"}, "철수는 책을 샀다"),
+        ("{:은} {:을} 샀습니다", ("영희", "사과"), {}, "영희는 사과를 샀습니다"),
+        ("{1:은} {0:을}", ("사과", "책"), {}, "책은 사과를"),
+        # 조사 표기는 pick, attach와 같다
+        ("{0:은/는} {0:는/은} {0:은(는)} {0:(은)는}", ("책",), {}, "책은 책은 책은 책은"),
+        ("{0:으로} {0:(으)로} {0:이라고} {0:(이)라고}", ("물",), {}, "물로 물로 물이라고 물이라고"),
+        ("{0:에서} {0:이에요/예요}", ("사과",), {}, "사과에서 사과예요"),
+        # 표준 포맷 스펙 + 조사
+        ("{price:,:을} 냈다", (), {"price": 12000}, "12,000을 냈다"),
+        ("{:.1f:이}", (2.04,), {}, "2.0이"),
+        ("{t:%Y:은}", (), {"t": datetime(2024, 5, 1)}, "2024는"),
+        ("{t:%H시 %M분:이} {t:%H:%M분:은}", (), {"t": Clock()}, "10시 30분이 10:30분은"),
+        ("[{:>4:은}] [{:가<3:을}]", ("책", "물"), {}, "[   책은] [물가가를]"),
+        # 값 없이 조사 자리만
+        ("<b>{}</b>{~:은} {}님{~:이}", ("사과", "책"), {}, "<b>사과</b>는 책님이"),
+        ("사과{~:은}", (), {}, "사과는"),
+        # 조사 없음
+        ("{} {n:,} {t:%H:%M}", ("책",), {"n": 1000, "t": time(9, 5)}, "책 1,000 09:05"),
+        ("본문뿐이다", (), {}, "본문뿐이다"),
+        ("", (), {}, ""),
+        # 변환, 속성·인덱스 접근, 자동 번호, 이스케이프
+        ("{!r:은} {!s:을} {!a:이}", ("책", 3, "x"), {}, "'책'은 3을 'x'가"),
+        ("{0.name:은} {user.name:을}", (User("철수"),), {"user": User("책")}, "철수는 책을"),
+        ("{a[0]:을} {a[1]:을} {d[k]:이}", (), {"a": ["책", 2], "d": {"k": "물"}}, "책을 2를 물이"),
+        ("{.name:은} {[1]:을}", (User("철수"), ["", "책"]), {}, "철수는 책을"),
+        ("{{{:은}}} {{name:은}}", ("책",), {}, "{책은} {name:은}"),
+        # 중첩 필드
+        ("{:>{}:은}|{:을}", ("책", 3, "물"), {}, "  책은|물을"),
+        ("{x:{fill}>{width}:은}", (), {"x": "책", "fill": "*", "width": 3}, "**책은"),
+        # 인자 이름이 메서드의 매개변수와 겹쳐도 된다
+        ("{self:은} {template:은}", (), {"self": "책", "template": "사과"}, "책은 사과는"),
+    ],
+)  # fmt: skip
+def test_grammar(
+    template: str, args: tuple[object, ...], kwargs: dict[str, object], expected: str
+) -> None:
+    assert ko.format(template, *args, **kwargs) == expected
+    assert eunneun.format(template, *args, **kwargs) == expected
+
+
+def test_notation_in_nfd() -> None:
+    for notation in ("은", "은/는", "(은)는", "은(는)"):
+        spec = unicodedata.normalize("NFD", notation)
+        assert spec != notation
+        assert ko.format(field(spec) + " " + field(spec, spec=">3"), "책", "사과") == "책은  사과는"
+
+
+# ── 스펙이 조사인가 ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "notation", ["야", "마", "가격", "은/", "은/는/을", "(은", "은()", "관/완"]
+)
+def test_spec_that_looks_like_josa_but_is_not(notation: str) -> None:
+    for template in (f"{{:{notation}}}", f"{{:>5:{notation}}}", f"{{~:{notation}}}"):
+        with pytest.raises(JosaNotationError) as caught:
+            ko.format(template, "책")
+        assert caught.value.josa == notation
+
+
+@pytest.mark.parametrize(
+    "spec",
+    # 한글 음절과 '/', '(', ')' 밖의 글자가 있거나 한글 음절이 없다
+    [
+        "가>5",
+        " 은",
+        "은 ",
+        "은,",
+        "은는3",
+        "이 아니라",
+        "ㄱ",
+        "/",
+        "()",
+        "/)",
+        ":",
+        "은:",
+        ",:",
+        "漢",
+    ],
+)
+def test_any_other_spec_is_a_standard_spec(spec: str) -> None:
+    for value in ("책", 3, datetime(2024, 5, 1)):
+        assert outcome(ko.format, f"{{:{spec}}}", value) == outcome(
+            str.format, f"{{:{spec}}}", value
+        )
+
+
+def test_time_spec_ending_with_hangul_after_a_colon_looks_like_josa() -> None:
+    # 마지막 콜론 뒤가 한글뿐이면 조사로 본다. %가 있으면 표준 스펙이다
+    assert ko.format("{:%H:%M분}", Clock()) == "10:30분"
+    assert ko.format("{:%H시:은}", Clock()) == "10시는"
+    with pytest.raises(JosaNotationError):
+        ko.format("{:%H:시}", Clock())
+
+
+def test_notation_error_comes_before_looking_up_the_value() -> None:
+    with pytest.raises(JosaNotationError):
+        ko.format("{missing:야}")
+
+
+# ── 조사 자리 {~:은} ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{~}",
+        "{~:}",
+        "{~!r}",
+        "{~!s:은}",
+        "{~:>5}",
+        "{~:,:은}",
+        "{~.name:은}",
+        "{~[0]:은}",
+        "{~:{x}}",
+    ],
+)
+def test_josa_site_takes_only_josa(template: str) -> None:
+    with pytest.raises(TemplateError, match="~"):
+        ko.format("책" + template, x="은", **{"~": "값"})
+
+
+def test_josa_site_does_not_use_the_arguments() -> None:
+    assert ko.format("책{~:은}", **{"~": "사과"}) == "책은"
+    # 자동 번호를 쓰지 않고, 직접 번호와 함께 써도 된다
+    assert ko.format("{}님{~:은} {}{~:을}", "책", "물") == "책님은 물을"
+    assert ko.format("{1}{~:은} {0}{~:을}", "책", "사과") == "사과는 책을"
+
+
+def test_name_that_starts_with_the_mark_is_an_ordinary_name() -> None:
+    assert ko.format("{~x:은}", **{"~x": "책"}) == "책은"
+    with pytest.raises(KeyError):
+        ko.format("{~x:은}")
+
+
+# ── 앞말은 조립된 글이다(S3) ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("template", "args", "expected"),
+    [
+        # 값이 비었거나 건너뛰는 글자뿐이면 그 앞의 글이 정한다
+        ("책{:은}", ("",), "책은"),
+        ("사과{:은}", ("",), "사과는"),
+        ("사과{:은}", ("!!",), "사과!!는"),
+        ("{} {:은}", ("책", "🍎"), "책 🍎은"),
+        ("책{:은}", ("(도서)",), "책(도서)은"),
+        # 앞의 글이 읽는 법을 정하기도 한다
+        ("MP{:은}", (3,), "MP3는"),
+        ("{}{:은}", (1, 0), "10은"),
+        ("{}{:은}", ("1", "000000000000"), "1000000000000는"),
+        ("({}){~:은}", ("책",), "(책)은"),
+        ("사과({}){~:은}", ("책",), "사과(책)는"),
+        # 먼저 붙인 조사도 조립된 글이다
+        ("{:에서}{~:은}", ("서울",), "서울에서는"),
+        # 읽을 것이 없다
+        ("{~:은}", (), "은(는)"),
+        ("{:은}", ("",), "은(는)"),
+        ("{:으로}", ("...",), "...(으)로"),
+        ("{:에서}", ("",), "에서"),
+    ],
+)
+def test_foreword_is_the_assembled_text(
+    template: str, args: tuple[object, ...], expected: str
+) -> None:
+    assert ko.format(template, *args) == expected
+
+
+def test_values_are_not_interpreted_again() -> None:
+    for value in ("{0:은}", "{~:은}", "}}", "은/는", "책{", "(은)는"):
+        assert ko.format("{0} {0:은}", value) == f"{value} {attach(value, '은/는')}"
+    # 스펙을 값으로 넘겨도 조사로 읽지 않는다
+    for spec in ("은", ",:을", "{~:은}"):
+        assert outcome(ko.format, "{0:{1}}", 1000, spec) == outcome(
+            str.format, "{0:{1}}", 1000, spec
+        )
+        assert outcome(ko.format, "{0:{1}}", 1000, spec)[0] is ValueError
+
+
+@pytest.mark.parametrize("template", ["{0:{1:은}}", "{0:>{~:은}}", "{0:{~}}", "{0:>{1:은}:을}"])
+def test_josa_in_a_nested_field(template: str) -> None:
+    with pytest.raises(TemplateError):
+        ko.format(template, "책", 5)
+
+
+# ── 대명사 불규칙(J5) ───────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"), [("나", "내가"), ("저", "제가"), ("너", "네가"), ("누구", "누가")]
+)
+def test_irregular_pronoun(word: str, expected: str) -> None:
+    for josa in ("이", "가", "이/가", "이(가)", "(이)가"):
+        assert ko.format(field(josa), word) == expected
+        assert ko.format(f"오늘 '{field(josa)} 간다", word) == f"오늘 '{expected} 간다"
+    assert ko.format("{0.name:이}", User(word)) == expected
+    assert ko.format("{:이}", unicodedata.normalize("NFD", word)) == expected
+    # 조사 자리만 적은 곳, 값이 정확히 대명사가 아닌 곳, 다른 조사에는 적용하지 않는다
+    assert ko.format("{}{~:이}", word) == word + "가"
+    assert ko.format(word + "{~:이}") == word + "가"
+    assert ko.format(word + "{:이}", "") == word + "가"
+    assert ko.format("{:이}", f"'{word}'") == f"'{word}'가"
+    assert ko.format("{!r:이}", word) == f"'{word}'가"
+    assert ko.format("{:>5:이}", word) == word.rjust(5) + "가"
+    assert ko.format("{:이라고}", word) == word + "라고"
+    assert ko.format("{:은}", word) == word + "는"
+    assert Eunneun(irregular=False).format("{:이}", word) == word + "가"
+
+
+# ── 값의 타입(I3, E6) ───────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("value", [None, True, False])
+def test_value_that_cannot_take_josa(value: object) -> None:
+    for template in ("{0:은}", "{0:에서}", "{0:>5:은}", "{0!s:은}", "{1.name:은}"):
+        with pytest.raises(ForewordTypeError, match=repr(value)):
+            ko.format(template, value, User(value))
+    # 조사를 적지 않으면 str.format과 같다
+    assert ko.format("{0} {0!r}", value) == f"{value} {value!r}"
+
+
+class Color(Enum):
+    RED = "빨강"
+
+    def __format__(self, spec: str) -> str:
+        return format(self.value, spec)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (3, "3은"),
+        (-2.5, "-2.5는"),
+        (Decimal("1.50"), "1.50은"),
+        (Fraction(1, 2), "1/2은(는)"),
+        (10**12, "1000000000000는"),
+        # 지연 번역 문자열처럼 str이 아닌 객체
+        (UserString("사과"), "사과는"),
+        (Color.RED, "빨강은"),
+        (["책", "사과"], "['책', '사과']는"),
+    ],
+    ids=repr,
+)
+def test_other_values_are_read_as_formatted(value: object, expected: str) -> None:
+    assert ko.format("{:은}", value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [float("nan"), float("-inf"), Decimal("NaN"), Decimal("Infinity"), 1e16, Decimal("1E+3")],
+    ids=repr,
+)
+def test_numbers_with_letters_are_not_read_as_english(value: float | Decimal) -> None:
+    asked: list[str] = []
+    for instance in (ko, Eunneun(resolver=asked.append, readings={"nan": "난"})):
+        assert instance.format("{:은}", value) == instance.attach(value, "은/는")
+        assert instance.format("{:은}", value) == f"{value}은(는)"
+        assert instance.format("오늘 {:>12:은}", value) == f"오늘 {str(value).rjust(12)}은(는)"
+    assert asked == []
+
+
+def test_number_is_read_as_formatted() -> None:
+    assert ko.format("{:,.0f:은}", 1e16) == "10,000,000,000,000,000은"
+    assert ko.format("{:%:은}", 0.5) == "50.000000%는"
+    assert ko.format("{:x:은}", 255) == attach("ff", "은/는")
+    # 문자열로 바꾸면 영어 낱말이다
+    assert ko.format("{!s:은}", float("nan")) == attach("nan", "은/는") == "nan은"
+
+
+# ── str.format과 같은 곳 ────────────────────────────────────────────────────
+
+
+def outcome(function: Any, *args: object, **kwargs: object) -> tuple[object, str]:
+    try:
+        return str, function(*args, **kwargs)
+    except Exception as error:
+        return type(error), str(error)
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        *("{0}{}", "{}{0}", "{:은}{0:은}", "{0:은}{:은}", "{3}", "{}{}{}{}", "{missing}", "{0[9]}"),
+        *("{0.missing}", "{", "}", "{0", "{0!", "{0!z}", "{0!rr}", "{0.}", "{0[]}", "{0[a]b}"),
+        *("{0:{1:{2}}}", "{0:{1:{2}}:은}", "{0:{", "{0:}}", "{9999999999999999999999}", "{ 0}"),
+        *("{.missing}", "{[0]}", "{[0]}{0}", "{0:{}}", "{:{0}}", "{１}", "{-1}", "{0:>{1}}"),
+    ],
+)
+def test_errors_of_str_format(template: str) -> None:
+    ours = outcome(ko.format, template, ["책"], 2, 3)
+    standard = outcome(str.format, template.replace(":은}", "}"), ["책"], 2, 3)
+    assert ours == standard
+
+
+@pytest.mark.parametrize(
+    ("template", "error"),
+    [("{name:은}", KeyError), ("{:은}", IndexError), ("{5:은}", IndexError), ("{:은", ValueError)],
+)
+def test_missing_arguments(template: str, error: type[Exception]) -> None:
+    with pytest.raises(error):
+        ko.format(template)
+
+
+def test_result_is_a_plain_string() -> None:
+    class Name(str):
+        __slots__ = ()
+
+    for template in ("{}", "{:은}", "{~:은}", "책"):
+        assert type(ko.format(Name(template), Name("책"))) is str
+
+
+def test_template_must_be_a_string() -> None:
+    for template in (None, b"{}", 3):
+        with pytest.raises(TypeError):
+            ko.format(template)  # type: ignore[arg-type]
+
+
+# ── 모를 때와 발음 주입. 어느 경로로 불러도 같다(U4, E16) ───────────────────
+
+UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
+
+
+def describe(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    return f"<{word}|{forms}|{judgment}>"
+
+
+@pytest.mark.parametrize("josa", ["은/는", "으로/로", "이라고/라고", "이/가", "에서"])
+@pytest.mark.parametrize(
+    "word", ["東京", "", "책", "물", "Google", "10kg", "type", "나", "공지 [책]"]
+)
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        *({"both_style": style} for style in ("은(는)", "(은)는", "는(은)", "(는)은", "은/는")),
+        {"on_unknown": "with_final"},
+        {"on_unknown": "without_final"},
+        {"on_unknown": "raise"},
+        {"on_unknown": describe},
+        {"estimate": False},
+        {"estimate": False, "on_unknown": "raise"},
+        {"irregular": False},
+        {"readings": {"東京": "도쿄", "google": "구그", "책": "북"}},
+        {"resolver": {"東京": "동경"}.get},
+        {"estimate": False, "resolver": {"Google": "구글", "東京": Final.RIEUL}.get},
+    ],
+    ids=str,
+)  # fmt: skip
+def test_same_result_on_every_path(options: dict[str, Any], word: str, josa: str) -> None:
+    instance = Eunneun(**options)
+    attached = outcome(instance.attach, word, josa)
+    assert outcome(instance.format, field(josa), word) == attached
+    assert outcome(instance.format, field(josa, spec="s"), word) == attached
+    kind, form = outcome(instance.pick, word, josa)
+    # 조사 자리에서는 조립된 글이 앞말이다
+    expected = word + form if kind is str else form
+    assert outcome(instance.format, "{}" + field(josa, "~"), word) == (kind, expected)
+
+
+def test_callback_receives_the_formatted_value() -> None:
+    calls: list[tuple[str, tuple[str, str, str], Judgment]] = []
+
+    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+        calls.append((word, forms, judgment))
+        return "?"
+
+    instance = Eunneun(on_unknown=on_unknown)
+    assert instance.format("오늘 {:>4:은} {}!{~:으로}", "東京", "漢字") == "오늘   東京? 漢字!?"
+    assert calls == [
+        ("  東京", ("은", "는", "은"), UNKNOWN),
+        ("오늘   東京? 漢字!", ("으로", "로", "로"), UNKNOWN),
+    ]
+
+
+def test_josa_site_passes_the_end_of_the_text() -> None:
+    words: list[str] = []
+
+    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+        words.append(word)
+        return forms[0]
+
+    instance = Eunneun(on_unknown=on_unknown)
+    text = "가" * LOOKBACK + "東京"
+    instance.format("{}{~:은}", text)
+    instance.format("{:은}", text)
+    assert words == [text[-LOOKBACK:], text]
+
+
+def test_error_carries_the_formatted_value_and_notation() -> None:
+    instance = Eunneun(on_unknown="raise")
+    with pytest.raises(UnknownForewordError) as caught:
+        instance.format("오늘 {:은}", "東京")
+    assert (caught.value.word, caught.value.josa) == ("東京", "은")
+    with pytest.raises(UnknownForewordError) as caught:
+        instance.format("<b>{}</b>{~:은/는}", "東京")
+    assert (caught.value.word, caught.value.josa) == ("<b>東京</b>", "은/는")
+
+
+def test_readings_and_resolver_see_the_assembled_text() -> None:
+    instance = Eunneun(readings={"Galaxy S24": "갤럭시 에스이십사", "東京": "도쿄"})
+    assert instance.format("{} S{:을}", "Galaxy", 24) == "Galaxy S24를"
+    assert instance.format("{}({}){~:은}", "東京", "수도") == "東京(수도)는"
+    chunks: list[str] = []
+    instance = Eunneun(resolver=chunks.append)
+    instance.format("오늘 東{:은}", "京")
+    instance.format("{}!{~:은}", "漢字")
+    instance.format("漢字{:은}", "")
+    # 읽을 것이 없으면 묻지 않는다
+    instance.format("{:은}{~:은}", "")
+    assert chunks == ["東京", "漢字", "漢字"]
+
+
+# ── 최적화 실행과 임포트 ────────────────────────────────────────────────────
+
+CHECKS = """
+import eunneun
+from eunneun import *
+checks = [
+    (ForewordTypeError, "{:은}", None),
+    (ForewordTypeError, "{:은}", True),
+    (JosaNotationError, "{:야}", "책"),
+    (TemplateError, "{~}", "책"),
+    (TemplateError, "{:{~:은}}", "책"),
+    (KeyError, "{name:은}", "책"),
+    (IndexError, "{1:은}", "책"),
+]
+for expected, template, value in checks:
+    try:
+        result = eunneun.format(template, value)
+    except expected:
+        continue
+    raise SystemExit(f"{expected.__name__}가 나지 않았다: {result!r}")
+print("ok")
+"""
+
+
+@pytest.mark.parametrize("flags", [[], ["-O"], ["-OO"]], ids=str)
+def test_same_errors_when_asserts_are_stripped(flags: list[str]) -> None:
+    result = subprocess.run(
+        [sys.executable, *flags, "-W", "error", "-X", "utf8", "-c", CHECKS],
+        capture_output=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "ok"

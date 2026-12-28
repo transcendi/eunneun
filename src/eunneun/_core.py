@@ -5,7 +5,8 @@ from __future__ import annotations
 from ._dictionary import ReadingTable, verdict_from
 from ._errors import ForewordTypeError, UnknownForewordError
 from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
-from ._reading import last_chunk, read
+from ._reading import REACH, last_chunk, read
+from ._skipping import LOOKBACK
 from ._types import FINALS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verdict
 
 TYPE_CHECKING = False
@@ -127,8 +128,50 @@ class Eunneun:
         text = _number_to_text(word)
         return _to_judgment(text, self._judge(text, reading, _is_not_a_number(text)))
 
+    def format(self, template: str, /, *args: object, **kwargs: object) -> str:
+        """`str.format` 문법의 포맷 문자열을 채우고 조사를 붙인다.
+
+        - `{name:은}`: 값을 넣고 조사를 붙인다. 표준 포맷 스펙이 있으면 그 뒤에 적는다
+          (`{price:,:을}`).
+        - `{~:은}`: 값 없이 조사만 붙인다. 값과 조사 사이에 글자가 있을 때 쓴다
+          (`<b>{name}</b>{~:은}`).
+
+        조사는 값이 아니라 그 자리까지 조립된 글에 맞춘다. 조사를 적지 않은 필드는 `str.format`과
+        같다. 앞말을 읽지 못하면 `on_unknown` 콜백과 `UnknownForewordError`는 포맷한 값을 앞말로
+        받고, `{~:은}`에서는 조립된 글의 끝부분을 받는다.
+
+        포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다. 믿을 수 없는 곳에서 받은 문자열을
+        포맷 문자열로 쓰지 않는다.
+        """
+        from ._format import render
+
+        reach = REACH if self._readings is None else max(REACH, self._readings.reach)
+        return render(template, args, kwargs, self._attach_to_text, reach)
+
+    def _attach_to_text(self, before: str, josa: Josa, text: str | None, value: object) -> str:
+        """조립된 글 `before`에 이어 붙일 글. `text`는 `value`를 포맷한 글이다.
+
+        값이 없는 조사 자리(`text`가 None)면 조사만, 아니면 포맷한 값과 조사다. 판정은 조립된 글로
+        하고, 모를 때 콜백과 예외에는 포맷한 값이나 조립된 글의 끝부분을 앞말로 넘긴다.
+        """
+        if text is None:
+            return self._choose(before, josa, None, foreword=before[-LOOKBACK:])
+        if josa.is_subject and self._irregular:
+            irregular = irregular_subject(text)
+            if irregular is not None:
+                return irregular
+        # attach가 글자로 읽지 않는 수는 여기에서도 읽지 않는다. 포맷한 글에 글자가 없으면
+        # (`{x:,.0f}`) 읽는다
+        unreadable = (
+            not isinstance(value, str)
+            and _is_not_a_number(text)
+            and _is_number(value)
+            and _is_not_a_number(str(value))
+        )
+        return text + self._choose(before + text, josa, None, unreadable, text)
+
     def _judge(self, word: str, reading: Reading | None, unreadable: bool = False) -> Verdict:
-        """세 공개 함수가 함께 쓰는 판정. 순서는 reading → readings → 읽기 → resolver다.
+        """공개 함수들이 함께 쓰는 판정. 순서는 reading → readings → 읽기 → resolver다.
 
         `unreadable`은 수로 받은 앞말이 `nan`, `inf`, 지수 표기일 때 참이다. 글자로 읽지 않는다.
         """
@@ -152,14 +195,20 @@ class Eunneun:
         return verdict[0] != UNKNOWN and (self._estimate or verdict[1] is not Grade.ESTIMATED)
 
     def _choose(
-        self, word: str, josa: Josa, reading: Reading | None, unreadable: bool = False
+        self,
+        word: str,
+        josa: Josa,
+        reading: Reading | None,
+        unreadable: bool = False,
+        foreword: str | None = None,
     ) -> str:
+        """`word`에 맞는 조사. `foreword`는 모를 때 콜백과 예외에 넘길 앞말이고 없으면 `word`다."""
         if josa.invariant:
             return josa.with_final
         verdict = self._judge(word, reading, unreadable)
         if self._is_usable(verdict):
             return josa.forms[verdict[0]]
-        return self._choose_unknown(word, josa, verdict)
+        return self._choose_unknown(word if foreword is None else foreword, josa, verdict)
 
     def _choose_unknown(self, word: str, josa: Josa, verdict: Verdict) -> str:
         action = self._on_unknown
@@ -194,14 +243,18 @@ def _is_not_a_number(text: str) -> bool:
     return not text.isascii() or any(char.isalpha() for char in text)
 
 
-def _number_to_text(word: object) -> str:
-    """문자열이 아닌 앞말을 문자열로 바꾼다. 수가 아니면 `ForewordTypeError`."""
-    if isinstance(word, (int, float)) and not isinstance(word, bool):
-        return str(word)
+def _is_number(value: object) -> bool:
+    if isinstance(value, (int, float)):
+        return not isinstance(value, bool)
     # 이 둘은 불러오는 데 시간이 걸려서 필요할 때만 불러온다
     from decimal import Decimal
     from fractions import Fraction
 
-    if isinstance(word, (Decimal, Fraction)):
+    return isinstance(value, (Decimal, Fraction))
+
+
+def _number_to_text(word: object) -> str:
+    """문자열이 아닌 앞말을 문자열로 바꾼다. 수가 아니면 `ForewordTypeError`."""
+    if _is_number(word):
         return str(word)
     raise ForewordTypeError(f"앞말은 문자열이나 수여야 한다: {type(word).__name__} 값 {word!r}")

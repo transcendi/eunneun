@@ -6,15 +6,31 @@ import sys
 import pytest
 
 HEAVY = ("dataclasses", "decimal", "fractions", "inspect", "typing", "re", "importlib.resources")
+# 문장 포맷에만 쓰므로 처음 format을 부를 때 불러온다
+LAZY = ("string", "eunneun._format")
 CALLS = "eunneun.attach('책', '은/는'), eunneun.pick(3, ('은', '는')), eunneun.judge('나')"
 
 
 @pytest.mark.parametrize("statement", ["pass", CALLS], ids=["import", "call"])
 def test_import_does_not_load_heavy_modules(statement: str) -> None:
     # pytest 프로세스에는 이미 불려 있으므로 새 프로세스에서 본다
-    code = f"import sys, eunneun; {statement}; print([m for m in {HEAVY!r} if m in sys.modules])"
+    modules = HEAVY + LAZY
+    code = f"import sys, eunneun; {statement}; print([m for m in {modules!r} if m in sys.modules])"
     result = subprocess.run(
         [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
+
+
+def test_format_does_not_load_what_it_does_not_need() -> None:
+    code = (
+        "import sys, eunneun; eunneun.format('{:은} {:,:을}', '책', 3); "
+        "print([m for m in ('dataclasses', 'decimal', 'fractions', 'inspect', 'typing') "
+        "if m in sys.modules])"
+    )
+    result = subprocess.run(
+        [sys.executable, "-W", "error", "-X", "utf8", "-c", code], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"

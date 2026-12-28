@@ -32,6 +32,9 @@ _HANGUL: tuple[Verdict, ...] = (
 _ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 # 풀지 않는 글자의 분해 종류. 위·아래 첨자(5²)와 분수(½)는 풀면 읽는 법이 달라진다
 _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
+# 읽는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라서 읽어도 결과가 같다. 읽을 자리를 찾아
+# LOOKBACK까지 되돌아보고, 거기서 끝 덩어리를 찾아 다시 그만큼 되돌아본다
+REACH = 2 * LOOKBACK
 # 닫는 따옴표 → 여는 따옴표
 _QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 끝 덩어리를 끊는 ASCII 글자
