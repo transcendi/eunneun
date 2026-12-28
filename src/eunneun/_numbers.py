@@ -6,7 +6,7 @@ from unicodedata import category
 
 from ._english import read_after_letters
 from ._hangul import hangul_batchim, is_jamo
-from ._skipping import MAX_NUMBER, is_silent
+from ._skipping import MAX_NUMBER, find_entity, is_silent
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -227,6 +227,8 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
     lead, gap = _split_gap(before)
     if gap.count("^") == 1:
         return UNREADABLE  # 지수와 첨자(x^2). 둘이면 웃는 표정(^^)이다
+    if before[len(lead) : len(lead) + 1] == ";" and find_entity(before, len(lead), 0)[0] >= 0:
+        return UNREADABLE  # 무엇인지 모르는 엔티티(caf&eacute; 3). 앞의 글자를 알 수 없다
     last, marks = lead[-1:], gap.strip()
     if last.isdigit():
         if last in DIGITS and gap in (".", ",", "-") and gap in before[len(lead) :]:

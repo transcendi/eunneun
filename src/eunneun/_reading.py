@@ -75,7 +75,7 @@ def last_chunk(word: str, end: int) -> str:
         return ""
     start, floor = end - 1, max(end - LOOKBACK, 0)
     while start > floor and not _breaks_chunk(word[start - 1]):
-        if word[start - 1] == ";" and find_entity(word, start - 1, 0)[1]:
+        if word[start - 1] == ";" and is_silent(find_entity(word, start - 1, 0)[1]):
             break  # 엔티티로 적은 따옴표와 공백(`&quot;東京&quot;`)
         start -= 1
     if start and start == floor:
@@ -210,7 +210,10 @@ def _expand(text: str) -> str:
 
 
 def _expand_entities(text: str) -> str:
-    """건너뛰는 HTML 엔티티를 그것이 뜻하는 글자로 바꾼 글(`5&nbsp;km` → `5 km`). 판정에만 쓴다."""
+    """건너뛰거나 통화 기호를 뜻하는 HTML 엔티티를 그 글자로 바꾼 글. 판정에만 쓴다.
+
+    `5&nbsp;km`는 `5 km`, `&pound;50`은 `£50`이 된다. 그 밖의 엔티티(`&eacute;`)는 그대로 둔다.
+    """
     close = text.find(";")
     while close >= 0:
         opening, meaning = find_entity(text, close, 0)

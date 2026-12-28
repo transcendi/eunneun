@@ -604,6 +604,49 @@ def test_label_with_a_colon_before_a_number() -> None:
     assert format("Q1: {:은}", 100) == "Q1: 100은"
 
 
+CURRENCY_ENTITIES = [
+    *(("&pound;", "£"), ("&euro;", "€"), ("&yen;", "¥"), ("&dollar;", "$"), ("&#36;", "$")),
+    *(("&#8361;", "₩"), ("&#x20A9;", "₩"), ("&#8364;", "€"), ("&#xffe6;", "￦"), ("&#8377;", "₹")),
+]
+
+
+@pytest.mark.parametrize(("entity", "symbol"), CURRENCY_ENTITIES)
+@pytest.mark.parametrize(
+    "form",
+    [
+        *("{}100", "{} 1,000", "<b>{}</b>100", "{}-100", "가격 {}5.50", "({}100)", "{}10m"),
+        *("100{}", "1,000 {}", "<b>100</b>{}", "US{}", "{}", "사과 {}", "{}책", "공지{}[사과]"),
+    ],
+)
+def test_currency_entity_is_read_like_its_symbol(form: str, entity: str, symbol: str) -> None:
+    assert judge(form.replace("{}", entity)) == judge(form.replace("{}", symbol))
+
+
+def test_currency_entities_before_a_number() -> None:
+    assert attach("&pound;50", "은/는") == "&pound;50는"
+    assert attach("&#8361;1,000", "은/는") == "&#8361;1,000은"
+    assert judge("50&cent;") == certain("센트")
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("&curren;100", "caf&eacute;3", "caf&eacute; 3", "&Omega; 3", "&unknown;3", "A&amp;3"),
+        *("<b>&alpha;</b> 3", "&#233; 3", "&#44032;3"),
+    ],
+)
+def test_number_after_an_unknown_entity_is_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [("AT&T; 3", "AT&T, 3"), ("책; 3", "책, 3"), ("&; 3", "3"), ("&amp;책 3", "책 3")],
+)
+def test_number_after_a_semicolon_that_is_not_an_entity(word: str, same: str) -> None:
+    assert judge(word) == judge(same) != UNKNOWN
+
+
 def test_josa_after_a_unit() -> None:
     assert attach("10kg", "으로/로") == "10kg으로"
     assert attach("100%", "이에요/예요") == "100%예요"

@@ -76,6 +76,8 @@ _SILENT_ENTITIES = {
     **{"hellip": "…", "middot": "·", "bull": "•", "ndash": "–", "mdash": "—"},
     **{"copy": "©", "reg": "®", "trade": "™"},
 }
+# 통화 기호를 뜻하는 이름 있는 엔티티. 건너뛰지 않지만 기호를 직접 적은 것처럼 읽는다
+_CURRENCY_ENTITIES = {"cent": "¢", "dollar": "$", "euro": "€", "pound": "£", "yen": "¥"}
 
 # 읽을 자리가 없다. 읽을 것이 없거나 상한을 넘었다
 _NOWHERE = (0, 0)
@@ -158,7 +160,7 @@ def find_end(word: str) -> tuple[int, int]:
                 if char == ";" and word[end - 2 : end - 1].isascii():
                     entity, meaning = find_entity(word, end - 1, start)
                     if entity >= 0:
-                        if not meaning:
+                        if not is_silent(meaning):
                             # 소리 나거나 무엇인지 모르는 엔티티. 남겨 두고 읽지 않는다
                             return _NOWHERE if unsure else (start, end)
                         end = entity
@@ -262,8 +264,8 @@ def _is_link(word: str, text: int, opening: int, close: int, blanks: dict[int, i
 def find_entity(word: str, close: int, start: int) -> tuple[int, str]:
     """`word[close]`의 `;`로 끝나는 HTML 엔티티의 (`&`의 자리, 뜻하는 글자).
 
-    `start`보다 앞은 보지 않는다. 엔티티의 꼴이 아니면(`AT&T;`) 자리가 -1이다. 소리 나거나 무엇인지
-    모르는 엔티티(`&eacute;`, `&amp;`)면 글자가 빈 문자열이다.
+    `start`보다 앞은 보지 않는다. 엔티티의 꼴이 아니면(`AT&T;`) 자리가 -1이다. 글자는 건너뛰는
+    글자와 통화 기호만 알려 준다. 그 밖의 엔티티(`&eacute;`, `&amp;`)면 빈 문자열이다.
     """
     opening = word.rfind("&", max(start, close - MAX_ENTITY), close)
     if opening < 0:
@@ -271,11 +273,11 @@ def find_entity(word: str, close: int, start: int) -> tuple[int, str]:
     name = word[opening + 1 : close]
     if name[:1] == "#":
         code = _entity_code(name[1:])
-        return (opening, _silent_char(code)) if code >= 0 else (-1, "")
+        return (opening, _known_char(code)) if code >= 0 else (-1, "")
     # 한 글자 이름은 없다. `R&D;`는 약어다
     if len(name) < 2 or not (name.isascii() and name.isalnum() and name[0].isalpha()):
         return -1, ""
-    return opening, _SILENT_ENTITIES.get(name, "")
+    return opening, _SILENT_ENTITIES.get(name) or _CURRENCY_ENTITIES.get(name, "")
 
 
 def _entity_code(digits: str) -> int:
@@ -289,14 +291,16 @@ def _entity_code(digits: str) -> int:
         return -1
 
 
-def _silent_char(code: int) -> str:
-    """코드포인트의 글자가 건너뛰는 글자이면 그 글자, 아니면 빈 문자열.
+def _known_char(code: int) -> str:
+    """코드포인트의 글자가 건너뛰는 글자나 통화 기호이면 그 글자, 아니면 빈 문자열.
 
     짝을 찾아야 하는 여는 괄호와, 브라우저가 다른 글자로 바꾸는 코드(0, 0x80 ~ 0x9F)도 뺀다.
     """
     if not 0 < code < 0x80 and not 0xA0 <= code <= 0x10FFFF:
         return ""
     char = chr(code)
+    if category(char) == "Sc":
+        return char
     return char if is_silent(char) and char not in _OPENING and char != "<" else ""
 
 
