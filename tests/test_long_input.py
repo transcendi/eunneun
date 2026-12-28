@@ -271,6 +271,7 @@ def test_nothing_is_read_when_the_text_before_it_was_cut(word: str) -> None:
 
 def test_greater_than_sign_in_a_long_text_is_not_a_tag() -> None:
     assert judge("가 " * LOOKBACK + "5 > 3") == judge("5 > 3")
+    assert judge("가 " * LOOKBACK + "사과>3") == judge("사과>3")
 
 
 def test_tags_in_a_long_text_do_not_make_reading_slow() -> None:

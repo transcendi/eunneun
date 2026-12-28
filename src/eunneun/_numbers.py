@@ -491,7 +491,7 @@ def _is_emphasis(word: str, start: int, at: int, end: int, mark: str) -> bool:
     # 단위와 닫는 짝 사이에는 태그만 낄 수 있다(**<b>km</b>**)
     inside, found, rest = word[end : end + LOOKBACK].partition(mark)
     is_closed = found and (not inside or (inside[0] == "<" and inside[-1] == ">"))
-    if is_closed and rest[:1] not in ("*", "(", "[") and word[at:end].split() == [word[at:end]]:
+    if is_closed and rest[:1] != "*" and word[at:end].split() == [word[at:end]]:
         return _may_open(word, start, at)
     if at <= start or word[at - 1].isspace():
         return False
