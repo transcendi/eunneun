@@ -470,7 +470,7 @@ eunneun._errors.TemplateError: attribute_access=False이면 필드에 속성이�
 
 | 예외 | 언제 |
 |---|---|
-| `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기 |
+| `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기, 순서를 뒤집은 튜플 |
 | `WordTypeError` (`TypeError`) | 앞말이 문자열도 수도 아님 |
 | `ReadingError` (`ValueError`) | 준 발음이 한글로 끝나지 않음 |
 | `TemplateError` (`ValueError`) | 포맷 문자열에 조사를 잘못 적음 |

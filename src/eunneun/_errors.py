@@ -29,7 +29,7 @@ class EunneunError(Exception):
 
 
 class JosaNotationError(EunneunError, ValueError):
-    """알아볼 수 없는 조사 표기. `josa`에 입력이 들어 있다."""
+    """알아볼 수 없는 조사 표기나 순서를 뒤집은 튜플. `josa`에 입력이 들어 있다."""
 
     # 기본값은 pickle이 메시지만으로 예외를 다시 만들 수 있게 하려고 둔다
     def __init__(self, message: str, josa: object = None) -> None:
