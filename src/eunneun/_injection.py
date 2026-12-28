@@ -7,7 +7,7 @@ from unicodedata import category, normalize
 from ._errors import ReadingError, describe, shorten
 from ._hangul import hangul_batchim, is_jamo
 from ._reading import read
-from ._skipping import LOOKBACK
+from ._skipping import LOOKBACK, MAX_NUMBER
 from ._types import BATCHIMS, UNKNOWN, Batchim, Grade, Source, Verdict
 
 TYPE_CHECKING = False
@@ -96,9 +96,21 @@ class ReadingTable:
             key = word[start:end]
             found = self._exact.get(key) or self._folded.get(key.lower())
             # 경계를 보는 것이 사전을 찾는 것보다 느리다
-            if found is not None and (not start or _is_boundary(word, start)):
+            if found is not None and (
+                not start
+                or (_is_boundary(word, start) and not self._is_other_unit(word, start, key))
+            ):
                 return found
         return None
+
+    def _is_other_unit(self, word: str, start: int, key: str) -> bool:
+        """숫자 바로 뒤의 한 글자가 등록한 키와 대소문자가 다른가. `5g`와 `5G`는 다른 말이다."""
+        return (
+            word[start - 1].isdecimal()
+            and key not in self._folded
+            and key not in self._exact
+            and len(normalize("NFC", key)) == 1
+        )
 
 
 def _check_key(word: object) -> None:
@@ -119,9 +131,9 @@ def _check_key(word: object) -> None:
 def _is_boundary(word: str, start: int) -> bool:
     """`word[start]`의 앞이 낱말 경계인가.
 
-    글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이(`삼성Galaxy`), 숫자와 그 뒤의
-    글자 사이(`10kg`)도 경계다. 영문과 그 뒤의 숫자 사이는 경계가 아니고(`MP3`의 `3`), 수의 중간도
-    아니다(`2.7`의 `7`).
+    글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이(`삼성Galaxy`), 수와 그 뒤의
+    단위 사이(`10kg`)도 경계다. 영문과 숫자가 섞인 이름의 안(`MP3`의 `3`, `M2M`의 끝 `M`)과 수의
+    중간(`2.7`의 `7`)은 경계가 아니다.
     """
     before, after = letter_at(word, start - 1), letter_at(word, start)
     if not (before and after):
@@ -131,9 +143,20 @@ def _is_boundary(word: str, start: int) -> bool:
             and word[start - 1] in _NUMBER_SEPARATORS
             and word[start - 2].isdecimal()
         )
-    if before.isdecimal():
-        return after.isalpha()
+    if before.isdecimal() and after.isalpha() and not _is_hangul(after):
+        return _is_number(word, start)
     return _is_hangul(before) != _is_hangul(after)
+
+
+def _is_number(word: str, end: int) -> bool:
+    """`end`에서 끝나는 숫자가 수인가. 앞에 영문이 붙어 있으면(`MP3`) 이름의 일부다."""
+    start, floor = end, max(end - MAX_NUMBER, 0)
+    while start > floor and word[start - 1].isdecimal():
+        start -= 1
+    if start and start == floor:
+        return False  # 수로 읽는 길이의 상한을 넘었다
+    before = letter_at(word, start - 1)
+    return not before or _is_hangul(before)
 
 
 def letter_at(text: str, index: int) -> str:
