@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ._dictionary import ReadingTable, letter_at, verdict_from
 from ._errors import UnknownWordError, WordTypeError
-from ._josa import BOTH_STYLES, Josa, irregular_subject, resolve_josa
+from ._josa import BOTH_STYLES, Josa, JosaForms, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
 from ._skipping import LOOKBACK
 from ._types import BATCHIMS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verdict
@@ -33,8 +33,8 @@ class Eunneun:
     - `irregular`: 거짓이면 `내가`·`제가`·`네가`·`누가`로 바꾸지 않는다.
     - `on_unknown`: 앞말을 읽지 못했을 때의 동작. `"both"`(두 형태를 함께),
       `"with_batchim"`(받침형), `"without_batchim"`(무받침형), `"raise"`(`UnknownWordError`)나
-      콜백이다. 콜백은 앞말, 조사의 세 형태 `(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)`, 판정을 받아 붙일
-      문자열을 돌려준다.
+      콜백이다. 콜백은 앞말, 조사의 형태(`JosaForms`), 판정을 받아 붙일 문자열을 돌려준다.
+      `forms.both`를 돌려주면 `"both"`와 같다.
     - `both_style`: 두 형태를 함께 적는 형식.
     - `readings`: 낱말 → 발음 사전. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀
       자리에 맞춘다. 값은 한글로 끝나는 문자열이나 `Batchim`이다.
@@ -210,7 +210,8 @@ class Eunneun:
         action = self._on_unknown
         if callable(action):
             without_batchim, after_rieul, with_batchim = josa.forms
-            forms = (with_batchim, without_batchim, after_rieul)
+            both = josa.both[self._both_style]
+            forms = JosaForms(with_batchim, without_batchim, after_rieul, both)
             return _checked_form(action(word, forms, _to_judgment(word, verdict)))
         if action == "both":
             return josa.both[self._both_style]

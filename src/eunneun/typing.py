@@ -8,6 +8,7 @@ from decimal import Decimal
 from fractions import Fraction
 from typing import Literal, TypeAlias
 
+from ._josa import JosaForms
 from ._types import Batchim, Judgment
 
 __all__ = [
@@ -79,8 +80,8 @@ BothStyle: TypeAlias = Literal["은(는)", "(은)는", "는(은)", "(는)은", "
 UnknownAction: TypeAlias = Literal["both", "with_batchim", "without_batchim", "raise"]
 """앞말을 읽지 못했을 때의 동작. 콜백은 `UnknownCallback`이다."""
 
-UnknownCallback: TypeAlias = Callable[[str, tuple[str, str, str], Judgment], str]
-"""(앞말, (받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정) → 붙일 문자열."""
+UnknownCallback: TypeAlias = Callable[[str, JosaForms, Judgment], str]
+"""(앞말, 조사의 형태, 판정) → 붙일 문자열."""
 
 Resolver: TypeAlias = Callable[[str], Reading | None]
 """끝 덩어리 → 발음. 모르면 None."""

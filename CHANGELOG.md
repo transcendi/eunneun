@@ -71,7 +71,8 @@
 ### 모를 때와 발음 주입
 
 - 모를 때의 동작: `on_unknown`(`"both"`, `"with_batchim"`, `"without_batchim"`, `"raise"`, 콜백)과 병기 형식
-  `both_style`. 기본은 `은(는)`, `(으)로`다.
+  `both_style`. 기본은 `은(는)`, `(으)로`다. 콜백은 앞말, 조사의 형태를 담은 `JosaForms`(`with_batchim`,
+  `without_batchim`, `after_rieul`, `both`), 판정을 받는다. `forms.both`는 `both_style`을 따른 병기 표기다.
 - 발음 주입: 호출할 때 주는 `reading`, 인스턴스의 `readings` 사전과 `resolver` 콜백. `readings`의 키는 여러
   낱말이어도 되고(`Galaxy S24`), 앞뒤의 공백이나 끝의 문장부호·괄호가 든 키는 `ReadingError`다. `resolver`는
   끝의 문장부호와 괄호를 뺀 마지막 낱말을 받는다.

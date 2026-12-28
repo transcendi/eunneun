@@ -1,5 +1,7 @@
 """앞말을 읽지 못했을 때의 동작(U1, U2, U4)."""
 
+import copy
+import pickle
 from typing import get_args
 
 import pytest
@@ -8,6 +10,7 @@ from eunneun import (
     Batchim,
     Eunneun,
     Grade,
+    JosaForms,
     Judgment,
     Source,
     UnknownWordError,
@@ -16,7 +19,7 @@ from eunneun import (
 )
 from eunneun._core import _UNKNOWN_ACTIONS  # pyright: ignore[reportPrivateUsage]
 from eunneun._josa import BOTH_STYLES
-from eunneun.typing import BothStyle, UnknownAction
+from eunneun.typing import BothStyle, CommonJosa, UnknownAction
 
 UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
@@ -73,24 +76,52 @@ def test_raise() -> None:
 
 
 def test_callback_receives_word_forms_and_judgment() -> None:
-    calls: list[tuple[str, tuple[str, str, str], Judgment]] = []
+    calls: list[tuple[str, JosaForms, Judgment]] = []
 
-    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
         calls.append((word, forms, judgment))
-        return " 쪽" + forms[0]
+        return " 쪽" + forms.with_batchim
 
     ko = Eunneun(on_unknown=on_unknown)
     assert ko.pick("삼성 東京", "으로/로") == " 쪽으로"
     assert ko.attach("삼성 東京", "으로/로") == "삼성 東京 쪽으로"
-    # 앞말은 전체이고 형태는 (받침 뒤, 받침 없는 말 뒤, ㄹ 뒤) 순서다
-    assert calls == [("삼성 東京", ("으로", "로", "로"), UNKNOWN)] * 2
+    # 앞말은 전체다
+    forms = JosaForms(with_batchim="으로", without_batchim="로", after_rieul="로", both="(으)로")
+    assert calls == [("삼성 東京", forms, UNKNOWN)] * 2
+    assert isinstance(calls[0][1], JosaForms)
     assert ko.attach("책", "은/는") == "책은"
     assert ko.attach("東京", "에서") == "東京에서"
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("both_style", BOTH_STYLES)
+def test_callback_can_return_what_is_written_by_default(both_style: BothStyle) -> None:
+    # 로그만 남기고 forms.both를 돌려주면 콜백이 없을 때와 같다
+    default = Eunneun(both_style=both_style)
+    ko = Eunneun(both_style=both_style, on_unknown=lambda word, forms, judgment: forms.both)
+    pairs = [*get_args(CommonJosa), "은커녕", "으로부터", ("관", "완"), "에서"]
+    for josa in pairs:
+        for word in ("東京", "", "<b>東京</b>"):
+            assert ko.pick(word, josa) == default.pick(word, josa)
+            assert ko.attach(word, josa) == default.attach(word, josa)
+        if isinstance(josa, str):
+            template = "{:" + josa + "} {~:" + josa + "}"
+            assert ko.format(template, "東京") == default.format(template, "東京")
+
+
+def test_forms_are_a_named_tuple() -> None:
+    forms = JosaForms("은", "는", "은", "은(는)")
+    assert forms._fields == ("with_batchim", "without_batchim", "after_rieul", "both")
+    assert repr(forms) == (
+        "JosaForms(with_batchim='은', without_batchim='는', after_rieul='은', both='은(는)')"
+    )
+    assert copy.copy(forms) == forms == pickle.loads(pickle.dumps(forms))
+    with pytest.raises(AttributeError):
+        forms.memo = ""  # type: ignore[attr-defined]
+
+
 def test_callback_exception_is_not_caught() -> None:
-    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
         raise LookupError(word)
 
     with pytest.raises(LookupError, match="東京"):

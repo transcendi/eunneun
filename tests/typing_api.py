@@ -12,7 +12,7 @@ from fractions import Fraction
 from typing_extensions import assert_type
 
 import eunneun
-from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, judge, pick
+from eunneun import Batchim, Eunneun, Grade, JosaForms, Judgment, Source, attach, judge, pick
 from eunneun.typing import (
     BothStyle,
     CommonJosa,
@@ -100,7 +100,16 @@ eunneun.format(template="책")  # type: ignore[call-arg]
 
 
 # 설정
-def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
+    assert_type(forms.with_batchim, str)
+    assert_type(forms.without_batchim, str)
+    assert_type(forms.after_rieul, str)
+    assert_type(forms.both, str)
+    _ = forms.last  # type: ignore[attr-defined]
+    return forms.both
+
+
+def on_unknown_with_a_tuple(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
     return forms[0]
 
 
@@ -116,6 +125,7 @@ ko = Eunneun(
     readings={"google": "구글", "slack": Batchim.OTHER},
     resolver=resolver,
 )
+Eunneun(on_unknown=on_unknown_with_a_tuple)  # type: ignore[arg-type]
 assert_type(ko.pick("책", "은/는"), str)
 assert_type(ko.attach("책", "은/는"), str)
 assert_type(ko.judge("책"), Judgment)

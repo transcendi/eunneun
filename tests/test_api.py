@@ -17,6 +17,7 @@ def test_public_names() -> None:
         "Eunneun",
         "EunneunError",
         "Grade",
+        "JosaForms",
         "JosaNotationError",
         "Judgment",
         "ReadingError",

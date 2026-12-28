@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import namedtuple
 from functools import lru_cache
 from unicodedata import normalize
 
@@ -12,7 +13,7 @@ from ._types import NONE, OTHER
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import NoReturn, TypeAlias, TypeGuard
+    from typing import NamedTuple, NoReturn, TypeAlias, TypeGuard
 
 # (받침형, 무받침형)
 Pair: TypeAlias = "tuple[str, str]"
@@ -145,6 +146,31 @@ AMBIGUOUS_FORMS = {
 }
 # '에' + '요'가 아니라 '이에요/예요'를 잘못 적었을 가능성이 큰 첫 두 음절
 MISTAKEN_PREFIXES = ("에요", "에여", "에용")
+
+
+if TYPE_CHECKING:
+
+    class _Forms(NamedTuple):
+        """`JosaForms`의 필드."""
+
+        with_batchim: str
+        """받침 뒤에 오는 형태(`은`, `으로`)."""
+        without_batchim: str
+        """받침 없는 말 뒤에 오는 형태(`는`, `로`)."""
+        after_rieul: str
+        """ㄹ 받침 뒤에 오는 형태(`은`, `로`)."""
+        both: str
+        """두 형태를 함께 적은 표기(`은(는)`, `(으)로`). 인스턴스의 `both_style`을 따른다."""
+
+else:
+    # 임포트 시간 때문에 실행할 때는 typing.NamedTuple을 쓰지 않는다
+    _Forms = namedtuple("_Forms", ("with_batchim", "without_batchim", "after_rieul", "both"))
+
+
+class JosaForms(_Forms):
+    """조사의 형태. `on_unknown` 콜백이 두 번째 인자로 받는다."""
+
+    __slots__ = ()
 
 
 class Josa:

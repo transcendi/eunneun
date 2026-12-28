@@ -2,7 +2,18 @@
 
 import pytest
 
-from eunneun import Batchim, Eunneun, Grade, Judgment, ReadingError, Source, attach, judge, pick
+from eunneun import (
+    Batchim,
+    Eunneun,
+    Grade,
+    JosaForms,
+    Judgment,
+    ReadingError,
+    Source,
+    attach,
+    judge,
+    pick,
+)
 
 BAD_READINGS = ["", "google", "구글!", "구글 ", "ㄱ", "\u11a8", "3", Batchim.UNKNOWN, 3, b"x", True]
 
@@ -328,9 +339,9 @@ def test_estimates_can_be_treated_as_unknown() -> None:
 def test_on_unknown_receives_the_estimate_when_estimates_are_off() -> None:
     judgments: list[Judgment] = []
 
-    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
         judgments.append(judgment)
-        return forms[0]
+        return forms.with_batchim
 
     assert Eunneun(estimate=False, on_unknown=on_unknown).attach("C#", "은/는") == "C#은"
     assert judgments == [Judgment(Batchim.OTHER, Grade.ESTIMATED, Source.ALNUM)]

@@ -183,7 +183,7 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 | `"both"` (기본) | 두 형태를 함께 적는다. `은(는)`, `(으)로` |
 | `"with_batchim"`, `"without_batchim"` | 받침형이나 무받침형으로 고정한다 |
 | `"raise"` | `UnknownWordError`를 낸다 |
-| 콜백 | 앞말, 세 형태(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정을 받아 붙일 문자열을 돌려준다 |
+| 콜백 | 앞말, 조사의 형태(`JosaForms`), 판정을 받아 붙일 문자열을 돌려준다 |
 
 `both_style`은 `"은(는)"`, `"(은)는"`, `"는(은)"`, `"(는)은"`, `"은/는"` 중 하나다.
 
@@ -192,7 +192,23 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 '東京으로/로'
 >>> Eunneun(on_unknown="without_batchim").attach("東京", "은/는")
 '東京는'
->>> Eunneun(on_unknown=lambda word, forms, judgment: f" 쪽{forms[0]}").attach("東京", "으로/로")
+
+```
+
+콜백이 받는 `JosaForms`의 필드는 `with_batchim`(받침 뒤), `without_batchim`(받침 없는 말 뒤), `after_rieul`(ㄹ 받침 뒤),
+`both`(두 형태를 함께 적은 표기)다. `forms.both`를 돌려주면 콜백이 없을 때와 결과가 같으므로, 읽지 못한 말을 로그로
+남기면서 기본 표기를 그대로 쓸 수 있다.
+
+```pycon
+>>> import logging
+>>> def log_unknown(word, forms, judgment):
+...     logging.warning("읽지 못한 말: %s", word)
+...     return forms.both
+>>> Eunneun(on_unknown=log_unknown).attach("東京", "으로/로")
+'東京(으)로'
+>>> Eunneun(on_unknown=lambda word, forms, judgment: " 쪽" + forms.with_batchim).attach(
+...     "東京", "으로/로"
+... )
 '東京 쪽으로'
 
 ```

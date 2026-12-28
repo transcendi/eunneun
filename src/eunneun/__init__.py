@@ -10,6 +10,7 @@ from ._errors import (
     WordTypeError,
 )
 from ._functions import attach, format, judge, pick
+from ._josa import JosaForms
 from ._types import Batchim, Grade, Judgment, Source
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "Eunneun",
     "EunneunError",
     "Grade",
+    "JosaForms",
     "JosaNotationError",
     "Judgment",
     "ReadingError",

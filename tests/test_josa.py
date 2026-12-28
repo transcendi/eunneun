@@ -7,13 +7,15 @@ from typing import get_args
 
 import pytest
 
-from eunneun import Batchim, Eunneun, JosaNotationError, _josa, attach, pick
+from eunneun import Batchim, Eunneun, JosaNotationError, attach, pick
 from eunneun._josa import (
     AMBIGUOUS_FORMS,
     BOTH_STYLES,
     INVARIANT_FORMS,
     MAX_NOTATION,
     WITHOUT_BATCHIM_FORMS,
+    _parse,  # pyright: ignore[reportPrivateUsage]
+    _parse_tuple,  # pyright: ignore[reportPrivateUsage]
     resolve_josa,
 )
 from eunneun.typing import CommonJosa
@@ -517,7 +519,7 @@ def test_both_forms(josa: str, expected: tuple[str, ...]) -> None:
 
 def test_notation_cache_is_bounded() -> None:
     # 표기를 계속 바꿔 넘겨도 메모리가 늘지 않는다
-    for cache in (_josa._parse, _josa._parse_tuple):  # pyright: ignore[reportPrivateUsage]
+    for cache in (_parse, _parse_tuple):
         maxsize = cache.cache_info().maxsize
         assert maxsize is not None
         for i in range(maxsize + 10):

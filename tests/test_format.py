@@ -17,6 +17,7 @@ from eunneun import (
     Batchim,
     Eunneun,
     Grade,
+    JosaForms,
     JosaNotationError,
     Judgment,
     Source,
@@ -470,7 +471,7 @@ def test_template_must_be_a_string() -> None:
 UNKNOWN = Judgment(Batchim.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
 
-def describe(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+def describe(word: str, forms: JosaForms, judgment: Judgment) -> str:
     return f"<{word}|{forms}|{judgment}>"
 
 
@@ -508,26 +509,26 @@ def test_same_result_on_every_path(options: dict[str, Any], word: str, josa: str
 
 
 def test_callback_receives_the_formatted_value() -> None:
-    calls: list[tuple[str, tuple[str, str, str], Judgment]] = []
+    calls: list[tuple[str, JosaForms, Judgment]] = []
 
-    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
         calls.append((word, forms, judgment))
         return "?"
 
     instance = Eunneun(on_unknown=on_unknown)
     assert instance.format("오늘 {:>4:은} {}!{~:으로}", "東京", "漢字") == "오늘   東京? 漢字!?"
     assert calls == [
-        ("  東京", ("은", "는", "은"), UNKNOWN),
-        ("오늘   東京? 漢字!", ("으로", "로", "로"), UNKNOWN),
+        ("  東京", JosaForms("은", "는", "은", "은(는)"), UNKNOWN),
+        ("오늘   東京? 漢字!", JosaForms("으로", "로", "로", "(으)로"), UNKNOWN),
     ]
 
 
 def test_josa_site_passes_the_end_of_the_text() -> None:
     words: list[str] = []
 
-    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
         words.append(word)
-        return forms[0]
+        return forms.with_batchim
 
     instance = Eunneun(on_unknown=on_unknown)
     text = "가" * LOOKBACK + "東京"
@@ -540,7 +541,7 @@ def test_empty_value_is_passed_as_it_is() -> None:
     # 앞의 글에 읽을 것이 없고 값이 비어 있어도 앞말은 값이다
     words: list[str] = []
 
-    def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
+    def on_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
         words.append(word)
         return "?"
 
