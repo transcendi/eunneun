@@ -333,3 +333,15 @@ def test_newer_emoji_is_skipped_on_every_python() -> None:
     # 유니코드 14 ~ 17의 이모지. Python 3.10의 표에는 없다
     for emoji in "\U0001fae0\U0001fae8\U0001fae9\U0001face":
         assert judge("책" + emoji) == hangul(Final.OTHER)
+
+
+@pytest.mark.parametrize("code", [0x1FBCB, 0x1FBD0, 0x1FBEF, 0x1FBFA, 0x1FBFF], ids=hex)
+def test_newer_pictographs_are_skipped_on_every_python(code: int) -> None:
+    # 유니코드 16 ~ 17에서 정해진 옛 컴퓨터의 그림 기호와 아직 정해지지 않은 자리. Python 3.13까지의
+    # 표에는 없다
+    assert judge("책" + chr(code)) == hangul(Final.OTHER)
+    assert judge(chr(code)) == UNKNOWN
+
+
+def test_digits_among_the_pictographs_are_read() -> None:
+    assert judge("책\U0001fbf3") == judge("책3")

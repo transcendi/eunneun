@@ -91,8 +91,8 @@ def is_silent(char: str) -> bool:
     if kind[0] == "M":
         return _is_in(char, _INVISIBLE_MARKS)
     if kind == "Cn":
-        # 이 Python의 유니코드 표보다 새로운 이모지. 버전마다 결과가 달라지지 않게 한다
-        return _is_in(char, ((0x1F000, 0x1FAFF),))
+        # 이 Python의 유니코드 표보다 새로운 이모지와 그림 기호. 버전마다 결과가 달라지지 않게 한다
+        return _is_in(char, ((0x1F000, 0x1FBFF),))
     if kind not in _SILENT_CATEGORIES and kind not in ("So", "Sm"):
         return False
     plain = normalize("NFKC", char)
