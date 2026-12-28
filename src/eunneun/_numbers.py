@@ -103,7 +103,9 @@ def read_number(text: str, is_number: bool = False) -> Verdict:
     final = _number_final(number)
     if final == UNKNOWN:
         return UNREADABLE
-    verdict = final, Grade.CERTAIN, Source.NUMBER
+    # 점이 둘 이상이면 버전 번호다(1.2.3). 한 자리씩 읽는 것이 보통이지만 확실하지는 않다
+    grade = Grade.ESTIMATED if number.count(".") > 1 else Grade.CERTAIN
+    verdict = final, grade, Source.NUMBER
     before = text[: len(text) - len(number)]
     if before:
         after = _read_after(before, number, verdict, is_number)
@@ -122,6 +124,12 @@ def _number_final(number: str) -> int:
             return UNKNOWN
         return by_digit
     whole, point, fraction = number.partition(".")
+    if "." in fraction:
+        # 버전 번호. 끝 묶음이 두 자리 이상이면 읽는 법이 갈린다(1.2.10)
+        groups = number.split(".")
+        if not all(group.isdigit() for group in groups) or _is_date(groups):
+            return UNKNOWN
+        return by_digit if len(groups[-1]) == 1 else UNKNOWN
     if "," in whole:
         head, *groups = whole.split(",")
         if len(head) > 3 or head[0] == "0" or any(len(group) != 3 for group in groups):
@@ -185,8 +193,8 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
         if gap.lstrip().strip("+-"):
             return verdict
         # 통화 기호 뒤의 숫자($100, $ 100, $-100)는 기호를 읽는다
-        known = last in _PREFIX_SYMBOLS and not lead[-2:-1].isdigit()
-        return _UNIT_SYMBOLS[last] if known else UNREADABLE
+        is_amount = verdict[1] is Grade.CERTAIN and not lead[-2:-1].isdigit()
+        return _UNIT_SYMBOLS[last] if is_amount and last in _PREFIX_SYMBOLS else UNREADABLE
     # 이름과 번호를 잇거나 이름의 일부인 기호(Level - 3, HTTP/3, C++ 3, Yahoo! 3)
     if marks in ("", ".", "-") or (gap[0] != " " and marks in ("+", "++", "/", "!")):
         return read_after_letters(lead, number, verdict[0])
