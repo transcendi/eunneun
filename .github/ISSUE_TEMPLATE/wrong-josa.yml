@@ -1,0 +1,61 @@
+name: 틀린 조사
+description: 조사가 틀렸거나, 읽을 수 있는 말인데 은(는)처럼 둘 다 나왔을 때
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이미 알려진 입력인지 [틀리거나 읽지 못하는 입력](https://github.com/transcendi/eunneun/blob/main/docs/unresolved.md)을 먼저 봐 주세요.
+        개인 정보가 든 앞말은 끝 글자가 같은 다른 말로 바꿔 적어 주세요. You can write in English.
+  - type: input
+    id: foreword
+    attributes:
+      label: 앞말
+      description: 조사 앞에 오는 말. 문장부호와 공백까지 넣은 그대로 적어 주세요.
+      placeholder: GitLab
+    validations:
+      required: true
+  - type: input
+    id: josa
+    attributes:
+      label: 조사
+      description: 넘긴 조사 표기
+      placeholder: 은/는
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: 기대한 결과
+      placeholder: GitLab은
+    validations:
+      required: true
+  - type: input
+    id: actual
+    attributes:
+      label: 실제 결과
+      placeholder: GitLab는
+    validations:
+      required: true
+  - type: textarea
+    id: judgment
+    attributes:
+      label: 판정 결과
+      description: |
+        앞말을 바꿔 아래 명령을 돌리고 출력을 붙여 주세요.
+        `python -c "import eunneun; print(eunneun.judge('앞말'))"`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: reading
+    attributes:
+      label: 그렇게 읽는 근거
+      description: 읽는 법이 낯선 말이면 공식 한글 표기, 사전, 기사 같은 근거를 적어 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: eunneun과 Python의 버전
+      description: "`python -m pip show eunneun`과 `python --version`으로 볼 수 있습니다."
+    validations:
+      required: true
