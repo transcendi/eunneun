@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
+from unicodedata import normalize
 
 import pytest
 from hypothesis import example, given, settings
@@ -296,11 +297,13 @@ def test_format_gives_the_same_result_as_attach(
 @everywhere
 @no_deadline
 @given(values=st.lists(WORDS, min_size=1, max_size=4), josa=JOSA)
+@example(values=["\u110c\u1165"], josa="이/가")
 def test_josa_follows_the_text_assembled_so_far(ko: Eunneun, values: list[str], josa: str) -> None:
     text = "".join(values)
     template = "{}" * len(values)
     assert ko.format(template + "{~:" + josa + "}", *values) == text + ko.pick(text, josa)
-    if values[-1] not in IRREGULAR or josa != "이/가":
+    # 대명사 불규칙은 조합형(NFD)으로 적은 값에도 적용한다
+    if normalize("NFC", values[-1]) not in IRREGULAR or josa != "이/가":
         template = "{}" * (len(values) - 1) + "{:" + josa + "}"
         assert ko.format(template, *values) == text + ko.pick(text, josa)
 
