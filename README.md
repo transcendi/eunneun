@@ -491,7 +491,8 @@ eunneun._errors.ReadingError: 'slack'의 발음을 읽을 수 없다: 'slack'. �
 
 ```
 
-`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다.
+`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다. 켜고 끄는 옵션(`estimate`, `irregular`,
+`attribute_access`)은 `True`와 `False`만 받는다. 환경 변수에서 읽은 `"false"`를 그대로 넘기면 `TypeError`다.
 
 ## 버전
 

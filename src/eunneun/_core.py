@@ -78,6 +78,9 @@ class Eunneun:
             )
         if resolver is not None and not callable(resolver):
             raise TypeError(f"resolver는 콜백이거나 None이어야 한다: {shorten(resolver)}")
+        _check_switch("estimate", estimate)
+        _check_switch("irregular", irregular)
+        _check_switch("attribute_access", attribute_access)
         self._estimate = estimate
         self._irregular = irregular
         self._on_unknown = on_unknown
@@ -278,6 +281,15 @@ def _callback_name(callback: object) -> str:
 
 def _is_mapping(value: object) -> bool:
     return isinstance(value, Mapping)
+
+
+def _check_switch(name: str, value: object) -> None:
+    # 설정 파일이나 환경 변수에서 온 "false"를 참으로 받지 않는다
+    if not isinstance(value, bool):
+        raise TypeError(
+            f"{name}는 True나 False여야 한다: {type(value).__name__} 타입. "
+            "설정 파일이나 환경 변수에서 읽은 값은 bool로 바꿔 넘긴다"
+        )
 
 
 def _checked_form(form: object) -> str:

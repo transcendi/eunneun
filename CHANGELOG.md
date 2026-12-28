@@ -89,6 +89,7 @@
   끝나지 않으면 `ReadingError`이고, 어느 낱말의 어떤 발음인지가 메시지와 속성(`word`, `reading`)에 있다.
   `readings`에 매핑이 아닌 값을 주면 `TypeError`다.
 - `estimate` 옵션. 끄면 추정 등급으로 읽은 앞말도 모름으로 다룬다.
+- 켜고 끄는 옵션(`estimate`, `irregular`, `attribute_access`)에 `bool`이 아닌 값(`"false"`, `0`)을 주면 `TypeError`다.
 - `Eunneun`의 `repr`은 기본값과 다른 설정만 적는다(`Eunneun(estimate=False, on_unknown='raise')`).
 - 판정 타입 `Batchim`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들. `Batchim`을 참·거짓으로 쓰면
   `TypeError`다. `Source`는 발음의 출처를 `GIVEN`(`reading`), `READINGS`, `RESOLVER`, `DICTIONARY`(패키지에 든 예외
