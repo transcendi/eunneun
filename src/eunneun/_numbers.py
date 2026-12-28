@@ -374,7 +374,7 @@ def _ends_date_range(lead: str, gap: str, number: str) -> bool:
         return False  # 앞이 수 하나다(3 ~ 5)
     if not _is_day(number):
         return False
-    if marks == "~" and lead.replace(".", "", 1).isdigit():
+    if marks == "~" and lead.isascii() and lead.replace(".", "", 1).isdigit():
         return _is_year_month(lead)  # 앞이 소수 하나다(1.5 ~ 2)
     written = lead[len(lead.rstrip(DIGITS + "./- ")) :]
     if " " in written:
