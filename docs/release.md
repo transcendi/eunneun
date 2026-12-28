@@ -56,8 +56,9 @@ uv build --build-constraints /tmp/build.txt --require-hashes
 uv run --no-project python tools/check_dist.py
 ```
 
-버전을 올릴 때는 `uv lock --upgrade-group build`를 돌리고 `uv.lock`을 커밋한다. `[build-system]`의 `requires`는
-sdist로 설치하는 사람에게 필요한 하한이라 함께 올리지 않는다.
+Dependabot이 매달 액션과 `uv.lock`을 올리는 PR을 연다(`.github/dependabot.yml`). 직접 올릴 때는
+`uv lock --upgrade-group build`를 돌리고 `uv.lock`을 커밋한다. `[build-system]`의 `requires`는 sdist로 설치하는
+사람에게 필요한 하한이라 함께 올리지 않는다.
 
 ## 문제가 생겼을 때
 
