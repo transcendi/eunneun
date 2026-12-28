@@ -52,7 +52,7 @@ class ReadingTable:
     대문자가 든 키는 그대로일 때만 맞춘다. 키와 앞말의 정규화 꼴(NFC와 NFD)은 달라도 된다.
     """
 
-    __slots__ = ("_count", "_exact", "_folded", "_lengths")
+    __slots__ = ("_count", "_exact", "_folded", "_lengths", "reach")
 
     def __init__(self, readings: Mapping[str, str | Batchim]) -> None:
         self._exact: dict[str, Verdict] = {}
@@ -67,30 +67,36 @@ class ReadingTable:
             for word, verdict in [*table.items()]:
                 table.setdefault(normalize("NFC", word), verdict)
                 table.setdefault(normalize("NFD", word), verdict)
-        lengths = {len(word) for word in (*self._exact, *self._folded)}
-        # 'İ'(U+0130)는 소문자로 바꾸면 두 글자가 되는 유일한 글자라서 앞말의 길이가 키와 다르다
-        lengths |= {len(word.replace("i\u0307", "\u0130")) for word in self._folded}
-        # 가장 긴 키가 이기도록 긴 것부터 본다
-        self._lengths = sorted(lengths, reverse=True)
+        # 끝 글자가 다른 키는 맞을 수 없으므로 끝 글자마다 키의 길이를 모은다. 가장 긴 키가 이기도록
+        # 긴 것부터 본다. 끝 글자는 대소문자를 가리지 않게 `casefold`한 것이다(`Σ`와 `ς`도 같아진다)
+        lengths: dict[str, set[int]] = {}
+        for word in (*self._exact, *self._folded):
+            # 'İ'(U+0130)는 소문자로 바꾸면 두 글자가 되는 유일한 글자라서 앞말이 키보다 짧다
+            shortest = len(word.replace("i\u0307", "\u0130"))
+            sizes = lengths.setdefault(word[-1].casefold()[-1], set())
+            sizes.update(range(shortest, len(word) + 1))
+        self._lengths = {last: sorted(sizes, reverse=True) for last, sizes in lengths.items()}
+        # 키를 맞추는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라도 결과가 같다
+        self.reach = LOOKBACK + max((sizes[0] for sizes in self._lengths.values()), default=0)
 
     def __len__(self) -> int:
         """등록한 낱말의 수."""
         return self._count
 
-    @property
-    def reach(self) -> int:
-        """키를 맞추는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라도 결과가 같다."""
-        return LOOKBACK + self._lengths[0]
-
     def find(self, word: str, end: int) -> Verdict | None:
         """`word[:end]`가 키로 끝나고 그 앞이 낱말 경계이면 그 판정 값."""
-        for length in self._lengths:
+        # 한 글자의 `casefold`는 `ς`와 `Σ`도 같게 만든다
+        lengths = self._lengths.get(word[end - 1].casefold()[-1]) if end else None
+        if lengths is None:
+            return None
+        for length in lengths:
             start = end - length
-            if start < 0 or (start and not _is_boundary(word, start)):
+            if start < 0:
                 continue
             key = word[start:end]
             found = self._exact.get(key) or self._folded.get(key.lower())
-            if found is not None:
+            # 경계를 보는 것이 사전을 찾는 것보다 느리다
+            if found is not None and (not start or _is_boundary(word, start)):
                 return found
         return None
 

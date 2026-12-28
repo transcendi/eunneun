@@ -236,6 +236,41 @@ def test_letter_that_grows_when_lowercased(word: str) -> None:
         assert ko.judge(word) == Judgment(Batchim.NONE, Grade.CERTAIN, Source.READINGS)
 
 
+@pytest.mark.parametrize(
+    ("key", "word"),
+    [
+        ("google", "GOOGLE"),
+        ("οδος", "ΟΔΟΣ"),  # Σ는 낱말 끝에서 ς가 된다
+        ("straße", "STRAẞE"),
+        ("gauß", "GAUẞ"),
+        ("\u0130".lower(), "\u0130"),
+        ("\u0130\u0130".lower(), "\u0130i\u0307"),
+        ("5k", "5\u212a"),  # 켈빈 기호
+        ("ΟΔΟΣ", "ΟΔΟΣ"),
+    ],
+)
+def test_last_letter_in_another_case(key: str, word: str) -> None:
+    # 끝 글자로 키를 추리므로, 소문자로 바꾸면 모양이나 길이가 달라지는 글자를 본다. 다른 키가
+    # 있어도 결과가 같다
+    others = {"a": "가", "ab": "각", "x" * 30: "가"}
+    for readings in ({key: "발"}, {key: "발", **others}):
+        ko = Eunneun(readings=readings)
+        for text in (word, f"새 {word}", f"<b>{word}</b>"):
+            assert ko.judge(text).source is Source.READINGS, text
+        assert ko.judge(word + "z").source is not Source.READINGS
+
+
+def test_shorter_key_is_used_when_the_longer_one_starts_inside_a_word() -> None:
+    ko = Eunneun(readings={"air pro": "가", "pro": "발", "o": "각"})
+    assert ko.pick("air pro", "으로/로") == ko.pick("chair-pro", "으로/로") == "로"
+    assert [ko.judge(word).batchim for word in ("air pro", "chair pro", "pr-o", "macpro x")] == [
+        Batchim.NONE,
+        Batchim.RIEUL,
+        Batchim.OTHER,
+        judge("macpro x").batchim,
+    ]
+
+
 def test_readings_come_before_reading_hangul() -> None:
     ko = Eunneun(readings={"값": "가"})
     assert ko.judge("값") == Judgment(Batchim.NONE, Grade.CERTAIN, Source.READINGS)
