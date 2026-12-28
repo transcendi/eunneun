@@ -105,7 +105,10 @@ def find_end(word: str) -> tuple[int, int]:
     """
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
+    # 이 호출이 훑은 자리의 기록. 겹치거나 이어진 괄호마다 같은 글자를 다시 훑지 않는다
     pairs: dict[int, int] = {}
+    blanks: dict[int, int] = {}
+    passed: dict[int, int] = {}
     while True:
         inside: tuple[int, int] = _NOWHERE
         unsure = False  # 공백 뒤의 대괄호나 제목일 수 있는 여는 태그 꼴을 건너뛰었다
@@ -148,14 +151,14 @@ def find_end(word: str) -> tuple[int, int]:
                 text = _open_bracket(word, opening - 1, floor, pairs)
                 if text is None:
                     return _NOWHERE
-                if text >= start and _is_link(word, text, opening, end - 1):
+                if text >= start and _is_link(word, text, opening, end - 1, blanks):
                     inside = text + 1, opening - 1
                     end = start
                     break
             unsure = (
                 _CLOSING[char] == "]"
-                and _follows_space(word, opening, limit)
-                and not _is_blank(word[opening + 1 : end - 1])
+                and _follows_space(word, opening, limit, passed)
+                and not _is_blank(word, opening + 1, end - 1, blanks)
             )
             end = opening
         if end > start or inside == _NOWHERE:
@@ -199,7 +202,7 @@ def _open_bracket(word: str, close: int, floor: int, pairs: dict[int, int]) -> i
     return -1
 
 
-def _is_link(word: str, text: int, opening: int, close: int) -> bool:
+def _is_link(word: str, text: int, opening: int, close: int, blanks: dict[int, int]) -> bool:
     """`[글](주소)`인가. `text`는 `[`, `opening`은 `(`, `close`는 `)`의 자리다.
 
     `서울[수도](대한민국)`처럼 괄호 안이 주소의 꼴이 아니면 이어서 붙인 설명이다.
@@ -210,24 +213,39 @@ def _is_link(word: str, text: int, opening: int, close: int) -> bool:
     address, _, title = word[opening + 1 : close].strip().partition(" ")
     if not any(char in "/#:.?" for char in address) or title.strip()[:1] not in ("", '"', "'"):
         return False
-    return not _is_blank(word[text + 1 : opening - 1])
+    return not _is_blank(word, text + 1, opening - 1, blanks)
 
 
-def _is_blank(text: str) -> bool:
-    return all(is_silent(char) for char in text)
+def _is_blank(word: str, start: int, end: int, blanks: dict[int, int]) -> bool:
+    """`word[start:end]`가 모두 건너뛰는 글자인가.
+
+    `blanks[i] = j`는 `word[i:j]`가 모두 건너뛰는 글자라는 뜻이다. 훑은 자리마다 남긴다.
+    """
+    at = start
+    while at < end and (at in blanks or is_silent(word[at])):
+        at = blanks.get(at, at + 1)
+    if start not in blanks:
+        blanks.update(dict.fromkeys(range(start, at), at))
+    return at >= end
 
 
-def _follows_space(word: str, opening: int, limit: int) -> bool:
+def _follows_space(word: str, opening: int, limit: int, passed: dict[int, int]) -> bool:
     """여는 괄호가 공백 뒤에 있는가. 사이에 낀 따옴표와 강조 기호는 지나친다(`공지 "[사과]"`).
 
-    문장부호는 지나치지 않는다. `![글](주소)`의 느낌표는 이미지 표시다.
+    문장부호는 지나치지 않는다. `![글](주소)`의 느낌표는 이미지 표시다. `passed[i] = j`는
+    `word[j:i]`를 모두 지나친다는 뜻이다. 훑은 자리마다 남긴다.
     """
-    while opening > limit:
-        before = word[opening - 1]
-        if before.isspace() or before in "!?.,:;-/\\" or not is_silent(before):
-            break
-        opening -= 1
-    return word[opening - 1 : opening].isspace()
+    at = opening
+    while at > limit:
+        if at not in passed:
+            before = word[at - 1]
+            if before.isspace() or before in "!?.,:;-/\\" or not is_silent(before):
+                break
+        at = passed.get(at, at - 1)
+    if opening not in passed:
+        passed.update(dict.fromkeys(range(at + 1, opening + 1), at))
+    at = max(at, limit)  # 더 앞까지 지나친 기록이 있어도 덩어리의 처음을 넘지 않는다
+    return word[at - 1 : at].isspace()
 
 
 def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:

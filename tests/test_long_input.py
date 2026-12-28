@@ -10,6 +10,7 @@ from collections.abc import Callable
 import pytest
 
 from eunneun import Eunneun, Final, JosaNotationError, attach, format, judge
+from eunneun import _skipping as skipping
 from eunneun._skipping import LOOKBACK
 
 SIZE = 100_000
@@ -57,6 +58,18 @@ FULL_SCANS = {
     "짝 없는 닫는 괄호": ")]}" * (LOOKBACK // 3),
     "닫는 화살괄호 앞의 여는 화살괄호": "<" + ">" * (LOOKBACK - 1),
     "이모지": "🍎" * LOOKBACK,
+    "전각 대괄호 쌍": "［］" * (LOOKBACK // 2),
+    "공백 뒤에 겹친 대괄호": " [" * (LOOKBACK // 3) + "책" + "]" * (LOOKBACK // 3),
+    "이모지 뒤에 겹친 대괄호": " 🍎[" * (LOOKBACK // 4) + "책" + "]" * (LOOKBACK // 4),
+}
+# 글자 수에 맞춰 늘리는 입력. 이어지거나 겹친 괄호가 같은 글자를 함께 지나친다
+SCALED: dict[str, Callable[[int], str]] = {
+    "전각 대괄호 쌍": lambda n: "［］" * (n // 2),
+    "공백 뒤의 전각 대괄호 쌍": lambda n: " ［］" * (n // 3),
+    "공백 뒤에 겹친 대괄호": lambda n: " [" * (n // 3) + "책" + "]" * (n // 3),
+    "이모지 뒤에 겹친 대괄호": lambda n: " 🍎[" * (n // 4) + "책" + "]" * (n // 4),
+    "겹친 링크": lambda n: "[" * (n // 6) + "🍎" * (n // 6) + "](/)" * (n // 6),
+    "이모지": lambda n: "🍎" * n,
 }
 
 
@@ -112,6 +125,30 @@ def test_long_notation_ends_in_time(notation: str) -> None:
 def test_time_of_a_short_call(word: str) -> None:
     # 합격선(한글 1 µs, 그 밖 3 µs)은 릴리스 판정에서 잰다
     assert best_seconds(lambda: attach(word, "은/는"), 1000) < 100e-6
+
+
+@pytest.mark.parametrize("build", SCALED.values(), ids=SCALED)
+def test_work_inside_the_limit_is_linear(
+    build: Callable[[int], str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 시간 대신 글자를 분류한 횟수를 센다. 괄호마다 같은 글자를 다시 훑으면 네 배로 는다
+    calls = 0
+    is_silent = skipping.is_silent
+
+    def counted(char: str) -> bool:
+        nonlocal calls
+        calls += 1
+        return is_silent(char)
+
+    monkeypatch.setattr(skipping, "is_silent", counted)
+    counts: list[int] = []
+    for size in (LOOKBACK // 4, LOOKBACK // 2, LOOKBACK - 4):
+        calls = 0
+        judge(build(size))
+        counts.append(calls)
+    assert 0 < counts[1] <= counts[0] * 2.2
+    assert counts[2] <= counts[1] * 2.2
+    assert counts[2] <= 4 * LOOKBACK
 
 
 # ── 상한 ────────────────────────────────────────────────────────────────────
