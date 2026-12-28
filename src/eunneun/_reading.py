@@ -28,6 +28,7 @@ from ._skipping import (
     find_entity,
     is_silent,
     is_split_word,
+    is_tag,
 )
 from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
@@ -116,10 +117,11 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
         if verdict is not None:
             return verdict
         text = enclosed(char) or text
-    if not text.isascii():
-        text = _expand(text).rstrip(".,")  # '⒈'은 풀면 '1.'이다
+    is_ascii = text.isascii()
     if begin > start:
         text = CUT + text
+    if not is_ascii:
+        text = _expand(text).rstrip(".,")  # '⒈'은 풀면 '1.'이다
     last = text[-1]
     if last in DIGITS:
         may_differ = end < len(word) and word[end] in _AFTER_NUMBER
@@ -210,21 +212,26 @@ def _expand(text: str) -> str:
     """전각·호환 문자를 한 글자씩 풀고 보이지 않는 글자를 뺀 글. 판정에만 쓴다.
 
     마지막 한글보다 앞에 있는 글자는 판정에 쓰이지 않으므로 거기까지만 남긴다. 태그의 속성에 든
-    한글(`MP<a title="사과">3</a>`)일 수 있으면 다 남긴다.
+    한글(`MP<a title="사과">3</a>`)은 세지 않고, 그 태그를 통째로 지나친다.
     """
-    has_tag = ">" in text
-    if not has_tag and text[-1].isascii():
-        head = text.rstrip(_ASCII)
-        if "가" <= head[-1:] <= "힣":
-            return text[len(head) - 1 :]
-    parts: list[str] = []
-    for char in reversed(text):
+    if text[-1].isascii():
+        at = len(text.rstrip(_ASCII)) - 1
+        if at >= 0 and "가" <= text[at] <= "힣" and _tag_around(text, at) < 0:
+            return text[at:]
+    parts: list[str] = []  # 뒤에서부터 모은다
+    at = len(text)
+    while at:
+        at -= 1
+        char = text[at]
         if char.isascii():
             parts.append(char)
         elif "가" <= char <= "힣":
-            parts.append(char)
-            if not has_tag:
+            opening = _tag_around(text, at)
+            if opening < 0:
+                parts.append(char)
                 break
+            parts.append(text[opening : at + 1])
+            at = opening
         elif "！" <= char <= "～":
             parts.append(chr(ord(char) - 0xFEE0))  # 전각 ASCII
         elif char in SYMBOLS:
@@ -232,6 +239,22 @@ def _expand(text: str) -> str:
         elif not _is_invisible(char):
             parts.append(_expand_char(char))
     return "".join(reversed(parts))
+
+
+def _tag_around(text: str, at: int) -> int:
+    """한글 `text[at]`이 태그의 속성 안에 있으면 그 태그의 `<`, 아니면 -1.
+
+    태그의 처음이 잘려서 보이지 않으면 0이다. 태그의 한글은 따옴표나 주석 안에만 있다.
+    """
+    close = text.find(">", at)
+    if close < 0 or text.find("<", at, close) >= 0:
+        return -1
+    opening = text.rfind("<", 0, at)
+    if opening >= 0:
+        return opening if is_tag(text[opening + 1 : close]) else -1
+    if text[0] == CUT and any(mark in text[at:close] for mark in ('"', "'", "--")):
+        return 0
+    return -1
 
 
 def _expand_entities(text: str) -> str:

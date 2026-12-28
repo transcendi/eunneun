@@ -273,6 +273,32 @@ def test_greater_than_sign_in_a_long_text_is_not_a_tag() -> None:
     assert judge("가 " * LOOKBACK + "5 > 3") == judge("5 > 3")
 
 
+def test_tags_in_a_long_text_do_not_make_reading_slow() -> None:
+    # 숫자 앞의 태그를 보려고 넓힌 글도 가까운 한글까지만 푼다
+    body = "오늘 <b>서울</b>에서 회의가 있었고 여러 사람이 의견을 나눴다. " * 30
+    for end in ("총 <b>3</b>", "Google", "<b>5</b>km", "50%"):
+        assert judge(body + end) == judge("가 " + end)
+        short = best_seconds(lambda end=end: judge("가 " + end), 200)  # type: ignore[misc]
+        long = best_seconds(lambda end=end: judge(body + end), 200)  # type: ignore[misc]
+        assert long < short * 5
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("MP", "3</a>"), ("2024. 12. ", "24.</a>"), ("$", "10</a>"), ("$", "10</a>m"), ("", "3</a>")],
+)
+def test_hangul_in_a_tag_cut_by_the_limit(before: str, after: str) -> None:
+    for tag in ('<a title="{}">', "<a title='{}' class=x>", "<!-- {} -->"):
+        word = before + tag.replace("{}", "사과" * LOOKBACK) + after
+        assert judge(word).batchim is Batchim.UNKNOWN
+
+
+def test_tag_with_bare_hangul_in_a_long_text() -> None:
+    # 따옴표 없는 한글은 태그의 속성으로 보지 않는다. 글이 길어도 같다
+    word = "<a href=/물>10"
+    assert judge("가 " * LOOKBACK + word) == judge(word)
+
+
 def test_text_before_the_limit_is_not_seen() -> None:
     sentence = "문장이 길어도 조사 바로 앞만 본다. " * 100
     assert len(sentence) > LOOKBACK
