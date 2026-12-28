@@ -177,6 +177,10 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         # 띄어 쓴 연산 기호와 범위 표시는 뒤의 수를 그대로 읽는다
         ("2 + 3", "삼"),
         ("2 × 3", "삼"),
+        ("2 * 3", "삼"),
+        # 양쪽을 띄어 쓴 `**`가 거듭제곱일 수 없거나 한쪽만 띄어 쓴 강조 기호이다
+        *(("사과 ** 3", "삼"), ("** 3 **", "삼"), ("2 **3**", "삼"), ("**2** 3", "삼")),
+        *(("5^^(웃음)", "오"), ("5(2)", "오")),
         ("6 ÷ 3", "삼"),
         ("2 = 3", "삼"),
         ("10 ~ 20", "이십"),
@@ -223,6 +227,9 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
 @pytest.mark.parametrize(
     "word",
     [
+        *("5^(2)", "10^(-3)", "5 ^(2)", "5 ^ (2)", "$5^(2)"),
+        # 띄어 쓴 거듭제곱 연산자
+        *("2 ** 3", "x ** 2", "2 ** -3", "**2** ** **3**", "<b>2</b> ** 3", "α ** 2"),
         # 구분자에 따라 읽는 순서가 바뀐다
         *("1/2", "1 1/2", "12/24", "10:30", "3:2", "10~20", "2^3", "1+1", "1\u20442", "½", "5½"),
         *(
@@ -660,6 +667,13 @@ def test_hangul_in_a_tag_before_a_number_is_not_read(form: str, tag: str) -> Non
 def test_greater_than_sign_after_a_tag_is_not_the_end_of_a_tag() -> None:
     assert judge("<b>MP</b> 사과 > 3") == judge("사과 > 3") == certain("삼")
     assert judge("<b>2</b> x > 3") == judge("x > 3") == estimated("삼", Source.ALNUM)
+
+
+def test_number_after_letters_and_a_number_in_brackets_is_estimated() -> None:
+    for word in ("Level (1) 3", "f(2) 3", "Level (2024) 3"):
+        assert judge(word) == estimated("삼", Source.ALNUM)
+    for word in ("사과(1) 3", "(1) 3", "1) 3", "Level (1), 3"):
+        assert judge(word) == certain("삼")
 
 
 def test_josa_after_a_unit() -> None:

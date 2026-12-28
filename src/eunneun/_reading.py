@@ -120,13 +120,20 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
         text = CUT + text
     last = text[-1]
     if last in DIGITS:
-        return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text, is_number)
+        if end < len(word) and (_has_exponent(word, end) or _has_inch_mark(word, start, end)):
+            return UNREADABLE
+        return read_number(text, is_number)
     if last in _ASCII_LETTERS:
         return _read_letters(text, word, start, end)
     if last in SYMBOLS:
         return read_symbol(text)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
     return _HANGUL[hangul_batchim(text)]
+
+
+def _has_exponent(word: str, end: int) -> bool:
+    """숫자 바로 뒤에 괄호로 감싼 지수가 있는가(`5^(2)`, `5 ^ (2)`). `^^(웃음)`은 표정이다."""
+    return word[end : end + 4].replace(" ", "")[:2] == "^("
 
 
 def _has_inch_mark(word: str, start: int, end: int) -> bool:

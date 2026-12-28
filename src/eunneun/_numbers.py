@@ -232,6 +232,8 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
     last, marks = lead[-1:], gap.strip()
     if last == CUT:
         return UNREADABLE
+    if marks[:2] == "**" and last and not "가" <= last <= "힣":
+        return UNREADABLE  # 거듭제곱 연산자(2 ** 3). 강조 기호이면 숫자에 붙여 쓴다
     if last.isdigit():
         if last in DIGITS and gap in (".", ",", "-") and gap in before[len(lead) :]:
             # 태그나 강조 기호로 나뉜 한 숫자(<b>3</b>.14). 이어 붙여 읽는다
@@ -240,6 +242,8 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
         joined = not (" " in gap or "\n" in gap) and (marks or before[-1] != ">")
         if joined or _continues_number(lead, gap, number) or _ends_date_range(lead, gap, number):
             return UNREADABLE
+        if marks == ")" and _is_foreign(lead.rpartition("(")[0].rstrip()[-1:]):
+            return verdict[0], Grade.ESTIMATED, Source.ALNUM  # Level (1) 3. 영문 뒤의 숫자다
     if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
         return UNREADABLE  # 24.(화) ~ 25. 요일 앞의 한글까지만 남은 글이라 날짜는 보지 못한다
     if not _is_foreign(last) and last != "#" and (not last or category(last) != "Sc"):
@@ -270,7 +274,7 @@ def _split_gap(before: str) -> tuple[str, str]:
 
     따옴표, 강조 기호, HTML 태그는 뺀다. 첨자의 여는 태그(`<sup>`, `<sub>`)만 `^`로 적는다. 이어진
     공백은 하나로 줄이고, 줄바꿈과 `<br>`은 `\\n`으로 적는다. 하이픈과 대시는 전부 `-`로,
-    물결표는 `~`로 적는다.
+    물결표는 `~`로 적는다. 양쪽을 띄어 쓴 `**`는 강조 기호가 아니므로 남긴다.
     """
     gap = ""
     while before:
@@ -302,6 +306,10 @@ def _split_gap(before: str) -> tuple[str, str]:
         if kind == "Sc" or _is_foreign(char):
             break
         before = before[:-1]
+        if char == "*" and gap[:1] == " " and before[-2:] == " *":
+            gap = "**" + gap  # 띄어 쓴 거듭제곱 연산자(2 ** 3)
+            before = before[:-1]
+            continue
         wraps = char in _WRAPPERS if char.isascii() else kind in _WRAPPER_CATEGORIES
         if not wraps:
             gap = ("~" if char in "∼〜" else "-" if kind == "Pd" else char) + gap
