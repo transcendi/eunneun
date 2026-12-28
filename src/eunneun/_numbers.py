@@ -89,8 +89,8 @@ _ZERO_FINALS = tuple(
 )
 
 
-def read_number(text: str) -> Verdict:
-    """숫자로 끝나는 글."""
+def read_number(text: str, is_number: bool = False) -> Verdict:
+    """숫자로 끝나는 글. `is_number`는 수 타입의 값일 때 참이다. 연.월(`2024.12`)로 보지 않는다."""
     before = text.rstrip(_NUMBER_CHARS)
     number = text[len(before) :].lstrip(",.+-")
     if len(number) > MAX_NUMBER:
@@ -102,7 +102,13 @@ def read_number(text: str) -> Verdict:
     letters = _letters_end(before)
     if letters >= 0:
         return read_after_letters(before[:letters], number, final)
-    return _read_after(before, (final, Grade.CERTAIN, Source.NUMBER))
+    if before and _continues_number(*_split_gap(before), number):
+        return UNREADABLE
+    plain = final, Grade.CERTAIN, Source.NUMBER
+    verdict = _read_after(before, plain)
+    if verdict is plain and not is_number and _is_year_month(number):
+        return UNREADABLE
+    return verdict
 
 
 def _number_final(number: str) -> int:
@@ -142,6 +148,47 @@ def _is_date(groups: list[str]) -> bool:
     if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
         return False
     return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
+
+
+def _is_year_month(number: str) -> bool:
+    """소수가 아니라 연.월일 수 있는 꼴(`2024.12`)인가. 1900 ~ 2099년의 두 자리 월만 본다."""
+    return (
+        len(number) == 7
+        and number[4] == "."
+        and number[:2] in ("19", "20")
+        and "01" <= number[5:] <= "12"
+    )
+
+
+def _split_gap(before: str) -> tuple[str, str]:
+    """숫자 앞의 글을 (글자나 숫자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
+
+    이어진 공백은 하나로 줄이고, 하이픈과 대시는 전부 `-`로 적는다.
+    """
+    gap = ""
+    while before and not before[-1].isalnum():
+        char = before[-1]
+        if char.isspace():
+            before = before.rstrip()
+            gap = " " + gap
+        else:
+            before = before[:-1]
+            gap = ("-" if category(char) == "Pd" else char) + gap
+    return before, gap
+
+
+def _continues_number(lead: str, gap: str, number: str) -> bool:
+    """앞의 숫자와 이어서 읽는 꼴인가. 띄어 쓴 날짜(`2024. 12. 24`, `2024 - 12 - 24`)다."""
+    previous = lead[len(lead.rstrip(DIGITS)) :]
+    if not previous:
+        return False
+    # 바로 앞의 숫자와 월-일이나 연-월의 꼴이면 그 앞의 연도는 볼 것 없이 날짜다
+    if gap in (". ", " . "):
+        return _is_date([previous, *number.split(".")])
+    if gap in ("- ", " - "):
+        return _is_date([previous, number])
+    # 날짜의 범위(12. 24. ~ 25)
+    return gap in (".~", ". ~", ".~ ", ". ~ ") and len(number) <= 2
 
 
 def _letters_end(before: str) -> int:

@@ -1,12 +1,13 @@
 """숫자, 단위, 읽는 기호(R3)와 영문 토큰의 경계(R11)."""
 
 import unicodedata
+from decimal import Decimal
 
 import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from eunneun import Final, Grade, Judgment, Source, attach, judge
+from eunneun import Final, Grade, Judgment, Source, attach, format, judge, pick
 from eunneun._english import english_start
 from eunneun._numbers import SQUARED_UNITS, UNITS
 
@@ -77,7 +78,44 @@ def test_integers(number: int) -> None:
 def test_decimals(whole: int, fraction: str) -> None:
     # 소수점 아래는 한 자리씩 읽는다
     expected = certain("영일이삼사오육칠팔구"[int(fraction[-1])])
-    assert judge(f"{whole}.{fraction}") == judge(f"{whole:,}.{fraction}") == expected
+    assert judge(f"{whole:,}.{fraction}") == judge(Decimal(f"{whole}.{fraction}")) == expected
+    if 1900 <= whole <= 2099 and len(fraction) == 2 and 1 <= int(fraction) <= 12:
+        expected = UNKNOWN  # 연.월일 수 있다
+    assert judge(f"{whole}.{fraction}") == expected
+
+
+@pytest.mark.parametrize("text", ["2024.12", "1900.01", "2099.10", "책 2024.12.", "(2024.12)"])
+def test_year_and_month_with_a_point_is_not_read(text: str) -> None:
+    # 연월이면 "십이월", 소수면 "일이"다
+    assert judge(text) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("text", "reading"),
+    [
+        *(("12.24", "사"), ("5.18", "팔"), ("3.14", "사"), ("2024.5", "오"), ("2024.13", "삼")),
+        *(("2024.00", "영"), ("2024.012", "이"), ("1899.12", "이"), ("2100.12", "이")),
+        *(("2,024.12", "이"), ("12024.12", "이")),
+    ],
+)
+def test_decimals_that_are_not_a_year_and_month(text: str, reading: str) -> None:
+    assert judge(text) == certain(reading)
+
+
+def test_a_number_value_is_never_a_year_and_month() -> None:
+    for value in (2024.12, Decimal("2024.12"), Decimal("2024.10")):
+        reading = "일이" if str(value).endswith("2") else "일영"
+        assert judge(value) == certain(reading)
+        for josa in ("은/는", "으로/로"):
+            attached = attach(value, josa)
+            assert attached == f"{value}{pick(value, josa)}" != attach(str(value), josa)
+            assert format("{:" + josa + "}", value) == attached
+            assert format("{:.2f:" + josa + "}", value) == attached
+            assert format("{:" + josa + "}", str(value)) == attach(str(value), josa)
+    assert format("{:.2f:은}", 2024.1234) == "2024.12는"
+    # 통화 기호 뒤나 영문 뒤에서는 연월로 보지 않는다
+    assert judge("$2024.12") == estimated("달러")
+    assert judge("Ubuntu 2024.12") == estimated("이", Source.ALNUM)
 
 
 @pytest.mark.parametrize(
@@ -107,8 +145,16 @@ def test_decimals(whole: int, fraction: str) -> None:
         ("점수:30", "삼십"),
         ("사과...3", "삼"),
         ("서울,3", "삼"),
-        ("2024. 12. 24", "이십사"),
         ("12월 25", "이십오"),
+        # 띄어 썼지만 날짜의 꼴이 아니다
+        ("사과를 샀다. 3", "삼"),
+        ("2024. 13", "십삼"),
+        ("13. 24", "이십사"),
+        ("1,000. 5", "오"),
+        ("2024 - 13", "십삼"),
+        ("10 - 3.14", "사"),
+        ("좌표 3 -1", "마이너스일"),
+        ("2024 12 24", "이십사"),
         ("(주)3", "삼"),
         ("★3", "삼"),
         ("⭐️ 3", "삼"),
@@ -134,8 +180,19 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
         *("3\u22121", "3×4", "1.2.3", "192.168.0.1", "2024.12.24", "1_000", "1--2", "(2)3"),
         # 날짜는 월과 일을 붙여 읽는다
         *("2024-12-24", "2024-12", "2024-1-3", "24-12-24", "2024-12-21"),
+        *("2024. 12. 24.", "2024. 12. 24", "2024. 12.", "2024.  1.  3.", "24. 12. 24."),
+        *(
+            "2024.12. 24.",
+            "2024. 12.24",
+            "2024 - 12 - 24",
+            "2024 - 12",
+            "2024 \u2013 12 \u2013 24",
+            "2024- 12",
+        ),
+        *("2024. 12. 24.(화)", "(2024. 12. 24.)", "1. 2024. 12. 24.", "12. 24. ~ 25.", "24.~25."),
         # 연도 없이 적은 월-일일 수 있다
         *("12-24", "3-2", "3-1", "1-31", "03-02", "10-20", "책 12-24"),
+        *("12. 24.", "12 - 24", "3. 5", "책 12. 24."),
         # 올바른 세 자리 묶음이 아니다
         *("1,23", "1,2,3", "1000,000", "0,123", "1,,000", "1,000-2,000"),
         # 지수 표기
