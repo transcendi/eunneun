@@ -218,6 +218,9 @@ def test_key_can_end_with_a_symbol_that_is_read() -> None:
         ("🍎Java🍎", "Java"),
         ("\u202aJava\u202c", "Java"),
         ("❤\ufe0fJava", "Java"),
+        ("&quot;Java&quot;", "Java"),
+        ("사과&nbsp;Java&nbsp;", "Java"),
+        ("caf&eacute;", "caf&eacute;"),
         # 낱말 안의 문장부호는 남는다
         ("Node.js", "Node.js"),
         ("Wi-Fi", "Wi-Fi"),

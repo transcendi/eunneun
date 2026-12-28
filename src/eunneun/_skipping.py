@@ -56,6 +56,18 @@ _ELEMENTS_WITH_BOOLEAN = frozenset(
     )
 )
 
+# HTML 엔티티의 `&`부터 `;` 앞까지의 길이 상한. 가장 긴 이름이 31자다
+MAX_ENTITY = 32
+# 건너뛰는 이름 있는 엔티티 → 뜻하는 글자. 따옴표, 공백, 문장부호, 상표 표시다
+_SILENT_ENTITIES = {
+    **{"quot": '"', "apos": "'", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”"},
+    **{"sbquo": "‚", "bdquo": "„", "laquo": "«", "raquo": "»", "lsaquo": "‹", "rsaquo": "›"},
+    **{"nbsp": "\u00a0", "ensp": "\u2002", "emsp": "\u2003", "thinsp": "\u2009"},
+    **{"zwnj": "\u200c", "zwj": "\u200d", "lrm": "\u200e", "rlm": "\u200f", "shy": "\u00ad"},
+    **{"hellip": "…", "middot": "·", "bull": "•", "ndash": "–", "mdash": "—"},
+    **{"copy": "©", "reg": "®", "trade": "™"},
+}
+
 # 읽을 자리가 없다. 읽을 것이 없거나 상한을 넘었다
 _NOWHERE = (0, 0)
 
@@ -109,6 +121,8 @@ def find_end(word: str) -> tuple[int, int]:
     닫는 괄호와 태그는 짝을 찾아 통째로 건너뛴다. 건너뛰고 남는 것이 없으면 가장 앞쪽 덩어리의 안을
     같은 방법으로 본다. 시작은 앞말의 처음이거나 들어간 덩어리의 처음이다.
 
+    HTML 엔티티는 따옴표와 공백처럼 소리 나지 않는 글자를 뜻할 때만 건너뛴다(`&quot;책&quot;`).
+
     마크다운 링크는 건너뛰지 않고 대괄호 안을 본다. 공백 뒤의 대괄호는 앞의 말에 붙인 설명인지
     (`책 [도서]`) 따로 읽는 말인지(`공지 [사과]`) 알 수 없으므로, 앞에 다른 말이 있으면 읽지 않는다.
     태그라는 표시가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
@@ -130,6 +144,14 @@ def find_end(word: str) -> tuple[int, int]:
             elif char == ">":
                 opening = _open_tag(word, end - 1, start, limit)
             elif is_silent(char):
+                if char == ";":
+                    entity, meaning = find_entity(word, end - 1, start)
+                    if entity >= 0:
+                        if not meaning:
+                            # 소리 나거나 무엇인지 모르는 엔티티. 남겨 두고 읽지 않는다
+                            return _NOWHERE if unsure else (start, end)
+                        end = entity
+                        continue
                 end -= 1
                 continue
             elif unsure:
@@ -226,6 +248,47 @@ def _is_link(word: str, text: int, opening: int, close: int, blanks: dict[int, i
     return not _is_blank(word, text + 1, opening - 1, blanks)
 
 
+def find_entity(word: str, close: int, start: int) -> tuple[int, str]:
+    """`word[close]`의 `;`로 끝나는 HTML 엔티티의 (`&`의 자리, 뜻하는 글자).
+
+    `start`보다 앞은 보지 않는다. 엔티티의 꼴이 아니면(`AT&T;`) 자리가 -1이다. 소리 나거나 무엇인지
+    모르는 엔티티(`&eacute;`, `&amp;`)면 글자가 빈 문자열이다.
+    """
+    opening = word.rfind("&", max(start, close - MAX_ENTITY), close)
+    if opening < 0:
+        return -1, ""
+    name = word[opening + 1 : close]
+    if name[:1] == "#":
+        code = _entity_code(name[1:])
+        return (opening, _silent_char(code)) if code >= 0 else (-1, "")
+    # 한 글자 이름은 없다. `R&D;`는 약어다
+    if len(name) < 2 or not (name.isascii() and name.isalnum() and name[0].isalpha()):
+        return -1, ""
+    return opening, _SILENT_ENTITIES.get(name, "")
+
+
+def _entity_code(digits: str) -> int:
+    """`&#39;`나 `&#x27;`의 코드포인트. 수가 아니면 -1이다."""
+    base = 10
+    if digits[:1] in ("x", "X"):
+        digits, base = digits[1:], 16
+    try:
+        return int(digits, base) if digits.isascii() and digits.isalnum() else -1
+    except ValueError:
+        return -1
+
+
+def _silent_char(code: int) -> str:
+    """코드포인트의 글자가 건너뛰는 글자이면 그 글자, 아니면 빈 문자열.
+
+    짝을 찾아야 하는 여는 괄호와, 브라우저가 다른 글자로 바꾸는 코드(0, 0x80 ~ 0x9F)도 뺀다.
+    """
+    if not 0 < code < 0x80 and not 0xA0 <= code <= 0x10FFFF:
+        return ""
+    char = chr(code)
+    return char if is_silent(char) and char not in _OPENING and char != "<" else ""
+
+
 def _is_blank(word: str, start: int, end: int, blanks: dict[int, int]) -> bool:
     """`word[start:end]`가 모두 건너뛰는 글자인가.
 
@@ -247,15 +310,26 @@ def _follows_space(word: str, opening: int, limit: int, passed: dict[int, int]) 
     """
     at = opening
     while at > limit:
-        if at not in passed:
-            before = word[at - 1]
-            if before.isspace() or before in "!?.,:;-/\\" or not is_silent(before):
-                break
-        at = passed.get(at, at - 1)
+        if at in passed:
+            at = passed[at]
+            continue
+        previous, before = _char_before(word, at, limit)
+        if before.isspace() or before in "!?.,:;-/\\" or not is_silent(before):
+            break
+        at = previous
     if opening not in passed:
         passed.update(dict.fromkeys(range(at + 1, opening + 1), at))
     at = max(at, limit)  # 더 앞까지 지나친 기록이 있어도 덩어리의 처음을 넘지 않는다
-    return word[at - 1 : at].isspace()
+    return _char_before(word, at, limit)[1].isspace()
+
+
+def _char_before(word: str, at: int, limit: int) -> tuple[int, str]:
+    """`word[:at]`의 끝 글자와 그 자리. 건너뛰는 엔티티(`&nbsp;`)는 그것이 뜻하는 글자로 본다."""
+    if word[at - 1 : at] == ";":
+        entity, meaning = find_entity(word, at - 1, limit)
+        if meaning:
+            return entity, meaning
+    return at - 1, word[at - 1 : at]
 
 
 def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:

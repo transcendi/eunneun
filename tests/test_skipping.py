@@ -26,6 +26,10 @@ WRAPPERS = [
     # HTML 태그
     *("<b>{}</b>", "<em><b>{}</b></em>", '<span class="x">{}</span>', "<a href='/x?a=1'>{}</a>"),
     *('<a title="a > b">{}</a>', "<0>{}</0>", "{}<br>", "{}<br/>", "{}<!-- 메모 -->", "<b>{}"),
+    # HTML 엔티티로 적은 따옴표, 공백, 문장부호
+    *("&quot;{}&quot;", "&#39;{}&#39;", "&#x27;{}&#X27;", "&#34;{}&#34;", "&apos;{}&apos;"),
+    *("&ldquo;{}&rdquo;", "&#8216;{}&#8217;", "{}&nbsp;", "{}&#160;", "{}&nbsp;&nbsp;"),
+    *("<b>{}</b>&nbsp;", "{}&nbsp;(kg)", "{}(kg)&nbsp;", "{}&copy;", "{}&#127822;", "{}&hellip;"),
     # 마크다운
     *("*{}*", "**{}**", "***{}***", "_{}_", "__{}__", "`{}`", "```{}```", "~~{}~~", "||{}||"),
     *("[{}](https://a.example)", "[{}](https://a.example/a_(b))", "[**{}**](/x)", "## {}"),
@@ -217,6 +221,46 @@ def test_html_tags_are_skipped(word: str) -> None:
 def test_title_in_angle_brackets_is_read_when_nothing_is_before_it(title: str) -> None:
     assert judge(f"<{title}>") == judge(title)
     assert judge(title).grade is Grade.ESTIMATED
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 소리 나는 글자이거나 무엇인지 모르는 엔티티
+        *("책&amp;", "책&eacute;", "책&alpha;", "책&#44032;", "책&#xAC00;", "책&#37;", "책&#49;"),
+        *("책&times;", "책&#8243;", "책&#769;", "책&unknown;", "책&frac12;", "책&#128;", "책&#0;"),
+        *("책&#x110000;", "책&#99999999999999999999;", "caf&eacute;", "책&amp;&nbsp;"),
+        # 화살괄호와 여는 괄호는 짝을 찾지 않으므로 읽지 않는다
+        *("&lt;책&gt;", "책&lt;", "책&#60;", "영화 &lt;Titanic&gt;", "책&#40;"),
+        # 엔티티로 적은 공백 뒤의 대괄호도 앞의 말에 붙인 설명인지 알 수 없다
+        *("공지&nbsp;[사과]", "공지&#160;[사과]", "공지 &quot;[사과]&quot;"),
+        "공지&nbsp;&#39;[사과]&#39;",
+        # 엔티티로 적은 인치와 피트 표시
+        *("27&quot;", "6&#39;", "&nbsp;27&#34;", "5&rdquo;"),
+        *("&nbsp;", "&quot;&quot;", "&nbsp; &nbsp;", "(&nbsp;)"),
+    ],
+)
+def test_html_entities_that_are_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [
+        # 엔티티가 아니면 세미콜론만 건너뛴다
+        *(("AT&T;", "AT&T"), ("Q&A;", "Q&A"), ("R&D;", "R&D"), ("#39;", "#39"), ("Java;", "Java")),
+        *(("A &B C;", "A &B C"), ("&#zz;", "zz"), ("&#;책;", "책"), ("&;책;", "책")),
+        ("&" + "a" * 40 + ";", "a" * 40),
+        # 숫자와 영어도 감싼 것과 같다
+        *(("&quot;27&quot;", "27"), ("&#39;27&#39;", "27"), ("&ldquo;27&rdquo;", "27")),
+        *(("5&nbsp;km", "5 km"), ("Level&nbsp;3", "Level 3"), ("&#39;$100&#39;", "'$100'")),
+        *(("27&nbsp;", "27"), ("&quot;Google&quot;", "Google"), ("&#39;10kg&#39;", "10kg")),
+        ("책.&quot;[사과]&quot;", "책"),
+    ],
+)
+def test_html_entities_do_not_change_the_reading(word: str, same: str) -> None:
+    assert judge(word) == judge(same)
+    assert judge(word).final is not Final.UNKNOWN
 
 
 @pytest.mark.parametrize(

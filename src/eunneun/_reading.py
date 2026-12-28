@@ -18,7 +18,7 @@ from ._numbers import (
     read_symbol,
     read_unit,
 )
-from ._skipping import LOOKBACK, WINDOW, enclosed, find_end, is_silent
+from ._skipping import LOOKBACK, MAX_ENTITY, WINDOW, enclosed, find_end, find_entity, is_silent
 from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # 끝소리 → 판정 값. 한글로 끝나지 않으면(UNKNOWN) 읽지 못한 것이다.
@@ -60,6 +60,8 @@ def last_chunk(word: str, end: int) -> str:
         return ""
     start, floor = end - 1, max(end - LOOKBACK, 0)
     while start > floor and not _breaks_chunk(word[start - 1]):
+        if word[start - 1] == ";" and find_entity(word, start - 1, 0)[1]:
+            break  # 엔티티로 적은 따옴표와 공백(`&quot;東京&quot;`)
         start -= 1
     if start and start == floor:
         return ""
@@ -84,6 +86,8 @@ def _read_at(word: str, start: int, end: int) -> Verdict:
     """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
     char = word[end - 1]
     text = word[max(start, end - WINDOW) : end]
+    if ";" in text:
+        text = _expand_entities(text)
     if not char.isascii():
         verdict = _read_as_it_is(char, text)
         if verdict is not None:
@@ -103,11 +107,13 @@ def _read_at(word: str, start: int, end: int) -> Verdict:
 
 
 def _has_inch_mark(word: str, start: int, end: int) -> bool:
-    """숫자 바로 뒤에 짝이 없는 따옴표가 있는가. 인치나 피트로 읽을 수 있다(`27"`)."""
+    """숫자 바로 뒤에 짝이 없는 따옴표가 있는가. 인치나 피트로 읽을 수 있다(`27"`, `27&quot;`)."""
     mark = word[end : end + 1]
+    if mark == "&":
+        mark = _expand_entities(word[end : end + MAX_ENTITY + 1])[:1]
     if mark not in _QUOTES:
         return False
-    before = word[max(start, end - LOOKBACK) : end]
+    before = _expand_entities(word[max(start, end - LOOKBACK) : end])
     return mark not in before and _QUOTES[mark] not in before
 
 
@@ -170,6 +176,18 @@ def _expand(text: str) -> str:
         elif not _is_invisible(char):
             parts.append(_expand_char(char))
     return "".join(reversed(parts))
+
+
+def _expand_entities(text: str) -> str:
+    """건너뛰는 HTML 엔티티를 그것이 뜻하는 글자로 바꾼 글(`5&nbsp;km` → `5 km`). 판정에만 쓴다."""
+    close = text.find(";")
+    while close >= 0:
+        opening, meaning = find_entity(text, close, 0)
+        if meaning:
+            text = text[:opening] + meaning + text[close + 1 :]
+            close = opening
+        close = text.find(";", close + 1)
+    return text
 
 
 def _is_invisible(char: str) -> bool:

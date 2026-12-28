@@ -262,6 +262,20 @@ def test_wrapping_does_not_change_the_reading_of_english(word: str, wrappers: li
     assert judge(wrapped) == alone
 
 
+ENTITIES = {
+    **{"&quot;": '"', "&#39;": "'", "&#x27;": "'", "&ldquo;": "“", "&#8221;": "”"},
+    **{"&nbsp;": "\u00a0", "&#160;": "\u00a0", "&hellip;": "…", "&#127822;": "🍎"},
+}
+PIECES = st.sampled_from(["책", "Google", "3", "27", "km", "[도서]", "(책)", "<b>", "</b>", " "])
+
+
+@no_deadline
+@given(pieces=st.lists(st.one_of(PIECES, st.sampled_from(list(ENTITIES))), max_size=6))
+def test_silent_entity_is_read_like_its_character(pieces: list[str]) -> None:
+    written = "".join(ENTITIES.get(piece, piece) for piece in pieces)
+    assert judge("".join(pieces)) == judge(written)
+
+
 @no_deadline
 @given(word=ENGLISH, josa=JOSA)
 def test_estimates_are_never_attached_when_turned_off(word: str, josa: str) -> None:
