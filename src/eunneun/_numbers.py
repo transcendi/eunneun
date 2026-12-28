@@ -6,7 +6,7 @@ from unicodedata import category
 
 from ._english import read_after_letters
 from ._hangul import hangul_batchim, is_jamo
-from ._skipping import MAX_NUMBER, is_silent
+from ._skipping import CUT, LOOKBACK, MAX_NUMBER, find_entity, is_silent, is_tag
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -104,27 +104,14 @@ SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
 # 글에 흔히 쓰는 HTML 요소의 대문자 이름
 _UPPERCASE_TAGS = frozenset(
     (
-        *("A", "B", "BIG", "BR", "CODE", "DD", "DEL", "DIV", "DT", "EM", "FONT", "HR", "I", "INS"),
-        *(
-            "LI",
-            "MARK",
-            "OL",
-            "P",
-            "S",
-            "SMALL",
-            "SPAN",
-            "STRONG",
-            "TD",
-            "TH",
-            "TR",
-            "TT",
-            "U",
-            "UL",
-        ),
-        *("H1", "H2", "H3", "H4", "H5", "H6"),
+        *("A", "B", "BIG", "CODE", "DEL", "EM", "FONT", "I", "INS", "MARK", "S", "SMALL", "SPAN"),
+        *("STRONG", "TT", "U", "BR", "DIV", "HR", "P", "H1", "H2", "H3", "H4", "H5", "H6"),
+        *("DD", "DT", "LI", "OL", "UL", "TD", "TH", "TR"),
     )
 )
-_WEEKDAYS = "월화수목금토일"
+# 띄어 쓴 두 수를 이어서 읽게 하는 기호. 분수, 시각, 날짜의 구분자다
+_JOINING_MARKS = frozenset("/\u2044\u2215:\u2236.-")
+_WEEKDAYS = frozenset("월화수목금토일")
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
 # ASCII 밖에서는 따옴표와 낫표, 겹화살괄호, 제어 문자의 범주로 본다
@@ -133,6 +120,7 @@ _WRAPPER_CATEGORIES = frozenset(("Pi", "Pf", "Ps", "Pe", "Cc"))
 # ── 숫자 ────────────────────────────────────────────────────────────────────
 
 DIGITS = "0123456789"
+_DIGIT_SET = frozenset(DIGITS)  # 빈 문자열이 들지 않는다
 _NUMBER_CHARS = DIGITS + ",.+-"
 # 자리 이름의 끝소리: 영 일 이 삼 사 오 육 칠 팔 구
 _DIGIT_BATCHIMS = tuple(hangul_batchim(name) for name in "영일이삼사오육칠팔구")
@@ -166,29 +154,31 @@ def read_number(text: str, is_number: bool = False) -> Verdict:
 def _number_batchim(number: str) -> int:
     """숫자로 시작하고 끝나는 토큰의 끝소리. 아래에 적은 꼴이 아니면 UNKNOWN이다."""
     by_digit = _DIGIT_BATCHIMS[int(number[-1])]
-    if "-" in number:
-        # 하이픈으로 이어진 묶음(전화번호)은 한 자리씩 읽는다
-        groups = number.split("-")
-        if not all(group.isdigit() for group in groups) or _is_date(groups):
+    whole = number
+    if not number.isdigit():
+        if "-" in number:
+            # 하이픈으로 이어진 묶음(전화번호)은 한 자리씩 읽는다
+            groups = number.split("-")
+            if not all(group.isdigit() for group in groups) or _is_date(groups):
+                return UNKNOWN
+            return by_digit
+        whole, point, fraction = number.partition(".")
+        if "." in fraction:
+            # 버전 번호. 끝 묶음이 두 자리 이상이면 읽는 법이 갈린다(1.2.10)
+            groups = number.split(".")
+            if not all(group.isdigit() for group in groups) or _is_date(groups):
+                return UNKNOWN
+            return by_digit if len(groups[-1]) == 1 else UNKNOWN
+        if "," in whole:
+            written, whole = whole, whole.replace(",", "")
+            if not whole.isdigit() or f"{int(whole):,}" != written:
+                return UNKNOWN  # 세 자리씩 묶은 것이 아니다
+        if not whole.isdigit() or (point and not fraction.isdigit()):
             return UNKNOWN
-        return by_digit
-    whole, point, fraction = number.partition(".")
-    if "." in fraction:
-        # 버전 번호. 끝 묶음이 두 자리 이상이면 읽는 법이 갈린다(1.2.10)
-        groups = number.split(".")
-        if not all(group.isdigit() for group in groups) or _is_date(groups):
-            return UNKNOWN
-        return by_digit if len(groups[-1]) == 1 else UNKNOWN
-    if "," in whole:
-        head, *groups = whole.split(",")
-        if len(head) > 3 or head[0] == "0" or any(len(group) != 3 for group in groups):
-            return UNKNOWN
-        whole = whole.replace(",", "")
-    if not whole.isdigit() or (point and not fraction.isdigit()):
-        return UNKNOWN
-    if point or whole[0] == "0":
-        # 소수점 아래와 0으로 시작하는 숫자도 한 자리씩 읽는다
-        return by_digit
+        if point:
+            return by_digit  # 소수점 아래는 한 자리씩 읽는다
+    if whole[0] == "0":
+        return by_digit  # 0으로 시작하는 숫자도 한 자리씩 읽는다
     zeros = len(whole) - len(whole.rstrip("0"))
     if not zeros:
         return by_digit
@@ -201,9 +191,7 @@ def _is_date(groups: list[str]) -> bool:
     if not days and len(year) <= 2 and len(month) <= 2:
         # 연도 없이 적은 월-일일 수 있다(12-24). 범위나 번호와 꼴이 같아서 어느 쪽인지 알 수 없다
         return 1 <= int(year) <= 12 and 1 <= int(month) <= 31
-    if len(year) != 4 and not (len(year) == 2 and days):
-        return False
-    if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
+    if len(year) not in (2, 4) or len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
         return False
     return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
 
@@ -223,9 +211,16 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
     if before[-1].isascii() and before[-1].isalpha():
         return read_after_letters(before, number, verdict[0])  # 가장 흔한 꼴(MP3)
     lead, gap = _split_gap(before)
-    if gap.count("^") == 1:
-        return UNREADABLE  # 지수와 첨자(x^2). 둘이면 웃는 표정(^^)이다
     last, marks = lead[-1:], gap.strip()
+    if last == CUT:
+        return UNREADABLE
+    if marks and (len(marks) > 1 or marks in "^;"):
+        if marks.count("^") == 1:
+            return UNREADABLE  # 지수와 첨자(x^2). 둘이면 웃는 표정(^^)이다
+        if before[len(lead)] == ";" and find_entity(before, len(lead), 0)[0] >= 0:
+            return UNREADABLE  # 무엇인지 모르는 엔티티(caf&eacute; 3). 앞의 글자를 알 수 없다
+        if marks[:2] == "**" and last and not "가" <= last <= "힣":
+            return UNREADABLE  # 거듭제곱 연산자(2 ** 3). 강조 기호이면 숫자에 붙여 쓴다
     if last.isdigit():
         if last in DIGITS and gap in (".", ",", "-") and gap in before[len(lead) :]:
             # 태그나 강조 기호로 나뉜 한 숫자(<b>3</b>.14). 이어 붙여 읽는다
@@ -234,15 +229,22 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
         joined = not (" " in gap or "\n" in gap) and (marks or before[-1] != ">")
         if joined or _continues_number(lead, gap, number) or _ends_date_range(lead, gap, number):
             return UNREADABLE
-    if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
+        if marks == ")" and _is_foreign(lead.rpartition("(")[0].rstrip()[-1:]):
+            return verdict[0], Grade.ESTIMATED, Source.ALNUM  # Level (1) 3. 영문 뒤의 숫자다
+        if last in DIGITS:
+            return verdict
+    if last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
         return UNREADABLE  # 24.(화) ~ 25. 요일 앞의 한글까지만 남은 글이라 날짜는 보지 못한다
-    if not _is_foreign(last) and last != "#" and (not last or category(last) != "Sc"):
+    if not last or "가" <= last <= "힣":
+        return verdict
+    is_currency = category(last) == "Sc"
+    if not is_currency and last != "#" and not _is_foreign(last):
         return verdict
     if marks[-1:] in (",", ";") or marks[-2:] == "..":
         return verdict  # 끊어 읽는다(Apple, 3)
     if last == "#":
         return verdict[0], Grade.ESTIMATED, verdict[2]  # '넘버원'으로도 읽는다
-    if category(last) == "Sc":
+    if is_currency:
         if gap.lstrip().strip("+-"):
             return verdict
         # 통화 기호 뒤의 숫자($100, $ 100, $-100)는 기호를 읽는다
@@ -259,7 +261,7 @@ def _split_gap(before: str) -> tuple[str, str]:
 
     따옴표, 강조 기호, HTML 태그는 뺀다. 첨자의 여는 태그(`<sup>`, `<sub>`)만 `^`로 적는다. 이어진
     공백은 하나로 줄이고, 줄바꿈과 `<br>`은 `\\n`으로 적는다. 하이픈과 대시는 전부 `-`로,
-    물결표는 `~`로 적는다.
+    물결표는 `~`로 적는다. 양쪽을 띄어 쓴 `**`는 강조 기호가 아니므로 남긴다.
     """
     gap = ""
     while before:
@@ -275,38 +277,60 @@ def _split_gap(before: str) -> tuple[str, str]:
             continue
         if char == ">":
             opening = before.rfind("<")
+            if _is_cut_tag(before, opening):
+                return CUT, gap
             tag = before[opening + 1 : -1] if opening >= 0 else ""
-            if tag[:3].lower() in ("sup", "sub") and (len(tag) == 3 or tag[3].isspace()):
+            if _is_script(tag):
                 gap = "^" + gap
                 before = before[:opening]
                 continue
-            if _is_tag(tag):
+            if _is_markup(tag):
                 if tag[:2].lower() == "br" and not tag[2:3].isalpha():
                     gap = "\n" + gap.lstrip()
                 before = before[:opening]
                 continue
+        if char.isascii():
+            if char == "$":
+                break
+            before = before[:-1]
+            if char not in _WRAPPERS:
+                gap = char + gap
+            elif char == "*" and gap[:1] == " " and before[-2:] == " *":
+                gap = "**" + gap  # 띄어 쓴 거듭제곱 연산자(2 ** 3)
+                before = before[:-1]
+            continue
         kind = category(char)
         if kind == "Sc" or _is_foreign(char):
             break
         before = before[:-1]
-        wraps = char in _WRAPPERS if char.isascii() else kind in _WRAPPER_CATEGORIES
-        if not wraps:
+        if kind not in _WRAPPER_CATEGORIES:
             gap = ("~" if char in "∼〜" else "-" if kind == "Pd" else char) + gap
-    return before, gap.replace("~~", "").replace("||", "")
+    if len(gap) > 1:
+        gap = gap.replace("~~", "").replace("||", "")  # 가린 글과 지운 글의 표시
+    return before, gap
 
 
-def _is_tag(content: str) -> bool:
-    """`<`와 `>` 사이가 HTML 태그나 주석인가.
+def _is_cut_tag(before: str, opening: int) -> bool:
+    """`>`로 끝나는 `before`가 처음이 잘린 태그인가. `opening`은 `<`의 자리다."""
+    return opening < 0 and before[0] == CUT and not before[-2].isspace()
 
-    대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을
-    전부 대문자로 적은 것(`<B>`)만 태그로 본다.
+
+def _is_script(content: str) -> bool:
+    """`<`와 `>` 사이가 첨자의 여는 태그(`<sup>`, `<sub class="n">`)인가."""
+    return content[:3].lower() in ("sup", "sub") and (len(content) == 3 or content[3].isspace())
+
+
+def _is_markup(content: str) -> bool:
+    """`<`와 `>` 사이가 제목이 아니라 숫자나 글자를 감싼 HTML 태그나 주석인가.
+
+    건너뛰기의 `_is_group`과 달리 뒤에 닫는 태그가 있는지 보지 않는다. 숫자 앞의 글만 받으므로
+    `MP<b>3</b>`의 `</b>`는 보이지 않는다. 대신 이름을 적은 모양으로 정한다. 대문자가 든 이름은
+    홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을 전부 대문자로 적은
+    것(`<B>`)만 태그로 본다.
     """
-    first = content[:1]
-    if first in ("/", "!"):
-        return True
-    if not (first.isascii() and first.isalpha()):
+    if not is_tag(content):
         return False
-    if "=" in content or content == content.lower():
+    if content[0] in "/!" or "=" in content or content == content.lower():
         return True
     return content.rstrip(" /") in _UPPERCASE_TAGS
 
@@ -316,10 +340,12 @@ def _continues_number(lead: str, gap: str, number: str) -> bool:
 
     띄어 쓴 연산 기호(`2 + 3`)와 범위 표시(`10 ~ 20`)는 뒤의 수를 그대로 읽으므로 넣지 않는다.
     """
+    mark = gap.rstrip()[-1:]
+    if mark not in _JOINING_MARKS:
+        return False
     previous = lead[len(lead.rstrip(DIGITS)) :]
     if not previous or "\n" in gap:
         return False  # 앞줄의 숫자와는 잇지 않는다
-    mark = gap.rstrip()[-1:]
     if mark in ("/", "\u2044", "\u2215"):
         return True
     if mark in (":", "\u2236"):
@@ -345,13 +371,18 @@ def _ends_date_range(lead: str, gap: str, number: str) -> bool:
     marks = gap.strip().replace(" ", "")
     if marks[-1:] == "-" and gap[-1] == "-":
         return False  # 부호다(-1)
-    if marks not in ("~", ".~", "-", ".-") or "\n" in gap or not _is_day(number):
+    if marks not in ("~", ".~", "-", ".-") or "\n" in gap:
         return False
     if marks == "~" and lead.rstrip(DIGITS).rstrip()[-1:] not in ("/", ".", "-"):
         return False  # 앞이 수 하나다(3 ~ 5)
+    if not _is_day(number):
+        return False
+    if marks == "~" and lead.isascii() and lead.replace(".", "", 1).isdigit():
+        return _is_year_month(lead)  # 앞이 소수 하나다(1.5 ~ 2)
     written = lead[len(lead.rstrip(DIGITS + "./- ")) :]
-    for mark in "./-":
-        written = mark.join(part.strip() for part in written.split(mark))
+    if " " in written:
+        for mark in "./-":
+            written = mark.join(part.strip() for part in written.split(mark))
     start = written.split()[-1]
     groups = start.replace("/", ".").replace("-", ".").strip(".").split(".")
     if "" in groups:
@@ -382,33 +413,114 @@ def _is_foreign(char: str) -> bool:
 # ── 단위와 기호 ─────────────────────────────────────────────────────────────
 
 
-def read_unit(before: str, unit: str) -> Verdict | None:
-    """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None."""
-    if before[-1:] == "°":
-        before, unit = before[:-1], "°" + unit
-    verdict = UNITS.get(unit)
-    if verdict is None:
+def read_unit(before: str, unit: str, word: str, start: int, end: int) -> Verdict | None:
+    """숫자 바로 뒤나 공백을 둔 뒤의 영문 단위. 그런 꼴이 아니면 None.
+
+    `before`는 `word[start:end]`에서 단위를 뺀 글의 끝부분을 읽기 좋게 푼 것이다.
+
+    숫자와 단위를 따로 감싼 태그와 강조 기호는 없는 것으로 본다(`<b>10</b> km`, `10 **km**`).
+    """
+    if unit not in UNITS and unit not in ("C", "F"):
         return None
-    before = before.rstrip()
+    if before[-1:] not in _DIGIT_SET:
+        before, has_space = _before_unit(before, word, start, end)
+        if before[-1:] == "°" and not has_space:
+            before, _ = _before_unit(before[:-1], word, start, end)
+            unit = "°" + unit
+        if before[-1:] == CUT:
+            return UNREADABLE  # 글이 잘려서 숫자 뒤인지 알 수 없다
+        if before[-1:] not in _DIGIT_SET:
+            return None
     head = before.rstrip(_NUMBER_CHARS)
-    if head == before or not before[-1:].isdigit():
-        return None
+    if not head:
+        return UNITS.get(unit)
     # A5m, $10m의 m은 단위가 아니다
-    lead = head.rstrip()[-1:]
-    if _is_foreign(head[-1:]) or (lead and category(lead) == "Sc"):
-        return None
-    return verdict
+    lead, gap = _split_gap(head)
+    last = lead[-1:]
+    if last and not gap.strip():
+        # `_`는 강조가 아니라 낱말을 잇는 기호일 때가 많다(size_5cm)
+        is_joined = not gap and "_" not in head[len(lead) :]
+        if last == CUT:
+            return UNREADABLE
+        if category(last) == "Sc" or (is_joined and _is_foreign(last)):
+            return None
+    return UNITS.get(unit)
 
 
-def read_symbol(text: str) -> Verdict:
-    """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다."""
+def _before_unit(before: str, word: str, start: int, end: int) -> tuple[str, bool]:
+    """단위나 기호 앞의 글에서 끝의 공백, 태그, 짝이 있는 강조 기호를 뺀 것과 공백이 있었는지.
+
+    따옴표와 백틱은 그 글자를 가리키는 말일 때가 많고(`버튼 2 "m"`), `_`는 낱말을 잇는 기호일 때가
+    많아서(`10_m`) 빼지 않는다.
+    """
+    has_space = False
+    at = end  # `word`에서 지금까지 본 `*`의 자리
+    while before:
+        char = before[-1]
+        if char.isspace():
+            before = before.rstrip()
+            has_space = True
+        elif char == "*":
+            rest = before.rstrip("*")
+            mark = before[len(rest) :]
+            at = word.rfind(mark, max(start, end - LOOKBACK), at)
+            if not _is_emphasis(word, start, at, end, mark):
+                break
+            before = rest
+        elif char == ">":
+            opening = before.rfind("<")
+            if _is_cut_tag(before, opening):
+                return CUT, has_space
+            if opening < 0 or not _is_markup(before[opening + 1 : -1]):
+                break
+            if _is_script(before[opening + 1 : -1]):
+                break
+            before = before[:opening]
+        else:
+            break
+    return before, has_space
+
+
+def _is_emphasis(word: str, start: int, at: int, end: int, mark: str) -> bool:
+    """단위 앞의 `*` 묶음(`word[at:]`)에 짝이 있는가. 없으면 곱하기다(`3 * m`).
+
+    단위에 붙어서 단위 뒤에서 닫히거나(`10 **km**`), 숫자를 감싼 강조를 닫는다(`**10** km`).
+    """
+    if at < 0:
+        return False
+    # 단위와 닫는 짝 사이에는 태그만 낄 수 있다(**<b>km</b>**)
+    inside, found, rest = word[end : end + LOOKBACK].partition(mark)
+    is_closed = found and (not inside or (inside[0] == "<" and inside[-1] == ">"))
+    if is_closed and rest[:1] != "*" and word[at:end].split() == [word[at:end]]:
+        return _may_open(word, start, at)
+    if at <= start or word[at - 1].isspace():
+        return False
+    opening = word.rfind(mark, max(start, end - LOOKBACK), at)
+    return _may_open(word, start, opening) and not word[opening + len(mark)].isspace()
+
+
+def _may_open(word: str, start: int, at: int) -> bool:
+    """`word[at:]`이 강조를 여는 자리인가. 숫자, 영문, 닫는 괄호 바로 뒤면 곱하기다(`2*3*m`)."""
+    if at <= start:
+        return at == start
+    previous = word[at - 1]
+    return "가" <= previous <= "힣" or not (previous.isalnum() or previous in ")]*")
+
+
+def read_symbol(text: str, word: str, start: int, end: int) -> Verdict:
+    """읽는 기호로 끝나는 글. 기호 앞에 글자나 숫자가 없으면 기호만 있는 것이라 읽지 않는다.
+
+    `text`는 `word[start:end]`의 끝부분을 읽기 좋게 푼 글이다. 기호와 그 앞의 글을 따로 감싼 태그와
+    강조 기호는 없는 것으로 본다(`<b>50</b>%`).
+    """
     symbol = text[-1]
-    before = text.rstrip(symbol)
+    before, has_space = text.rstrip(symbol), False
+    if not before[-1:].isalnum():
+        before, has_space = _before_unit(before, word, start, end)
+        if not before[-1:].isalnum():
+            return UNREADABLE
     verdict = _NAME_SYMBOLS.get(symbol)
-    if verdict is None:
-        verdict = _UNIT_SYMBOLS[symbol]
-        if before[-1:].isspace():
-            before = before[:-1]
-        if _is_foreign(before[-1:]):
-            verdict = verdict[0], Grade.ESTIMATED, Source.ALNUM
-    return verdict if before[-1:].isalnum() else UNREADABLE
+    if verdict is not None:
+        return UNREADABLE if has_space else verdict
+    verdict = _UNIT_SYMBOLS[symbol]
+    return (verdict[0], Grade.ESTIMATED, Source.ALNUM) if _is_foreign(before[-1]) else verdict

@@ -7,7 +7,7 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from eunneun import Batchim, Grade, Judgment, Source, attach, format, judge, pick
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, format, judge, pick
 from eunneun._english import english_start
 from eunneun._numbers import SQUARED_UNITS, UNITS
 
@@ -165,6 +165,8 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         ("사과...3", "삼"),
         ("서울,3", "삼"),
         ("12월 25", "이십오"),
+        ("ㄱ 3", "삼"),
+        ("2012312", "이"),  # 점이 없으면 연.월의 꼴이 아니다
         # 띄어 썼지만 날짜의 꼴이 아니다
         ("사과를 샀다. 3", "삼"),
         ("2024. 13", "십삼"),
@@ -177,6 +179,10 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         # 띄어 쓴 연산 기호와 범위 표시는 뒤의 수를 그대로 읽는다
         ("2 + 3", "삼"),
         ("2 × 3", "삼"),
+        ("2 * 3", "삼"),
+        # 양쪽을 띄어 쓴 `**`가 거듭제곱일 수 없거나 한쪽만 띄어 쓴 강조 기호이다
+        *(("사과 ** 3", "삼"), ("** 3 **", "삼"), ("2 **3**", "삼"), ("**2** 3", "삼")),
+        *(("5^^(웃음)", "오"), ("5(2)", "오")),
         ("6 ÷ 3", "삼"),
         ("2 = 3", "삼"),
         ("10 ~ 20", "이십"),
@@ -223,6 +229,9 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
 @pytest.mark.parametrize(
     "word",
     [
+        *("5^(2)", "10^(-3)", "5 ^(2)", "5 ^ (2)", "$5^(2)"),
+        # 띄어 쓴 거듭제곱 연산자
+        *("2 ** 3", "x ** 2", "2 ** -3", "**2** ** **3**", "<b>2</b> ** 3", "α ** 2"),
         # 구분자에 따라 읽는 순서가 바뀐다
         *("1/2", "1 1/2", "12/24", "10:30", "3:2", "10~20", "2^3", "1+1", "1\u20442", "½", "5½"),
         *(
@@ -241,6 +250,7 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
         # 지수와 첨자, 각주. 숫자가 앞말의 끝이 아니거나 "제곱"으로 읽는다
         *("x^2", "5m^2", "10^-2", "x ^ 2", "x^**2**", "사과^2", "5<sup>2</sup>", "H<sub>2</sub>"),
         *("사과<sup>1</sup>", "10<sup>-2</sup>", "x<SUP>2</SUP>", "사과<sup><b>1</b></sup>"),
+        '사과<sup title="주석">1</sup>',
         *('사과<sup class="n">1</sup>', "사과<sup id='" + "a" * 200 + "'>1</sup>", "x＾2"),
         *("3\u22121", "3×4", "2024.12.24", "1_000", "1--2", "(2)3"),
         # 끝 묶음이 두 자리 이상인 버전 번호는 읽는 법이 갈리고, 날짜의 꼴이면 날짜일 수 있다
@@ -373,6 +383,150 @@ def test_letters_that_are_not_a_unit_are_an_english_token(word: str) -> None:
     assert judgment.source in (Source.ENGLISH, Source.ACRONYM)
 
 
+MARKED_UP = [
+    *("<b>{}</b>", "<B>{}</B>", '<span class="x">{}</span>', "**{}**", "*{}*"),
+    *("<b><i>{}</i></b>", "**<b>{}</b>**"),
+]
+
+
+@pytest.mark.parametrize("wrapper", MARKED_UP)
+@pytest.mark.parametrize(
+    ("number", "unit"),
+    [
+        *(
+            ("10", "km"),
+            ("10", " km"),
+            ("1,000.5", "kg"),
+            ("5", "\nm"),
+            ("25", "°C"),
+            ("25", " °C"),
+        ),
+        *(("50", "%"), ("50", " %"), ("0.5", "‰"), ("45", "°"), ("100", "$"), ("1,000", "₩")),
+        # 단위로 읽지 않는 꼴도 같다
+        *(
+            ("A5", "m"),
+            ("$10", "m"),
+            ("5²", "m"),
+            ("5", "M"),
+            ("5", "px"),
+            ("(5)", "m"),
+            ("5.", "m"),
+        ),
+        *(
+            ("C", "#"),
+            ("C", "++"),
+            ("디즈니", "+"),
+            ("C", " #"),
+            ("사과", "%"),
+            ("n", "%"),
+            ("(5)", "%"),
+        ),
+    ],
+)
+def test_marking_up_the_parts_does_not_change_a_unit(wrapper: str, number: str, unit: str) -> None:
+    alone = judge(number + unit)
+    space = unit[: len(unit) - len(unit.lstrip())]
+    marked_unit = space + wrapper.replace("{}", unit.lstrip())
+    assert judge(wrapper.replace("{}", number) + unit) == alone
+    if space or "*" not in wrapper:  # 숫자나 글자 바로 뒤의 `*`는 곱하기일 수 있다
+        assert judge(number + marked_unit) == alone
+        assert judge(wrapper.replace("{}", number) + marked_unit) == alone
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [
+        # 숫자 앞의 글자나 통화 기호를 따로 감싸도 단위가 아니다
+        *(("A<b>5</b>m", "A5m"), ("$<b>10</b>m", "$10m"), ("**$** 10m", "$ 10m")),
+        *(("<b>iPad</b> 5mm", "iPad 5mm"), ("iPad <b>5</b>mm", "iPad 5mm")),
+        *(("5k<b>m</b>", "xkm"), ("25°<b>C</b>", "25°C"), ("1<b>0</b> km", "10 km")),
+        *(("size_5cm", "5cm"), ("size_<b>5</b>cm", "5cm")),
+        ("₩<b>1,000</b>", "₩1,000"),
+        ("**₩**1,000", "₩1,000"),
+        ("<b>$</b> <i>100</i>", "$ 100"),
+    ],
+)
+def test_marked_up_text_around_a_unit(word: str, same: str) -> None:
+    assert judge(word) == judge(same)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *(
+            "3 * m",
+            "3*m",
+            "F = 3 * m",
+            "3**m",
+            "3 ** m",
+            "2 * l",
+            "10*L",
+            "3 * g",
+            "2*3*m",
+            "2*3 * m",
+        ),
+        *(
+            "**F = 3*m**",
+            "**F = 3 *m**",
+            "*F = 3*m*",
+            "(a+b)*3*m",
+            "*3 * m",
+            "2*m*(x)",
+            "x²*3*m",
+            "a * 3* m",
+        ),
+    ],
+)
+def test_a_variable_after_a_multiplication_sign_is_not_a_unit(word: str) -> None:
+    # 짝이 있는 `*`만 강조 기호다
+    judgment = judge(word)
+    assert judgment.source is Source.ACRONYM
+    assert judgment.batchim is judge(word.removesuffix("(x)").rstrip("*")[-1]).batchim
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [
+        *(("총**10** km", "10 km"), ("**약 10** km", "10 km"), ("***10*** km", "10 km")),
+        *(("**<b>10</b>** km", "10 km"), ("<b>**10**</b> km", "10 km"), ("(**10** km)", "10 km")),
+        *(("**무게 10** kg", "10 kg"), ("10 **<b>km</b>**", "10 km"), ("**10** **km**", "10 km")),
+        *(
+            ("**10**km", "10km"),
+            ("**25** **°C**", "25 °C"),
+            ("10 **km**(킬로미터)", "10 km"),
+            ("**10** % (약)", "10%"),
+        ),
+        ("[**10** km](https://a.example)", "10 km"),
+    ],
+)
+def test_paired_asterisks_around_a_unit(word: str, same: str) -> None:
+    assert judge(word) == judge(same)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 따옴표나 백틱으로 감싼 글자는 그 글자를 가리키는 말일 때가 많다
+        *("Python 3 `m`", '버튼 2 "m"', "3 'l'", "키 1 “m”", "'10' km", "10 `km`", "~~10~~ km"),
+        # `_`는 낱말을 잇는다
+        *("10_m", "size_10_m", "10 _km_", "__10__ km"),
+        # 인치나 피트일 수 있다
+        *('27"m', "6'm", "6’ m", '27"cm', '1"m"'),
+    ],
+)
+def test_letters_after_a_quote_or_an_underscore_are_not_a_unit(word: str) -> None:
+    assert judge(word).source is Source.ACRONYM
+
+
+def test_degree_sign_apart_from_the_letter_is_not_a_unit() -> None:
+    assert judge("25 ° C") == judge("25° C") == estimated("시", Source.ACRONYM)
+
+
+@pytest.mark.parametrize("word", ['27"%', "'50'%", "`50`%", "50 `%`", "50_%", "'C'++", "사과_%"])
+def test_symbols_after_a_quote_or_an_underscore_are_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
 def test_digit_after_a_unit_letter_is_a_number_after_letters() -> None:
     assert judge("84m2") == estimated("투", Source.ALNUM)
 
@@ -464,6 +618,9 @@ def test_a_number_is_not_joined_across_lines(word: str) -> None:
         # 범위의 앞이 연-월-일, 월-일, 연-월이거나 일 뒤에 점이나 요일이 있다
         *("2024. 12. 24.(화) ~ 25.(수)", "2024. 12. 24 ~ 25", "2024. 12. 24. ~ 25.", "24.(화)~25."),
         *("2024-12-24 ~ 25", "2024.12.24 ~ 25", "2024/12/24 ~ 25", "12/24 ~ 25", "12-24 ~ 25"),
+        *("24.12.24 ~ 25", "12.24. ~ 25", "2024.12. ~ 25"),
+        # 앞에 ASCII가 아닌 숫자가 붙어도 연.월은 연.월이다
+        *("❶2024.12 ~ 25", "²2024.12 ~ 25", "⓵2024.12 ~ 25", "٣2024.12 ~ 25", "❶2024.11 ~ 3"),
         *("12. 24 ~ 25", "2024. 11 ~ 12", "2024.11 ~ 12", "24. ~ 25", "2024-12-24 \u223c 25"),
         *(
             "2024.12.24 ~ 12.26",
@@ -492,6 +649,11 @@ def test_the_end_of_a_range_of_dates_is_not_read(word: str) -> None:
         ),
         *(("2024-12-24 -1", "일"), ("10.10.10.5 ~ 9", "구")),
         *(("사과(도서) ~ 3", "삼"), ("요금(월) - 30", "삼십"), ("2024. 12. 24.\n~ 25", "오")),
+        # 줄표는 뺄셈일 수 있다. 월/일이면 틀린다(docs/unresolved.md에 적었다).
+        # 요일 글자로 끝나는 괄호 뒤라도 날이 될 수 없는 수면 날짜가 아니다
+        *(("12/24 - 25", "오"), ("요금(평일) ~ 100", "백")),
+        # 앞의 글이 남았거나 없는 것, 점을 잇달아 적은 것
+        *(("가격 1.5 ~ 2", "이"), (") ~ 3", "삼"), ("1..2 ~ 3", "삼"), ("2024..12 ~ 3", "삼")),
     ],
 )
 def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> None:
@@ -505,10 +667,21 @@ def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> No
         ("3.<BR/>5", "오"),
         ("12<br />24", "이십사"),
         ("2024-12-24<br>~ 25", "오"),
+        # 태그 안쪽에서 줄을 바꾼 것
+        ("3. <b>\n5</b>", "오"),
     ],
 )
 def test_a_number_is_not_joined_across_a_br_tag(word: str, reading: str) -> None:
     assert judge(word) == certain(reading)
+
+
+def test_uppercase_tag_with_an_attribute_is_a_tag() -> None:
+    assert judge('MP<A HREF="/x">3</A>') == judge("MP<Mark class=x>3</Mark>") == judge("MP3")
+
+
+def test_tags_that_only_start_like_br_or_sup() -> None:
+    assert judge("12. <breadcrumb>24</breadcrumb>") == judge("12. 24") == UNKNOWN
+    assert judge("사과<support>3</support>") == judge("사과3") == certain("삼")
 
 
 def test_format_does_not_join_numbers_across_lines() -> None:
@@ -528,6 +701,79 @@ def test_date_with_a_space_on_both_sides_of_the_point() -> None:
 
 def test_label_with_a_colon_before_a_number() -> None:
     assert format("Q1: {:은}", 100) == "Q1: 100은"
+
+
+CURRENCY_ENTITIES = [
+    *(("&pound;", "£"), ("&euro;", "€"), ("&yen;", "¥"), ("&dollar;", "$"), ("&#36;", "$")),
+    *(("&#8361;", "₩"), ("&#x20A9;", "₩"), ("&#8364;", "€"), ("&#xffe6;", "￦"), ("&#8377;", "₹")),
+]
+
+
+@pytest.mark.parametrize(("entity", "symbol"), CURRENCY_ENTITIES)
+@pytest.mark.parametrize(
+    "form",
+    [
+        *("{}100", "{} 1,000", "<b>{}</b>100", "{}-100", "가격 {}5.50", "({}100)", "{}10m"),
+        *("100{}", "1,000 {}", "<b>100</b>{}", "US{}", "{}", "사과 {}", "{}책", "공지{}[사과]"),
+    ],
+)
+def test_currency_entity_is_read_like_its_symbol(form: str, entity: str, symbol: str) -> None:
+    assert judge(form.replace("{}", entity)) == judge(form.replace("{}", symbol))
+
+
+def test_currency_entity_stays_in_the_chunk() -> None:
+    # 콜백에는 기호를 직접 적었을 때처럼 엔티티가 붙은 낱말을 넘긴다
+    asked: list[str] = []
+    ko = Eunneun(resolver=asked.append)
+    for word in ("책 £東京", "책 &pound;東京", "책 &quot;東京"):
+        ko.judge(word)
+    assert asked == ["£東京", "&pound;東京", "東京"]
+
+
+def test_currency_entities_before_a_number() -> None:
+    assert attach("&pound;50", "은/는") == "&pound;50는"
+    assert attach("&#8361;1,000", "은/는") == "&#8361;1,000은"
+    assert judge("50&cent;") == certain("센트")
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("&curren;100", "caf&eacute;3", "caf&eacute; 3", "&Omega; 3", "&unknown;3", "A&amp;3"),
+        *("<b>&alpha;</b> 3", "&#233; 3", "&#44032;3"),
+    ],
+)
+def test_number_after_an_unknown_entity_is_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("word", "same"),
+    [("AT&T; 3", "AT&T, 3"), ("책; 3", "책, 3"), ("&; 3", "3"), ("&amp;책 3", "책 3")],
+)
+def test_number_after_a_semicolon_that_is_not_an_entity(word: str, same: str) -> None:
+    assert judge(word) == judge(same) != UNKNOWN
+
+
+@pytest.mark.parametrize("tag", ['<a title="사과">', "<a href='/물' title='책'>", "<!-- 사과 -->"])
+@pytest.mark.parametrize(
+    "form",
+    ["MP{}3", "2024. 12. {}24.", "A{}5</a>m", "${}10", "사과{}3", "사과 MP {}3", "{}3", "10{} km"],
+)
+def test_hangul_in_a_tag_before_a_number_is_not_read(form: str, tag: str) -> None:
+    assert judge(form.replace("{}", tag)) == judge(form.replace("{}", "<a>"))
+
+
+def test_greater_than_sign_after_a_tag_is_not_the_end_of_a_tag() -> None:
+    assert judge("<b>MP</b> 사과 > 3") == judge("사과 > 3") == certain("삼")
+    assert judge("<b>2</b> x > 3") == judge("x > 3") == estimated("삼", Source.ALNUM)
+
+
+def test_number_after_letters_and_a_number_in_brackets_is_estimated() -> None:
+    for word in ("Level (1) 3", "f(2) 3", "Level (2024) 3"):
+        assert judge(word) == estimated("삼", Source.ALNUM)
+    for word in ("사과(1) 3", "(1) 3", "1) 3", "Level (1), 3"):
+        assert judge(word) == certain("삼")
 
 
 def test_josa_after_a_unit() -> None:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from unicodedata import category, decomposition, normalize
 
-from ._english import english_start, read_english
+from ._english import LETTERS, english_start, read_english
 from ._hangul import hangul_batchim, is_jamo
 from ._numbers import (
     DIGITS,
@@ -19,6 +19,7 @@ from ._numbers import (
     read_unit,
 )
 from ._skipping import (
+    CUT,
     LOOKBACK,
     MAX_ENTITY,
     WINDOW,
@@ -27,6 +28,7 @@ from ._skipping import (
     find_entity,
     is_silent,
     is_split_word,
+    is_tag,
 )
 from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
@@ -38,16 +40,18 @@ _HANGUL: tuple[Verdict, ...] = (
     UNREADABLE,
 )
 
-_ASCII_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_ASCII = "".join(map(chr, range(128)))
 # 풀지 않는 글자의 분해 종류. 위·아래 첨자(5²)와 분수(½)는 풀면 읽는 법이 달라진다
 _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 # 읽는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라서 읽어도 결과가 같다. 읽을 자리를 찾아
 # LOOKBACK까지 되돌아보고, 거기서 끝 덩어리를 찾아 다시 그만큼 되돌아본다
 REACH = 2 * LOOKBACK
-# 닫는 따옴표 → 여는 따옴표
-_QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
 _MARKUP_ENDS = frozenset(">*")
+# 닫는 따옴표 → 여는 따옴표
+_QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
+# 숫자 바로 뒤에서 지수(`5^(2)`, `5 ^ (2)`)나 인치 표시(`27"`, `27&quot;`)가 시작되는 글자
+_AFTER_NUMBER = frozenset((" ", "^", "&", *_QUOTES))
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
@@ -75,7 +79,7 @@ def last_chunk(word: str, end: int) -> str:
         return ""
     start, floor = end - 1, max(end - LOOKBACK, 0)
     while start > floor and not _breaks_chunk(word[start - 1]):
-        if word[start - 1] == ";" and find_entity(word, start - 1, 0)[1]:
+        if word[start - 1] == ";" and is_silent(find_entity(word, start - 1, 0)[1]):
             break  # 엔티티로 적은 따옴표와 공백(`&quot;東京&quot;`)
         start -= 1
     if start and start == floor:
@@ -100,10 +104,12 @@ def _breaks_chunk(char: str) -> bool:
 def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
     char = word[end - 1]
-    text = word[max(start, end - WINDOW) : end]
-    if end - start > WINDOW and ">" in text:
+    begin = max(start, end - WINDOW)
+    text = word[begin:end]
+    if begin > start and ">" in text:
         # 숫자 앞의 태그를 건너뛰려면 태그의 처음과 그 앞의 글자까지 있어야 한다
-        text = word[max(start, end - LOOKBACK) : end]
+        begin = max(start, end - LOOKBACK)
+        text = word[begin:end]
     if ";" in text:
         text = _expand_entities(text)
     if not char.isascii():
@@ -111,17 +117,28 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
         if verdict is not None:
             return verdict
         text = enclosed(char) or text
-    if not text.isascii():
+    is_ascii = text.isascii()
+    if begin > start:
+        text = CUT + text
+    if not is_ascii:
         text = _expand(text).rstrip(".,")  # '⒈'은 풀면 '1.'이다
     last = text[-1]
     if last in DIGITS:
-        return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text, is_number)
-    if last in _ASCII_LETTERS:
+        may_differ = end < len(word) and word[end] in _AFTER_NUMBER
+        if may_differ and (_has_exponent(word, end) or _has_inch_mark(word, start, end)):
+            return UNREADABLE
+        return read_number(text, is_number)
+    if last in LETTERS:
         return _read_letters(text, word, start, end)
     if last in SYMBOLS:
-        return read_symbol(text)
+        return read_symbol(text, word, start, end)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
     return _HANGUL[hangul_batchim(text)]
+
+
+def _has_exponent(word: str, end: int) -> bool:
+    """숫자 바로 뒤에 괄호로 감싼 지수가 있는가(`5^(2)`, `5 ^ (2)`). `^^(웃음)`은 표정이다."""
+    return word[end : end + 4].replace(" ", "")[:2] == "^("
 
 
 def _has_inch_mark(word: str, start: int, end: int) -> bool:
@@ -144,7 +161,7 @@ def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:
     if at < 0:
         return UNREADABLE
     token = text[at:]
-    verdict = read_unit(text[:at], token) or read_english(token)
+    verdict = read_unit(text[:at], token, word, start, end) or read_english(token)
     # 태그나 강조 기호로 나뉜 낱말의 뒷부분은 홀로 쓰는 낱말이 아니다(`<b>tool</b>kit`). 사전에 있는
     # 말일 때만 달라지므로 그때만 살핀다
     if (
@@ -194,24 +211,57 @@ def _jamo_name_batchim(jamo: str) -> int:
 def _expand(text: str) -> str:
     """전각·호환 문자를 한 글자씩 풀고 보이지 않는 글자를 뺀 글. 판정에만 쓴다.
 
-    마지막 한글보다 앞에 있는 글자는 판정에 쓰이지 않으므로 거기까지만 남긴다.
+    마지막 한글보다 앞에 있는 글자는 판정에 쓰이지 않으므로 거기까지만 남긴다. 태그의 속성에 든
+    한글(`MP<a title="사과">3</a>`)은 세지 않고, 그 태그를 통째로 지나친다.
     """
-    parts: list[str] = []
-    for char in reversed(text):
+    if text[-1].isascii():
+        at = len(text.rstrip(_ASCII)) - 1
+        if at >= 0 and "가" <= text[at] <= "힣" and _tag_around(text, at) < 0:
+            return text[at:]
+    parts: list[str] = []  # 뒤에서부터 모은다
+    at = len(text)
+    while at:
+        at -= 1
+        char = text[at]
         if char.isascii():
             parts.append(char)
         elif "가" <= char <= "힣":
-            parts.append(char)
-            break
+            opening = _tag_around(text, at)
+            if opening < 0:
+                parts.append(char)
+                break
+            parts.append(text[opening : at + 1])
+            at = opening
         elif "！" <= char <= "～":
             parts.append(chr(ord(char) - 0xFEE0))  # 전각 ASCII
+        elif char in SYMBOLS:
+            parts.append(char)
         elif not _is_invisible(char):
             parts.append(_expand_char(char))
     return "".join(reversed(parts))
 
 
+def _tag_around(text: str, at: int) -> int:
+    """한글 `text[at]`이 태그의 속성 안에 있으면 그 태그의 `<`, 아니면 -1.
+
+    태그의 처음이 잘려서 보이지 않으면 0이다. 태그의 한글은 따옴표나 주석 안에만 있다.
+    """
+    close = text.find(">", at)
+    if close < 0 or text.find("<", at, close) >= 0:
+        return -1
+    opening = text.rfind("<", 0, at)
+    if opening >= 0:
+        return opening if is_tag(text[opening + 1 : close]) else -1
+    if text[0] == CUT and any(mark in text[at:close] for mark in ('"', "'", "--")):
+        return 0
+    return -1
+
+
 def _expand_entities(text: str) -> str:
-    """건너뛰는 HTML 엔티티를 그것이 뜻하는 글자로 바꾼 글(`5&nbsp;km` → `5 km`). 판정에만 쓴다."""
+    """건너뛰거나 통화 기호를 뜻하는 HTML 엔티티를 그 글자로 바꾼 글. 판정에만 쓴다.
+
+    `5&nbsp;km`는 `5 km`, `&pound;50`은 `£50`이 된다. 그 밖의 엔티티(`&eacute;`)는 그대로 둔다.
+    """
     close = text.find(";")
     while close >= 0:
         opening, meaning = find_entity(text, close, 0)

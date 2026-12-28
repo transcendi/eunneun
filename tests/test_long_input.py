@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from eunneun import Batchim, Eunneun, JosaNotationError, attach, format, judge
+from eunneun import Batchim, Eunneun, Grade, JosaNotationError, attach, format, judge
 from eunneun import _skipping as skipping
 from eunneun._skipping import (
     LOOKBACK,
@@ -225,6 +225,79 @@ def test_unmatched_bracket_is_skipped_only_when_the_whole_word_was_seen() -> Non
     assert judge("가" * (LOOKBACK - 2) + "책)").batchim is Batchim.OTHER
     # 상한보다 앞에 짝이 있을지 알 수 없다
     assert judge("가" * LOOKBACK + "책)").batchim is Batchim.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("MP", "3</a>"),
+        ("2024. 12. ", "24.</a>"),
+        ("$", "10</a>"),
+        ("$", "10</a>m"),
+        ("$ ", "10</a>m"),
+        ("A", "5</a>m"),
+    ],
+)
+def test_number_after_a_tag_at_the_limit_is_never_certain(before: str, after: str) -> None:
+    # 태그가 상한에 걸리면 숫자 앞의 글자가 보이지 않는다
+    for size in range(LOOKBACK - 40, LOOKBACK + 20):
+        tag = '<a href="' + "u" * (size - 11) + '">'
+        assert len(tag) == size
+        assert judge(before + tag + after).grade is not Grade.CERTAIN, size
+        if size + len(after) <= LOOKBACK:
+            assert judge(tag + after.removesuffix("m")).grade is Grade.CERTAIN
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *(
+            "사과" + " " * 200 + "10 km",
+            "10" + " " * 200 + "km",
+            "10<b title='" + "x" * 1000 + "'>km</b>",
+        ),
+        "$<b title='" + "x" * 1000 + "'>10</b>m",
+    ],
+    ids=["숫자 앞", "단위 앞", "단위 앞의 태그", "숫자 앞의 태그"],
+)
+def test_unit_is_not_read_as_a_word_when_the_text_before_it_was_cut(word: str) -> None:
+    assert judge(word).batchim is Batchim.UNKNOWN
+
+
+@pytest.mark.parametrize("word", ["MP" + "★" * 200 + "3", "\uffff3", "é" + "\u200b" * 200 + "a"])
+def test_nothing_is_read_when_the_text_before_it_was_cut(word: str) -> None:
+    assert judge(word).batchim is Batchim.UNKNOWN
+
+
+def test_greater_than_sign_in_a_long_text_is_not_a_tag() -> None:
+    assert judge("가 " * LOOKBACK + "5 > 3") == judge("5 > 3")
+    assert judge("가 " * LOOKBACK + "사과>3") == judge("사과>3")
+
+
+def test_tags_in_a_long_text_do_not_make_reading_slow() -> None:
+    # 숫자 앞의 태그를 보려고 넓힌 글도 가까운 한글까지만 푼다
+    body = "오늘 <b>서울</b>에서 회의가 있었고 여러 사람이 의견을 나눴다. " * 30
+    for end in ("총 <b>3</b>", "Google", "<b>5</b>km", "50%"):
+        assert judge(body + end) == judge("가 " + end)
+        short = best_seconds(lambda end=end: judge("가 " + end), 200)  # type: ignore[misc]
+        long = best_seconds(lambda end=end: judge(body + end), 200)  # type: ignore[misc]
+        assert long < short * 5
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("MP", "3</a>"), ("2024. 12. ", "24.</a>"), ("$", "10</a>"), ("$", "10</a>m"), ("", "3</a>")],
+)
+def test_hangul_in_a_tag_cut_by_the_limit(before: str, after: str) -> None:
+    for tag in ('<a title="{}">', "<a title='{}' class=x>", "<!-- {} -->"):
+        word = before + tag.replace("{}", "사과" * LOOKBACK) + after
+        assert judge(word).batchim is Batchim.UNKNOWN
+
+
+def test_tag_with_bare_hangul_in_a_long_text() -> None:
+    # 따옴표 없는 한글은 태그의 속성으로 보지 않는다. 글이 길어도 같다
+    word = "<a href=/물>10"
+    assert judge("가 " * LOOKBACK + word) == judge(word)
 
 
 def test_text_before_the_limit_is_not_seen() -> None:
