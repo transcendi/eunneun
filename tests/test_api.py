@@ -143,6 +143,19 @@ def test_judgment_can_be_matched() -> None:
             pytest.fail(repr(other))
 
 
+def test_judgment_can_be_matched_by_position() -> None:
+    # 패턴에 적는 순서도 공개한 모양이다
+    match judge("나"):
+        case Judgment(Batchim.NONE, Grade.CERTAIN, Source.HANGUL, "내가"):
+            pass
+        case other:
+            pytest.fail(repr(other))
+    match judge("Google"):
+        case Judgment(batchim, grade, source, irregular):
+            assert (batchim, grade) == (Batchim.RIEUL, Grade.ESTIMATED)
+            assert (source, irregular) == (Source.ENGLISH, None)
+
+
 def test_instance_does_not_change() -> None:
     ko = Eunneun()
     for name in inspect.signature(Eunneun).parameters:
