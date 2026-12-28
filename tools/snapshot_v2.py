@@ -1,5 +1,7 @@
 """2판 벡터(용례를 뺀 716개)의 항목별 판정과 등급을 커밋한 기준 파일과 비교한다.
 
+문장 단위 70개는 기준 파일에 적지 않는다. 기본 설정에서 하나라도 틀리면 실패다.
+
     uv run python tools/snapshot_v2.py            # 비교. 나빠진 것이 있으면 종료 코드가 1이다
     uv run python tools/snapshot_v2.py --update   # 기준 파일을 지금 결과로 다시 만든다
 
@@ -80,6 +82,29 @@ def _instance(setting: str) -> Eunneun:
     return Eunneun(estimate=False) if setting == "no_estimate" else Eunneun()
 
 
+def render(ko: Eunneun, segments: list[tuple[str, Any]]) -> str:
+    """문장 항목의 조각(`t` 글자, `v` 값, `j` 조사)을 포맷 문자열로 옮겨 `format`에 넘긴다.
+
+    값 바로 뒤의 조사는 `{0:은/는}`, 그렇지 않은 조사 자리는 `{~:은/는}`으로 적는다. 글자 조각은
+    중괄호만 이스케이프한다.
+    """
+    template: list[str] = []
+    values: list[Any] = []
+    after_value = False
+    for kind, content in segments:
+        if kind == "t":
+            template.append(content.replace("{", "{{").replace("}", "}}"))
+        elif kind == "v":
+            template.append(f"{{{len(values)}}}")
+            values.append(content)
+        elif after_value:
+            template[-1] = f"{{{len(values) - 1}:{content}}}"
+        else:
+            template.append(f"{{~:{content}}}")
+        after_value = kind == "v"
+    return ko.format("".join(template), *values)
+
+
 def score_setting(setting: str, cases: dict[str, Any]) -> dict[str, Any]:
     """한 설정으로 2판 전체를 돌려 score.py로 채점한 결과."""
     ko = _instance(setting)
@@ -112,6 +137,7 @@ def score_setting(setting: str, cases: dict[str, Any]) -> dict[str, Any]:
         ],
         "irregular": [call(ko.attach, c["word"], c["pair"]) for c in cases["irregular"]],
         "notation": [call(ko.attach, c["word"], c["spec"]) for c in cases["notation"]],
+        "sentence": [call(render, ko, c["segments"]) for c in cases["sentence"]],
     }
     scored: dict[str, Any] = score.score(raw, cases)
     return scored
@@ -163,6 +189,15 @@ def compare(baseline: list[Item], current: list[Item]) -> list[str]:
     return problems
 
 
+def sentence_problems(scored: dict[str, dict[str, Any]]) -> list[str]:
+    """기본 설정에서 틀린 문장."""
+    return [
+        f"[default] 문장 {x['id']} ({x['kind']}): {x['out']!r}, 기대 {x['expect']!r}"
+        for x in scored["default"]["sentence"]
+        if not x["ok"]
+    ]
+
+
 def read_baseline(path: Path = BASELINE) -> list[Item]:
     rows: list[dict[str, Any]] = json.loads(path.read_text(encoding="utf-8"))
     return [
@@ -186,11 +221,18 @@ def main() -> int:
         print(__doc__)
         return 2
     cases = load_cases()
-    items = build_items({setting: score_setting(setting, cases) for setting in SETTINGS}, cases)
+    scored = {setting: score_setting(setting, cases) for setting in SETTINGS}
+    items = build_items(scored, cases)
     for setting in SETTINGS:
         tiers = [item.outcomes[setting].tier for item in items]
-        print(setting, ", ".join(f"{tier} {tiers.count(tier)}" for tier in TIERS))
+        sentences = [x["ok"] for x in scored[setting]["sentence"]]
+        print(
+            setting,
+            ", ".join(f"{tier} {tiers.count(tier)}" for tier in TIERS),
+            f"/ 문장 {sum(sentences)}/{len(sentences)}",
+        )
     problems = compare(read_baseline(), items) if BASELINE.exists() else []
+    problems += sentence_problems(scored)
     for problem in problems:
         print(problem)
     if sys.argv[1:] == ["--update"]:

@@ -77,6 +77,34 @@ def test_josa_sections(scored: dict[str, dict[str, Any]], setting: str) -> None:
     assert [x["ok"] for x in result["notation"]] == [True] * 32
 
 
+SENTENCE_KINDS = {
+    **{"basic": 8, "compound": 8, "no_josa": 16, "boundary": 8, "reading": 4},
+    **{"type": 4, "keep": 4, "value": 12, "markup": 6},
+}
+
+
+@pytest.mark.parametrize("kind", SENTENCE_KINDS)
+def test_sentences(scored: dict[str, dict[str, Any]], kind: str) -> None:
+    assert snapshot_v2.sentence_problems(scored) == []
+    rows = [x for x in scored["default"]["sentence"] if x["kind"] == kind]
+    # score.py는 NFC로 맞춰 비교하고 출력을 repr의 따옴표를 뗀 모양으로 싣는다. 글자까지 같은지 본다
+    wrong = [x for x in rows if not x["ok"] or x["out"] != repr(x["expect"])[1:-1]]
+    assert (len(rows), wrong) == (SENTENCE_KINDS[kind], [])
+
+
+def test_all_sentences_are_covered() -> None:
+    assert sum(SENTENCE_KINDS.values()) == len(CASES["sentence"]) == 70
+
+
+def test_sentences_without_estimates_write_both_forms(scored: dict[str, dict[str, Any]]) -> None:
+    # 추정을 끄면 영어와 약어로 끝나는 문장 넷만 병기로 바뀐다
+    rows = [x for x in scored["no_estimate"]["sentence"] if not x["own"]]
+    assert [x["out"] for x in rows] == [
+        *("Google을(를) 검색했다", "Java을(를) 배웠다"),
+        *("R&D이(가) 중요하다", "A&M이(가) 유명하다"),
+    ]
+
+
 @pytest.mark.parametrize("setting", SETTINGS)
 def test_output_is_the_input_plus_josa(scored: dict[str, dict[str, Any]], setting: str) -> None:
     assert scored[setting]["output_state"] == {"nfc": 0, "inserted": 0, "altered": 0}
