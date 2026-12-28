@@ -37,7 +37,7 @@ RULES: list[tuple[str, dict[str, str], dict[str, str]]] = [
     (
         "m, n, me, ne는 받침",
         {"team": "팀", "Python": "파이썬", "name": "네임", "online": "온라인", "column": "칼럼"},
-        {"theme": "테마", "rome": "로마", "acne": "애크니"},
+        {"theme": "테마", "anime": "아니메", "acne": "애크니"},
     ),
     (
         "모음 + ng는 받침",

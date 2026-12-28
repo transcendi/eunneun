@@ -377,7 +377,7 @@
 {"cat": "acronym", "word": "UN", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "acronym", "word": "EU", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "acronym", "word": "IP", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
-{"cat": "acronym", "word": "OK", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
+{"cat": "acronym", "word": "OK", "default": ["pass", "certain"], "no_estimate": ["pass", "certain"], "given_reading": ["pass", "certain"]},
 {"cat": "acronym", "word": "PM", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "acronym", "word": "FBI", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
 {"cat": "acronym", "word": "CIA", "default": ["pass", "estimated"], "no_estimate": ["fallback", "estimated"], "given_reading": ["pass", "certain"]},
