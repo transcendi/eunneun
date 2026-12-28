@@ -113,7 +113,7 @@ _UPPERCASE_TAGS = frozenset(
 QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 띄어 쓴 두 수를 이어서 읽게 하는 기호. 분수, 시각, 날짜의 구분자다
 _JOINING_MARKS = frozenset("/\u2044\u2215:\u2236.-")
-_WEEKDAYS = "월화수목금토일"
+_WEEKDAYS = frozenset("월화수목금토일")
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
 # ASCII 밖에서는 따옴표와 낫표, 겹화살괄호, 제어 문자의 범주로 본다
@@ -193,9 +193,7 @@ def _is_date(groups: list[str]) -> bool:
     if not days and len(year) <= 2 and len(month) <= 2:
         # 연도 없이 적은 월-일일 수 있다(12-24). 범위나 번호와 꼴이 같아서 어느 쪽인지 알 수 없다
         return 1 <= int(year) <= 12 and 1 <= int(month) <= 31
-    if len(year) != 4 and not (len(year) == 2 and days):
-        return False
-    if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
+    if len(year) not in (2, 4) or len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
         return False
     return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
 
@@ -237,7 +235,7 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
             return verdict[0], Grade.ESTIMATED, Source.ALNUM  # Level (1) 3. 영문 뒤의 숫자다
         if last in DIGITS:
             return verdict
-    if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
+    if last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
         return UNREADABLE  # 24.(화) ~ 25. 요일 앞의 한글까지만 남은 글이라 날짜는 보지 못한다
     if not last or "가" <= last <= "힣":
         return verdict
@@ -424,12 +422,11 @@ def read_unit(before: str, unit: str) -> Verdict | None:
         before, gap = _split_unit_gap(before)
     if gap[-1:] == "°":
         gap, unit = gap[:-1], "°" + unit
-    verdict = UNITS.get(unit)
-    if verdict is None or gap.strip() or before[-1:] not in _DIGIT_SET:
+    if gap.strip() or before[-1:] not in _DIGIT_SET:
         return None
     head = before.rstrip(_NUMBER_CHARS)
     if not head:
-        return verdict
+        return UNITS.get(unit)
     # A5m, $10m의 m은 단위가 아니다
     lead, gap = _split_gap(head)
     last = lead[-1:]
@@ -438,7 +435,7 @@ def read_unit(before: str, unit: str) -> Verdict | None:
         is_joined = not gap and "_" not in head[len(lead) :]
         if last == CUT or category(last) == "Sc" or (is_joined and _is_foreign(last)):
             return None
-    return verdict
+    return UNITS.get(unit)
 
 
 def _split_unit_gap(before: str) -> tuple[str, str]:
