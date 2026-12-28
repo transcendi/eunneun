@@ -116,7 +116,7 @@ class Eunneun:
         if isinstance(word, str):
             return self._choose(word, resolved, reading)
         text = _number_to_text(word)
-        return self._choose(text, resolved, reading, _is_not_a_number(text), is_number=True)
+        return self._choose(text, resolved, reading, _has_letters(text), is_number=True)
 
     def attach(self, word: Word, josa: JosaNotation, *, reading: Reading | None = None) -> str:
         """앞말에 조사를 붙인다. `나`·`저`·`너`·`누구` + 이/가에서만 앞말이 바뀐다."""
@@ -126,7 +126,7 @@ class Eunneun:
             form = self._choose(text, resolved, reading)
         else:
             text = _number_to_text(word)
-            form = self._choose(text, resolved, reading, _is_not_a_number(text), is_number=True)
+            form = self._choose(text, resolved, reading, _has_letters(text), is_number=True)
         if resolved.is_subject and self._irregular:
             irregular = irregular_subject(text)
             if irregular is not None:
@@ -143,7 +143,7 @@ class Eunneun:
         if isinstance(word, str):
             return _to_judgment(word, self._judge(word, reading))
         text = _number_to_text(word)
-        return _to_judgment(text, self._judge(text, reading, _is_not_a_number(text), True))
+        return _to_judgment(text, self._judge(text, reading, _has_letters(text), True))
 
     def format(self, template: str, /, *args: object, **kwargs: object) -> str:
         """`str.format` 문법의 포맷 문자열을 채우고 조사를 붙인다.
@@ -180,20 +180,11 @@ class Eunneun:
             irregular = irregular_subject(text)
             if irregular is not None:
                 return irregular
-        # attach가 글자로 읽지 않는 수는 여기에서도 읽지 않는다. 포맷한 글에 글자가 없으면
-        # (`{x:,.0f}`) 읽는다. 정수는 str로 바꿔도 글자가 없다. 자릿수가 많으면 바꿀 때 오류가
-        # 나므로(4,300자리 제한) 바꾸지 않는다
-        is_number = unreadable = False
-        if not isinstance(value, str):
-            has_letters = _is_not_a_number(text)
-            # 수 타입인지가 결과를 바꾸는 것은 글자나 소수점이 있을 때뿐이다
-            is_number = (has_letters or "." in text) and _is_number(value)
-            unreadable = (
-                is_number
-                and has_letters
-                and not _is_written_as_int(value)
-                and _is_not_a_number(str(value))
-            )
+        # 수 타입인지가 결과를 바꾸는 것은 글자나 소수점이 있을 때뿐이다
+        is_number = (
+            not isinstance(value, str) and ("." in text or _has_letters(text)) and _is_number(value)
+        )
+        unreadable = is_number and _is_unreadable_number(value, text)
         return text + self._choose(before + text, josa, None, unreadable, text, is_number)
 
     def _judge(
@@ -303,7 +294,7 @@ def _to_judgment(word: str, verdict: Verdict) -> Judgment:
     return Judgment(BATCHIMS[batchim], grade, source, irregular_subject(word))
 
 
-def _is_not_a_number(text: str) -> bool:
+def _has_letters(text: str) -> bool:
     """수를 바꾼 문자열에 글자가 있는가(`nan`, `inf`, `1e+16`). 영어처럼 읽으면 안 된다."""
     return not text.isascii() or text.lower() != text.upper()
 
@@ -316,6 +307,15 @@ def _is_number(value: object) -> bool:
     from fractions import Fraction
 
     return isinstance(value, (Decimal, Fraction))
+
+
+def _is_unreadable_number(value: object, text: str) -> bool:
+    """`attach`가 글자로 읽지 않는 수인가. `text`는 그 수를 포맷한 글이다.
+
+    포맷한 글에 글자가 없으면(`{x:,.0f}`) 읽는다. 정수는 `str`로 바꿔도 글자가 없고, 자릿수가 많으면
+    바꿀 때 오류가 나므로(4,300자리 제한) 바꾸지 않는다.
+    """
+    return _has_letters(text) and not _is_written_as_int(value) and _has_letters(str(value))
 
 
 def _is_written_as_int(value: object) -> bool:
