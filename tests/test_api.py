@@ -5,12 +5,14 @@ import inspect
 import pickle
 import re
 from collections.abc import Callable
+from functools import partial
+from typing import Any
 
 import pytest
 
 import eunneun
 import eunneun.typing
-from eunneun import Batchim, Eunneun, Grade, Judgment, Source, attach, judge, pick
+from eunneun import Batchim, Eunneun, Grade, JosaForms, Judgment, Source, attach, judge, pick
 
 
 def test_public_names() -> None:
@@ -142,6 +144,69 @@ def test_instance_does_not_change() -> None:
     for name in inspect.signature(Eunneun).parameters:
         with pytest.raises(AttributeError):
             setattr(ko, name, None)
+
+
+def log_unknown(word: str, forms: JosaForms, judgment: Judgment) -> str:
+    return forms.both
+
+
+class Client:
+    def __repr__(self) -> str:
+        return "Client(token='tok-999')"
+
+    def __call__(self, chunk: str) -> str | None:
+        return None
+
+    def lookup(self, chunk: str) -> str | None:
+        return None
+
+
+REPRS: list[tuple[dict[str, Any], str]] = [
+    ({}, ""),
+    # 기본값과 같은 설정은 적지 않는다
+    ({"estimate": True, "on_unknown": "both", "both_style": "은(는)", "readings": {}}, ""),
+    ({"estimate": False}, "estimate=False"),
+    ({"irregular": False}, "irregular=False"),
+    ({"on_unknown": "raise"}, "on_unknown='raise'"),
+    ({"both_style": "은/는"}, "both_style='은/는'"),
+    ({"readings": {"google": "구글", "IT": "아이티", "東京": "도쿄"}}, "readings=<3개>"),
+    ({"attribute_access": False}, "attribute_access=False"),
+    ({"on_unknown": "raise", "estimate": False}, "estimate=False, on_unknown='raise'"),
+    # 콜백은 이름만 적는다. 이름이 없는 객체의 repr에는 비밀 값이 있을 수 있다
+    ({"on_unknown": log_unknown}, "on_unknown=log_unknown"),
+    ({"on_unknown": lambda: "?"}, "on_unknown=<lambda>"),
+    ({"resolver": {"a": "에이"}.get}, "resolver=dict.get"),
+    ({"resolver": Client().lookup}, "resolver=Client.lookup"),
+    ({"resolver": Client()}, "resolver=<Client>"),
+    ({"resolver": partial(Client().lookup)}, "resolver=<partial>"),
+]
+
+
+@pytest.mark.parametrize(("options", "expected"), REPRS, ids=str)
+def test_repr_shows_the_changed_settings(options: dict[str, Any], expected: str) -> None:
+    assert repr(Eunneun(**options)) == f"Eunneun({expected})"
+
+
+def test_repr_shows_every_option_and_the_local_name() -> None:
+    def resolver(chunk: str) -> None:
+        return None
+
+    ko = Eunneun(
+        estimate=False,
+        irregular=False,
+        on_unknown="with_batchim",
+        both_style="(은)는",
+        readings={"a": "에이"},
+        resolver=resolver,
+        attribute_access=False,
+    )
+    assert repr(ko) == (
+        "Eunneun(estimate=False, irregular=False, on_unknown='with_batchim', both_style='(은)는', "
+        "readings=<1개>, resolver=resolver, attribute_access=False)"
+    )
+    # 옵션을 더하면 repr에도 더한다
+    for name in inspect.signature(Eunneun).parameters:
+        assert f"{name}=" in repr(ko)
 
 
 def test_instances_do_not_share_settings() -> None:

@@ -60,6 +60,9 @@ class ReadingTable:
         # 가장 긴 키가 이기도록 긴 것부터 본다
         self._lengths = sorted({len(word) for word in (*self._exact, *self._folded)}, reverse=True)
 
+    def __len__(self) -> int:
+        return len(self._exact) + len(self._folded)
+
     @property
     def reach(self) -> int:
         """키를 맞추는 데 쓰는 글의 길이. 더 긴 앞말은 끝에서 이만큼만 잘라도 결과가 같다."""

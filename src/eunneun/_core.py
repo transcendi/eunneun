@@ -86,6 +86,27 @@ class Eunneun:
         self._resolver = resolver
         self._attribute_access = attribute_access
 
+    def __repr__(self) -> str:
+        """기본값과 다른 설정만 적는다. 발음 사전은 낱말의 수만, 콜백은 이름만 적는다."""
+        options: list[str] = []
+        if not self._estimate:
+            options.append("estimate=False")
+        if not self._irregular:
+            options.append("irregular=False")
+        if callable(self._on_unknown):
+            options.append(f"on_unknown={_callback_name(self._on_unknown)}")
+        elif self._on_unknown != "both":
+            options.append(f"on_unknown={self._on_unknown!r}")
+        if self._both_style != "은(는)":
+            options.append(f"both_style={self._both_style!r}")
+        if self._readings is not None:
+            options.append(f"readings=<{len(self._readings)}개>")
+        if self._resolver is not None:
+            options.append(f"resolver={_callback_name(self._resolver)}")
+        if not self._attribute_access:
+            options.append("attribute_access=False")
+        return f"{type(self).__name__}({', '.join(options)})"
+
     def pick(self, word: Word, josa: JosaNotation, *, reading: Reading | None = None) -> str:
         """앞말에 맞는 조사만 돌려준다. 대명사 불규칙에서도 규칙형(`가`)이다."""
         resolved = resolve_josa(josa)
@@ -243,6 +264,17 @@ class Eunneun:
             word,
             josa.notation,
         )
+
+
+def _callback_name(callback: object) -> str:
+    """`log_unknown`, `dict.get`, `<lambda>`. 이름이 없는 객체는 타입만 적는다(`<partial>`).
+
+    객체의 `repr`은 길거나 비밀 값이 들어 있을 수 있어 부르지 않는다.
+    """
+    name = getattr(callback, "__qualname__", None)
+    if not isinstance(name, str):
+        return f"<{type(callback).__name__}>"
+    return name.rpartition("<locals>.")[2]
 
 
 def _is_mapping(value: object) -> bool:
