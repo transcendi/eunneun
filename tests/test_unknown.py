@@ -1,5 +1,7 @@
 """앞말을 읽지 못했을 때의 동작(U1, U2, U4)."""
 
+from typing import get_args
+
 import pytest
 
 from eunneun import (
@@ -12,6 +14,9 @@ from eunneun import (
     attach,
     pick,
 )
+from eunneun._core import _UNKNOWN_ACTIONS  # pyright: ignore[reportPrivateUsage]
+from eunneun._josa import BOTH_STYLES
+from eunneun._typing import BothStyle, UnknownAction
 
 UNKNOWN = Judgment(Final.UNKNOWN, Grade.UNKNOWN, Source.UNREADABLE)
 
@@ -106,6 +111,12 @@ def test_callback_must_return_a_string() -> None:
 def test_unknown_option_value(options: dict[str, object]) -> None:
     with pytest.raises(ValueError, match=next(iter(options))):
         Eunneun(**options)  # type: ignore[arg-type]
+
+
+def test_option_values_match_the_types() -> None:
+    # 임포트할 때 typing을 부르지 않으려고 실행할 때 쓰는 목록과 타입을 따로 적는다
+    assert get_args(UnknownAction) == _UNKNOWN_ACTIONS
+    assert get_args(BothStyle) == BOTH_STYLES
 
 
 def test_resolver_must_be_callable() -> None:
