@@ -46,6 +46,8 @@ def english_start(text: str) -> int:
     before = text[start - 1 : start]
     if not before:
         return start if len(text) < WINDOW else -1
+    if before.isascii():
+        return start  # 가장 흔한 꼴. 범주를 찾지 않는다
     if before == CUT:
         return -1
     return -1 if category(before) in ("Lu", "Ll", "Lt", "Lm", "Mn", "Mc", "Me") else start
