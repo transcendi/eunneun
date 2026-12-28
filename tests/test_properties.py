@@ -107,7 +107,10 @@ SYLLABLES = st.characters(min_codepoint=0xAC00, max_codepoint=0xD7A3)
 READABLE = st.one_of(
     st.tuples(WORDS, SYLLABLES).map("".join),
     st.integers().map(str),
-    st.decimals(allow_nan=False, allow_infinity=False, places=2).map(str),
+    # 연.월일 수 있는 꼴(2024.12)은 읽지 않는다
+    st.decimals(allow_nan=False, allow_infinity=False, places=2)
+    .filter(lambda number: not 1900 <= abs(number) < 2100)
+    .map(str),
 )
 WRAPPERS = st.sampled_from(
     [

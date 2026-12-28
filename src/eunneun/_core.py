@@ -87,7 +87,7 @@ class Eunneun:
         if isinstance(word, str):
             return self._choose(word, resolved, reading)
         text = _number_to_text(word)
-        return self._choose(text, resolved, reading, _is_not_a_number(text))
+        return self._choose(text, resolved, reading, _is_not_a_number(text), is_number=True)
 
     if TYPE_CHECKING:
 
@@ -110,7 +110,9 @@ class Eunneun:
             form = self._choose(text, resolved, reading)
         else:
             text = _number_to_text(word)
-            return text + self._choose(text, resolved, reading, _is_not_a_number(text))
+            return text + self._choose(
+                text, resolved, reading, _is_not_a_number(text), is_number=True
+            )
         if resolved.is_subject and self._irregular:
             irregular = irregular_subject(text)
             if irregular is not None:
@@ -126,7 +128,7 @@ class Eunneun:
         if isinstance(word, str):
             return _to_judgment(word, self._judge(word, reading))
         text = _number_to_text(word)
-        return _to_judgment(text, self._judge(text, reading, _is_not_a_number(text)))
+        return _to_judgment(text, self._judge(text, reading, _is_not_a_number(text), True))
 
     def format(self, template: str, /, *args: object, **kwargs: object) -> str:
         """`str.format` 문법의 포맷 문자열을 채우고 조사를 붙인다.
@@ -164,25 +166,36 @@ class Eunneun:
         # attach가 글자로 읽지 않는 수는 여기에서도 읽지 않는다. 포맷한 글에 글자가 없으면
         # (`{x:,.0f}`) 읽는다. 정수는 str로 바꿔도 글자가 없다. 자릿수가 많으면 바꿀 때 오류가
         # 나므로(4,300자리 제한) 바꾸지 않는다
-        unreadable = (
-            not isinstance(value, str)
-            and _is_not_a_number(text)
-            and not _is_written_as_int(value)
-            and _is_number(value)
-            and _is_not_a_number(str(value))
-        )
-        return text + self._choose(before + text, josa, None, unreadable, text)
+        is_number = unreadable = False
+        if not isinstance(value, str):
+            has_letters = _is_not_a_number(text)
+            # 수 타입인지가 결과를 바꾸는 것은 글자나 소수점이 있을 때뿐이다
+            is_number = (has_letters or "." in text) and _is_number(value)
+            unreadable = (
+                is_number
+                and has_letters
+                and not _is_written_as_int(value)
+                and _is_not_a_number(str(value))
+            )
+        return text + self._choose(before + text, josa, None, unreadable, text, is_number)
 
-    def _judge(self, word: str, reading: Reading | None, unreadable: bool = False) -> Verdict:
+    def _judge(
+        self,
+        word: str,
+        reading: Reading | None,
+        unreadable: bool = False,
+        is_number: bool = False,
+    ) -> Verdict:
         """공개 함수들이 함께 쓰는 판정. 순서는 reading → readings → 읽기 → resolver다.
 
         `unreadable`은 수로 받은 앞말이 `nan`, `inf`, 지수 표기일 때 참이다. 글자로 읽지 않는다.
+        `is_number`는 앞말이 수로 받은 값이거나 그 값을 포맷한 글로 끝날 때 참이다.
         """
         if reading is not None:
             return verdict_from(reading, Source.GIVEN)
         if unreadable:
             return UNREADABLE
-        verdict, end = read(word)
+        verdict, end = read(word, is_number)
         if self._readings is not None:
             found = self._readings.find(word, end)
             if found is not None:
@@ -204,11 +217,12 @@ class Eunneun:
         reading: Reading | None,
         unreadable: bool = False,
         foreword: str | None = None,
+        is_number: bool = False,
     ) -> str:
         """`word`에 맞는 조사. `foreword`는 모를 때 콜백과 예외에 넘길 앞말이고 없으면 `word`다."""
         if josa.invariant:
             return josa.with_final
-        verdict = self._judge(word, reading, unreadable)
+        verdict = self._judge(word, reading, unreadable, is_number)
         if self._is_usable(verdict):
             return josa.forms[verdict[0]]
         return self._choose_unknown(word if foreword is None else foreword, josa, verdict)
