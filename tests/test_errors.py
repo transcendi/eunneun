@@ -86,9 +86,9 @@ def test_nan_as_a_string_is_an_english_word() -> None:
 @pytest.mark.parametrize("word", [None, True, False, b"x", ["책"], ("책",), object, 1j], ids=repr)
 def test_wrong_type(word: object) -> None:
     for call in (
-        lambda: pick(word, "은/는"),  # type: ignore[call-overload]
-        lambda: attach(word, "은/는"),  # type: ignore[call-overload]
-        lambda: attach(word, "에서"),  # type: ignore[call-overload]
+        lambda: pick(word, "은/는"),  # type: ignore[arg-type]
+        lambda: attach(word, "은/는"),  # type: ignore[arg-type]
+        lambda: attach(word, "에서"),  # type: ignore[arg-type]
         lambda: judge(word),  # type: ignore[arg-type]
         lambda: judge(word, reading="책"),  # type: ignore[arg-type]
     ):

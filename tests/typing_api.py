@@ -21,8 +21,8 @@ assert_type(attach(3, "은/는"), str)
 assert_type(attach(2.5, "은/는"), str)
 assert_type(attach(Decimal("1.5"), "은/는"), str)
 assert_type(attach(Fraction(1, 2), "은/는"), str)
-attach(None, "은/는")  # type: ignore[call-overload]
-attach(b"x", "은/는")  # type: ignore[call-overload]
+attach(None, "은/는")  # type: ignore[arg-type]
+attach(b"x", "은/는")  # type: ignore[arg-type]
 
 # 조사: 자주 쓰는 표기, 임의의 문자열, 튜플
 some_josa: str = "이나마/나마"
@@ -33,7 +33,7 @@ assert_type(attach("책", "은"), str)
 assert_type(attach("책", some_josa if some_josa else ("관", "완")), str)
 for listed_josa in ("은/는", "관/완", ("관", "완")):
     assert_type(attach("책", listed_josa), str)
-attach("책", None)  # type: ignore[call-overload]
+attach("책", None)  # type: ignore[arg-type]
 attach("책", ("은", "는", "을"))  # type: ignore[arg-type]
 
 
@@ -51,8 +51,8 @@ attach_method: Callable[[str, str], str] = Eunneun().attach
 assert_type(pick("MP3", "은/는", reading="엠피스리"), str)
 assert_type(pick("MP3", "은/는", reading=Batchim.NONE), str)
 assert_type(judge("MP3", reading="엠피스리"), Judgment)
-pick("MP3", "은/는", reading=3)  # type: ignore[call-overload]
-pick("MP3", "은/는", "엠피스리")  # type: ignore[call-overload]
+pick("MP3", "은/는", reading=3)  # type: ignore[arg-type]
+pick("MP3", "은/는", "엠피스리")  # type: ignore[call-arg]
 
 # 판정 결과
 judgment = judge("나")

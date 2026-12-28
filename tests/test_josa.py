@@ -403,7 +403,7 @@ def test_unknown_notation(josa: object) -> None:
     for word in ("사과", "Google", ""):
         for function in (pick, attach):
             with pytest.raises(JosaNotationError) as caught:
-                function(word, josa)  # type: ignore[call-overload]
+                function(word, josa)  # type: ignore[arg-type]
             assert caught.value.josa == josa
 
 

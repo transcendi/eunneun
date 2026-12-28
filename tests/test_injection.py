@@ -36,9 +36,9 @@ def test_reading_decides(reading: str | Batchim, batchim: Batchim) -> None:
 @pytest.mark.parametrize("reading", BAD_READINGS, ids=ascii)
 def test_unreadable_reading(reading: object) -> None:
     for call in (
-        lambda: pick("책", "은/는", reading=reading),  # type: ignore[call-overload]
-        lambda: attach("책", "은/는", reading=reading),  # type: ignore[call-overload]
-        lambda: attach("나", "이/가", reading=reading),  # type: ignore[call-overload]
+        lambda: pick("책", "은/는", reading=reading),  # type: ignore[arg-type]
+        lambda: attach("책", "은/는", reading=reading),  # type: ignore[arg-type]
+        lambda: attach("나", "이/가", reading=reading),  # type: ignore[arg-type]
         lambda: judge("책", reading=reading),  # type: ignore[arg-type]
     ):
         with pytest.raises(ReadingError):

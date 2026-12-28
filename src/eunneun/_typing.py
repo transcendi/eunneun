@@ -56,6 +56,9 @@ CommonJosa: TypeAlias = Literal[
 ]
 """편집기 자동 완성에 띄울 표기. 이 밖의 표기도 `str`로 받는다."""
 
+JosaNotation: TypeAlias = CommonJosa | str | tuple[str, str]
+"""조사 표기. 문자열이나 (받침형, 무받침형) 튜플이다."""
+
 BothStyle: TypeAlias = Literal["은(는)", "(은)는", "는(은)", "(는)은", "은/는"]
 
 UnknownAction: TypeAlias = Literal["both", "with_batchim", "without_batchim", "raise"]

@@ -12,11 +12,10 @@ from ._types import BATCHIMS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verd
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import overload
 
     from ._typing import (
         BothStyle,
-        CommonJosa,
+        JosaNotation,
         Reading,
         Resolver,
         UnknownAction,
@@ -71,18 +70,7 @@ class Eunneun:
         self._readings = ReadingTable(readings) if readings else None
         self._resolver = resolver
 
-    if TYPE_CHECKING:
-
-        @overload
-        def pick(self, word: Word, josa: CommonJosa, *, reading: Reading | None = None) -> str: ...
-        @overload
-        def pick(
-            self, word: Word, josa: str | tuple[str, str], *, reading: Reading | None = None
-        ) -> str: ...
-
-    def pick(
-        self, word: Word, josa: str | tuple[str, str], *, reading: Reading | None = None
-    ) -> str:
+    def pick(self, word: Word, josa: JosaNotation, *, reading: Reading | None = None) -> str:
         """앞말에 맞는 조사만 돌려준다. 대명사 불규칙에서도 규칙형(`가`)이다."""
         resolved = resolve_josa(josa)
         if isinstance(word, str):
@@ -90,20 +78,7 @@ class Eunneun:
         text = _number_to_text(word)
         return self._choose(text, resolved, reading, _is_not_a_number(text), is_number=True)
 
-    if TYPE_CHECKING:
-
-        @overload
-        def attach(
-            self, word: Word, josa: CommonJosa, *, reading: Reading | None = None
-        ) -> str: ...
-        @overload
-        def attach(
-            self, word: Word, josa: str | tuple[str, str], *, reading: Reading | None = None
-        ) -> str: ...
-
-    def attach(
-        self, word: Word, josa: str | tuple[str, str], *, reading: Reading | None = None
-    ) -> str:
+    def attach(self, word: Word, josa: JosaNotation, *, reading: Reading | None = None) -> str:
         """앞말에 조사를 붙인다. `나`·`저`·`너`·`누구` + 이/가에서만 앞말이 바뀐다."""
         resolved = resolve_josa(josa)
         if isinstance(word, str):
