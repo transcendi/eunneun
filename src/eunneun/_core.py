@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from ._dictionary import ReadingTable, letter_at, verdict_from
 from ._errors import UnknownWordError, WordTypeError, describe, shorten
+from ._injection import ReadingTable, letter_at, verdict_from
 from ._josa import BOTH_STYLES, Josa, JosaForms, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
 from ._skipping import LOOKBACK
