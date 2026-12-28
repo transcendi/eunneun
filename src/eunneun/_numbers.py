@@ -102,8 +102,10 @@ def read_number(text: str, is_number: bool = False) -> Verdict:
     letters = _letters_end(before)
     if letters >= 0:
         return read_after_letters(before[:letters], number, final)
-    if before and _continues_number(*_split_gap(before), number):
-        return UNREADABLE
+    if before:
+        lead, gap = _split_gap(before)
+        if gap.count("^") == 1 or _continues_number(lead, gap, number):
+            return UNREADABLE  # 지수와 첨자(x^2)거나 앞의 숫자와 이어진다
     plain = final, Grade.CERTAIN, Source.NUMBER
     verdict = _read_after(before, plain)
     if verdict is plain and not is_number and _is_year_month(number):
@@ -163,7 +165,8 @@ def _is_year_month(number: str) -> bool:
 def _split_gap(before: str) -> tuple[str, str]:
     """숫자 앞의 글을 (글자나 숫자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
 
-    이어진 공백은 하나로 줄이고, 하이픈과 대시는 전부 `-`로 적는다.
+    이어진 공백은 하나로 줄이고, 하이픈과 대시는 전부 `-`로 적는다. HTML 태그는 빼는데, 첨자의 여는
+    태그(`<sup>`, `<sub>`)는 `^`로 적는다.
     """
     gap = ""
     while before and not before[-1].isalnum():
@@ -171,10 +174,24 @@ def _split_gap(before: str) -> tuple[str, str]:
         if char.isspace():
             before = before.rstrip()
             gap = " " + gap
-        else:
-            before = before[:-1]
-            gap = ("-" if category(char) == "Pd" else char) + gap
+            continue
+        if char == ">":
+            opening = before.rfind("<")
+            tag = before[opening + 1 : -1] if opening >= 0 else ""
+            if _is_tag(tag):
+                before = before[:opening]
+                if tag[:3].lower() in ("sup", "sub") and not tag[3:4].isalpha():
+                    gap = "^" + gap
+                continue
+        before = before[:-1]
+        gap = ("-" if category(char) == "Pd" else char) + gap
     return before, gap
+
+
+def _is_tag(content: str) -> bool:
+    """`<`와 `>` 사이가 HTML 태그나 주석인가."""
+    first = content[:1]
+    return first in ("/", "!") or (first.isascii() and first.isalpha())
 
 
 def _continues_number(lead: str, gap: str, number: str) -> bool:

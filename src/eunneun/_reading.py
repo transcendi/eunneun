@@ -88,6 +88,8 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
     char = word[end - 1]
     text = word[max(start, end - WINDOW) : end]
+    if end - start > WINDOW and _starts_in_a_tag(text):
+        text = word[max(start, end - LOOKBACK) : end]
     if not char.isascii():
         verdict = _read_as_it_is(char, text)
         if verdict is not None:
@@ -104,6 +106,12 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
         return read_symbol(text)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
     return _HANGUL[hangul_final(text)]
+
+
+def _starts_in_a_tag(text: str) -> bool:
+    """잘라 낸 글이 태그의 중간에서 시작하는가. 숫자 앞의 태그를 건너뛰려면 `<`까지 있어야 한다."""
+    before, closed, _ = text.partition(">")
+    return bool(closed) and "<" not in before
 
 
 def _has_inch_mark(word: str, start: int, end: int) -> bool:
