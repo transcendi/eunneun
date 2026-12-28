@@ -446,6 +446,18 @@ def test_grade_follows_the_readings_in_the_table() -> None:
     assert not UNITS.keys() & {"M", "G", "T", "px", "in"}
 
 
+@pytest.mark.parametrize(
+    "word", ["3.\n5", "- 3\n- 5", "3 -\n5", "1 /\n5", "10 :\n05", "3.\r\n5", "3. \n 5", "3.\u20285"]
+)
+def test_a_number_is_not_joined_across_lines(word: str) -> None:
+    assert judge(word) == certain("오")
+
+
+def test_format_does_not_join_numbers_across_lines() -> None:
+    assert format("- {}\n- {:은}", 3, 5) == "- 3\n- 5는"
+    assert format("총 {}.\n{:은} 남았다", 10, 5) == "총 10.\n5는 남았다"
+
+
 def test_label_with_a_colon_before_a_number() -> None:
     assert format("Q1: {:은}", 100) == "Q1: 100은"
 

@@ -205,7 +205,7 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
             # 태그나 강조 기호로 나뉜 한 숫자(<b>3</b>.14). 이어 붙여 읽는다
             return read_number(lead + gap + number, is_number)
         # 1/2, 10:30처럼 확실하게 읽는 꼴로 열거하지 않은 것. 태그만 끼었으면 읽는 법이 같다
-        joined = " " not in gap and (marks or before[-1] != ">")
+        joined = not any(map(str.isspace, gap)) and (marks or before[-1] != ">")
         if joined or _continues_number(lead, gap, number):
             return UNREADABLE
     if not _is_foreign(last) and last != "#" and (not last or category(last) != "Sc"):
@@ -221,7 +221,7 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
         is_amount = verdict[1] is Grade.CERTAIN and not lead[-2:-1].isdigit()
         return _UNIT_SYMBOLS[last] if is_amount and last in _PREFIX_SYMBOLS else UNREADABLE
     # 이름과 번호를 잇거나 이름의 일부인 기호(Level - 3, HTTP/3, C++ 3, Yahoo! 3)
-    if marks in ("", ".", "-") or (gap[0] != " " and marks in ("+", "++", "/", "!")):
+    if marks in ("", ".", "-") or (not gap[0].isspace() and marks in ("+", "++", "/", "!")):
         return read_after_letters(lead, number, verdict[0])
     return verdict[0], Grade.ESTIMATED, Source.ALNUM
 
@@ -230,7 +230,7 @@ def _split_gap(before: str) -> tuple[str, str]:
     """숫자 앞의 글을 (소리 나는 글자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
 
     따옴표, 강조 기호, HTML 태그는 뺀다. 첨자의 여는 태그(`<sup>`, `<sub>`)만 `^`로 적는다. 이어진
-    공백은 하나로 줄이고, 하이픈과 대시는 전부 `-`로 적는다.
+    공백은 하나로 줄이고(줄이 바뀌면 `\\n`), 하이픈과 대시는 전부 `-`로 적는다.
     """
     gap = ""
     while before:
@@ -238,9 +238,11 @@ def _split_gap(before: str) -> tuple[str, str]:
         if char.isalnum() or char == "#":
             break
         if char.isspace():
-            before = before.rstrip()
-            if gap[:1] != " ":
-                gap = " " + gap
+            rest = before.rstrip()
+            space = before[len(rest) :]
+            has_break = gap[:1] == "\n" or (space != " " and space.splitlines() != [space])
+            gap = ("\n" if has_break else " ") + gap.lstrip()
+            before = rest
             continue
         if char == ">":
             opening = before.rfind("<")
@@ -281,8 +283,8 @@ def _continues_number(lead: str, gap: str, number: str) -> bool:
     띄어 쓴 연산 기호(`2 + 3`)와 범위 표시(`10 ~ 20`)는 뒤의 수를 그대로 읽으므로 넣지 않는다.
     """
     previous = lead[len(lead.rstrip(DIGITS)) :]
-    if not previous:
-        return False
+    if not previous or "\n" in gap:
+        return False  # 앞줄의 숫자와는 잇지 않는다
     mark = gap.rstrip()[-1:]
     if mark in ("/", "\u2044", "\u2215"):
         return True
