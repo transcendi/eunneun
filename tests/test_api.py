@@ -23,6 +23,7 @@ def test_public_names() -> None:
         "TemplateError",
         "UnknownForewordError",
         "attach",
+        "format",
         "judge",
         "pick",
     ]

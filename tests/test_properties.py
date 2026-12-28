@@ -1,4 +1,8 @@
-"""임의의 입력에서 지켜져야 하는 성질(R12, I1, I2, J2, U3)."""
+"""임의의 입력에서 지켜져야 하는 성질(R12, I1, I2, J2, U3, U4, S2, S3)."""
+
+from collections.abc import Callable
+from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 from hypothesis import example, given, settings
@@ -267,3 +271,77 @@ def test_estimates_are_never_attached_when_turned_off(word: str, josa: str) -> N
     asked = INSTANCES["no_estimate_resolver"].judge(word)
     assert asked.grade is Grade.CERTAIN
     assert asked.source in (Source.RESOLVER, Source.DICTIONARY, Source.HANGUL, Source.NUMBER)
+
+
+# ── 문장 포맷 ───────────────────────────────────────────────────────────────
+
+NUMBERS = st.one_of(st.integers(), st.floats(), st.decimals(), st.fractions())
+
+
+@everywhere
+@no_deadline
+@given(word=st.one_of(WORDS, NUMBERS), josa=st.one_of(JOSA, st.sampled_from(INVARIANT_FORMS)))
+@example(word="나", josa="이/가")
+@example(word="", josa="은/는")
+def test_format_gives_the_same_result_as_attach(
+    ko: Eunneun, word: str | int | float | Decimal | Fraction, josa: str
+) -> None:
+    attached = ko.attach(word, josa)
+    assert ko.format("{:" + josa + "}", word) == attached
+    assert ko.format("{word:" + josa + "}!", word=word) == attached + "!"
+    if isinstance(word, str):
+        assert ko.format("{}{~:" + josa + "}", word) == word + ko.pick(word, josa)
+
+
+@everywhere
+@no_deadline
+@given(values=st.lists(WORDS, min_size=1, max_size=4), josa=JOSA)
+def test_josa_follows_the_text_assembled_so_far(ko: Eunneun, values: list[str], josa: str) -> None:
+    text = "".join(values)
+    template = "{}" * len(values)
+    assert ko.format(template + "{~:" + josa + "}", *values) == text + ko.pick(text, josa)
+    if values[-1] not in IRREGULAR or josa != "이/가":
+        template = "{}" * (len(values) - 1) + "{:" + josa + "}"
+        assert ko.format(template, *values) == text + ko.pick(text, josa)
+
+
+@no_deadline
+@given(value=st.text(st.sampled_from("{}~:0은는/()이가[]! a"), max_size=10), text=WORDS)
+def test_text_and_values_are_kept(value: str, text: str) -> None:
+    ko = INSTANCES["default"]
+    literal = text.replace("{", "{{").replace("}", "}}")
+    assert ko.format(literal + "{}" + literal, value) == text + value + text
+    assert ko.format(literal + "{}{~:에서}" + literal, value) == f"{text}{value}에서{text}"
+
+
+# 조사가 없는 포맷 문자열. 올바른 것과 잘못된 것이 섞여 나온다
+FIELDS = st.builds(
+    "".join,
+    st.tuples(
+        st.sampled_from(["{", "{", "{", "{{", ""]),
+        st.sampled_from(["", "", "0", "1", "9", "x", "missing", " "]),
+        st.sampled_from(["", "", "", ".real", ".missing", "[0]", "[k]", "[", ".", "[]"]),
+        st.sampled_from(["", "", "", "!r", "!s", "!a", "!z", "!"]),
+        st.sampled_from(["", ":", ":>5", ":,", ":,.2f", ":가>3", ":x", ":{}", ":>{0}", ":{x:{0}}"]),
+        st.sampled_from(["}", "}", "}", "}}", ""]),
+    ),
+)
+TEMPLATES = st.lists(st.one_of(FIELDS, FIELDS, st.sampled_from(["책", " ", "은"])), max_size=4)
+VALUES = st.sampled_from([0, 3, 12345, 2.5, "책", "가나", True, None, ["a"], {"k": "v"}, "}", ">4"])
+
+
+@settings(deadline=None, max_examples=500)
+@given(pieces=TEMPLATES, args=st.lists(VALUES, max_size=3), x=VALUES)
+@example(pieces=["{.real}", "{[0]}"], args=[3, "책"], x=None)
+def test_template_without_josa_behaves_like_str_format(
+    pieces: list[str], args: list[object], x: object
+) -> None:
+    template = "".join(pieces)
+
+    def outcome(function: Callable[..., str]) -> object:
+        try:
+            return function(template, *args, x=x)
+        except Exception as error:
+            return type(error), str(error)
+
+    assert outcome(INSTANCES["default"].format) == outcome(str.format)

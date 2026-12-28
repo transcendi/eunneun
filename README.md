@@ -2,8 +2,7 @@
 
 앞말에 맞는 한글 조사를 고르는 Python 라이브러리다.
 
-> 개발 중이고 PyPI에 올리지 않았다. 한글, 숫자, 영어로 끝나는 앞말을 읽는다. 문장 안에서 붙이는 `format`은
-> 아직 없다.
+> 개발 중이고 PyPI에 올리지 않았다. 한글, 숫자, 영어로 끝나는 앞말을 읽는다.
 
 ```pycon
 >>> from eunneun import Eunneun, attach, judge, pick
@@ -74,6 +73,75 @@ Judgment(final=Final.OTHER, grade=Grade.CERTAIN, source=Source.DICTIONARY, irreg
 '삼성 Galaxy S24(자급제)를'
 
 ```
+
+## 문장 안에서 붙이기
+
+`format`은 `str.format` 문법의 포맷 문자열을 받는다. 조사는 포맷 스펙 자리에 적는다.
+
+```pycon
+>>> import eunneun
+>>> eunneun.format("{name:은} {item:을} 샀습니다.", name="철수", item="책")
+'철수는 책을 샀습니다.'
+>>> eunneun.format("{:은/는} {:(으)로} 갔습니다.", "영희", "서울")
+'영희는 서울로 갔습니다.'
+
+```
+
+| 표기 | 뜻 |
+|---|---|
+| `{name:은}` | 값을 넣고 조사를 붙인다. 조사 표기는 `attach`에 쓰는 문자열과 같다 |
+| `{price:,:을}` | 표준 포맷 스펙으로 포맷한 뒤 조사를 붙인다. 조사는 마지막 콜론 뒤에 적는다 |
+| `{~:은}` | 값 없이 조사만 붙인다. 값과 조사 사이에 글자가 있을 때 쓴다 |
+| `{name}`, `{price:,}` | 조사가 없으면 `str.format`과 같다 |
+
+```pycon
+>>> eunneun.format("{price:,:을} 냈습니다.", price=12000)
+'12,000을 냈습니다.'
+>>> eunneun.format("<b>{name}</b>{~:이} {name}님{~:을} 불렀습니다.", name="철수")
+'<b>철수</b>가 철수님을 불렀습니다.'
+
+```
+
+조사는 값이 아니라 그 자리까지 조립된 글에 맞춘다. 값 안의 글자와 본문의 글자는 조사로 해석하지 않는다.
+인스턴스의 설정은 `ko.format`에도 그대로 적용된다.
+
+```pycon
+>>> eunneun.format("MP{version:은} {text:을} 읽습니다.", version=3, text="{name:은}")
+'MP3는 {name:은}을(를) 읽습니다.'
+>>> ko = Eunneun(readings={"LaTeX": "레이텍"}, both_style="은/는")
+>>> ko.format("{tool:으로} {name:을} 썼습니다.", tool="LaTeX", name="論文")
+'LaTeX으로 論文을/를 썼습니다.'
+
+```
+
+- 스펙의 마지막 콜론 뒤가 한글 음절과 `/`, `(`, `)`뿐이면 조사로 본다. 조사로 해석할 수 없으면
+  `JosaNotationError`다. 그래서 `{t:%H:시}`처럼 콜론 뒤에 한글만 오는 시각 스펙은 쓸 수 없다.
+- 조사를 적은 필드의 값이 `None`이나 `bool`이면 `ForewordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
+  문자열을 읽는다.
+- 포맷 문자열은 `str.format`처럼 값의 속성에 접근할 수 있다(`{user.name}`). 믿을 수 없는 곳에서 받은 문자열을
+  포맷 문자열로 쓰지 않는다. 사용자가 입력한 글은 값으로 넘긴다.
+
+## 번역 파일(gettext)에서 쓰기
+
+> `msgfmt --check-format`(Django의 `compilemessages`가 쓴다)으로 번역 파일을 검사한다면, 조사를 적을 문자열에
+> `# xgettext: no-python-brace-format` 주석을 달아야 한다. `msgfmt`는 표준 포맷 스펙만 알아서 `{name:은}`이 든
+> 번역을 오류로 본다. 주석은 번역 함수를 부르는 줄이나 바로 윗줄에 적는다. 주석을 단 문자열은 `msgfmt`가 필드
+> 이름을 검사하지 않는다.
+
+조사는 `msgstr`에 적고, 번역 함수가 돌려준 문자열을 `format`에 넘긴다. 원문과 호출 코드는 다른 언어와 같다.
+
+```python
+# xgettext: no-python-brace-format
+text = eunneun.format(_("{name} bought {item}."), name=name, item=item)
+```
+
+```po
+#, no-python-brace-format
+msgid "{name} bought {item}."
+msgstr "{name:은} {item:을} 샀습니다."
+```
+
+Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므로 주석이 필요 없다.
 
 ## 요구 사항
 

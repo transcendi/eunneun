@@ -160,6 +160,14 @@ def _is_hangul(form: str) -> bool:
     return form != "" and all("가" <= char <= "힣" for char in form)
 
 
+def looks_like_josa(text: str) -> bool:
+    """포맷 스펙에 적은 글이 조사 표기의 꼴인가. 한글 음절과 `/`, `(`, `)`로만 이루어져 있다."""
+    if text.isascii():
+        return False
+    letters = normalize("NFC", text).replace("/", "").replace("(", "").replace(")", "")
+    return _is_hangul(letters)
+
+
 @lru_cache(maxsize=256)
 def _parse_tuple(with_final: str, without_final: str) -> Josa:
     notation = (with_final, without_final)

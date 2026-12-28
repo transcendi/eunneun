@@ -46,6 +46,13 @@ assert_type(judgment.irregular, str | None)
 judgment.final = Final.NONE  # type: ignore[misc]
 
 
+# 문장 포맷
+assert_type(eunneun.format("{name:은} {:,:을}", 1000, name="책"), str)
+assert_type(eunneun.format("{self:은} {template:은}", self="책", template="사과"), str)
+eunneun.format(None)  # type: ignore[arg-type]
+eunneun.format(template="책")  # type: ignore[call-arg]
+
+
 # 설정
 def on_unknown(word: str, forms: tuple[str, str, str], judgment: Judgment) -> str:
     return forms[0]
@@ -66,6 +73,7 @@ ko = Eunneun(
 assert_type(ko.pick("책", "은/는"), str)
 assert_type(ko.attach("책", "은/는"), str)
 assert_type(ko.judge("책"), Judgment)
+assert_type(ko.format("{:은}", "책"), str)
 only_strings: dict[str, str] = {"google": "구글"}
 Eunneun(readings=only_strings, resolver=only_strings.get, on_unknown="raise")
 Eunneun(on_unknown="ignore")  # type: ignore[arg-type]

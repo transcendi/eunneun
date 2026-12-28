@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import pytest
 
-from eunneun import Eunneun, Final, attach, judge
+from eunneun import Eunneun, Final, attach, format, judge
 from eunneun._skipping import LOOKBACK
 
 SIZE = 100_000
@@ -127,3 +127,74 @@ def test_resolver_is_not_asked_about_a_chunk_longer_than_the_limit() -> None:
     ko.judge("a" * (LOOKBACK + 1))
     ko.judge("Java" + " " * LOOKBACK)
     assert asked == [LOOKBACK]
+
+
+# ── 문장 포맷 ───────────────────────────────────────────────────────────────
+
+SITES = 5_000
+
+
+@pytest.mark.parametrize(
+    "word",
+    [*LONG_WORDS.values(), *FULL_SCANS.values()],
+    ids=[*LONG_WORDS, *(f"상한까지: {name}" for name in FULL_SCANS)],
+)
+def test_long_value_in_a_sentence(word: str) -> None:
+    attached = attach(word, "은/는")
+    assert format("{:은/는}", word) == format("{}{~:은/는}", word) == attached
+    assert best_seconds(lambda: format("{0:은/는} {0}{~:은/는}", word)) < LIMIT_SECONDS
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("{0:은} {1:을} ", "책은 사과를 "),
+        ("{0}님{~:은} ", "책님은 "),
+        ("{2:은} ", "東京은(는) "),
+        ("책{~:은}{~:은}", "책은은"),
+        ("{4.real:은}{3[0]:,:을}", "3은1,000을"),
+        ("{1}", "사과"),
+        ("{{", "{"),
+    ],
+)
+def test_thousands_of_fields(template: str, expected: str) -> None:
+    arguments = ("책", "사과", "東京", [1000], 3)
+    assert format(template * SITES, *arguments) == expected * SITES
+    assert best_seconds(lambda: format(template * SITES, *arguments)) < 10 * LIMIT_SECONDS
+
+
+def test_every_site_scans_to_the_limit() -> None:
+    # 자리마다 상한까지 훑는 값. 자리 수에만 비례한다
+    value = ")]}" * (LOOKBACK // 3)
+    seconds = best_seconds(lambda: format("{0:은}" * 500, value))
+    assert seconds < 10 * LIMIT_SECONDS
+
+
+def test_length_of_the_text_before_a_site_does_not_matter() -> None:
+    # 자리마다 조립된 글 전체를 다시 이어 붙이면 앞의 글 길이만큼 느려진다
+    template = "{0}" + "{1:은} " * SITES
+    short = best_seconds(lambda: format(template, "", "책"))
+    long = best_seconds(lambda: format(template, "가" * 20 * SIZE, "책"))
+    assert long < short * 3
+
+
+@pytest.mark.parametrize(
+    "readings", [None, {"a" * 3 * LOOKBACK: "에이"}, {"b": "비"}], ids=["없음", "긴 키", "짧은 키"]
+)
+@pytest.mark.parametrize("before", ["", "x", "가", " "], ids=repr)
+@pytest.mark.parametrize("size", [LOOKBACK - 1, LOOKBACK, LOOKBACK + 1, 3 * LOOKBACK])
+def test_end_of_the_text_is_enough_to_read(
+    size: int, before: str, readings: dict[str, str] | None
+) -> None:
+    # 건너뛰기와 끝 덩어리가 모두 상한에 걸치는 글. 끝만 잘라 읽어도 전체를 읽은 것과 같아야 한다
+    asked: list[str] = []
+    ko = Eunneun(readings=readings, resolver=asked.append)
+    for skipped in ("", "." * (LOOKBACK - 2), "." * (LOOKBACK - 1), "." * LOOKBACK, ")" * 10):
+        for chunk in ("a" * size, "漢" * size):
+            text = before + chunk + skipped
+            asked.clear()
+            form = ko.pick(text, "은/는")
+            by_pick = list(asked)
+            asked.clear()
+            assert ko.format("{}{~:은/는}", text) == text + form
+            assert asked == by_pick

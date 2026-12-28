@@ -47,6 +47,9 @@ jobs:
           version: latest-known
           require-checksums: true
           python-version: ${{ matrix.python-version }}
+      - name: Install msgfmt
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
       - run: uv sync --locked
       - run: uv run pytest
       - run: uv run python -W error -m pytest
@@ -78,6 +81,8 @@ jobs:
               if name not in names:
                   raise SystemExit(f"wheel에 {name}가 없다")
           EOF
+      - name: Install msgfmt
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
       - name: Test the installed wheel in a fresh environment
         run: |
           env="$RUNNER_TEMP/wheel-env"

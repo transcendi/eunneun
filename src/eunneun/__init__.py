@@ -24,6 +24,7 @@ __all__ = [
     "TemplateError",
     "UnknownForewordError",
     "attach",
+    "format",
     "judge",
     "pick",
 ]
@@ -32,4 +33,5 @@ __all__ = [
 _default = Eunneun()
 pick = _default.pick
 attach = _default.attach
+format = _default.format
 judge = _default.judge
