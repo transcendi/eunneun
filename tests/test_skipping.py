@@ -183,7 +183,14 @@ def test_square_brackets_that_are_not_ambiguous(word: str) -> None:
         # 닫는 태그가 없는 여는 태그 꼴은 홑화살괄호로 감싼 제목일 수 있다
         *("영화 <Titanic>", "영화<Titanic>", "책 <b>", "책<span>", "영화 <Titanic> (1997)"),
         *("영화 '<Titanic>'", "(책) <Titanic>", "책 <b><i>"),
+        # 낱말이 여럿이거나 기호가 들어도 같다. 첫 낱말이 HTML 요소의 이름과 같아도 제목일 수 있다
+        *("책 <Big Fish>", "책 <The Old Man>", "책 <A Star Is Born>", "책 <Time Machine>"),
+        *("책 <Source Code>", "책 <Link>", "책 <Video Controls>", "책 <wide open>", "책 <b loop>"),
+        *("책 <Spider-Man>", "책 <AC/DC>", "책 <Ocean's 11>", "책 <Rock 'n' Roll>", "책 <Up!>"),
+        *("책 <E=mc2>", "책 <The E=mc2>", "책 <You = Me>", "책 <A = B>"),
+        *("책 <https://a.example>", "책 <a@a.example>", "책<Big\nFish>", "책 <Big Fish> (2003)"),
     ],
+    ids=ascii,
 )
 def test_opening_tag_after_a_word_is_ambiguous(word: str) -> None:
     assert judge(word) == UNKNOWN
@@ -195,10 +202,21 @@ def test_opening_tag_after_a_word_is_ambiguous(word: str) -> None:
         # 닫는 태그가 뒤에 있거나 속성이 있으면 태그다
         *("책<i></i>", '책 <i class="icon"></i>', "책<b> </b>", '책<span class="x">', "<b>책</b>"),
         *("<p><b>책</b></p>", "<b>(책)</b>", "책<br>", "책<BR>", "책<hr/>", "책</b>", "<b></b>책"),
+        *("책 <a href=/x>", "책<a href='x y'>", '책<a href = "x">', "책<td width=10 height=20>"),
+        *("책<A HREF='x'>", '책<my-tag data-x="1">', "책<br />", "책<br clear=all>", "책<x-y />"),
+        *("책 <input disabled>", "책 <video controls loop>", '책 <input disabled value="x">'),
+        *('책<a\nhref="x">', "책<option selected>", "책 <big a></big>", "책<line x1=0 y1=0>"),
     ],
+    ids=ascii,
 )
 def test_html_tags_are_skipped(word: str) -> None:
     assert judge(word) == hangul(Final.OTHER)
+
+
+@pytest.mark.parametrize("title", ["Big Fish", "Time Machine", "Spider-Man", "Apollo 13", "AC/DC"])
+def test_title_in_angle_brackets_is_read_when_nothing_is_before_it(title: str) -> None:
+    assert judge(f"<{title}>") == judge(title)
+    assert judge(title).grade is Grade.ESTIMATED
 
 
 @pytest.mark.parametrize(

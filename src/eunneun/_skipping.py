@@ -38,11 +38,21 @@ _INVISIBLE_MARKS = ((0x034F, 0x034F), (0x180B, 0x180F), (0xFE00, 0xFE0F), (0xE01
 _OPENING = {"(": ")", "[": "]", "{": "}", "（": ")", "［": "]", "｛": "}"}
 _CLOSING = {")": ")", "]": "]", "}": "}", "）": ")", "］": "]", "｝": "}"}
 
-# 닫는 태그가 없는 HTML 요소. 끝에 있어도 여는 태그로 보지 않는다
-_VOID_ELEMENTS = frozenset(
+# 이름만 적어도 HTML 태그로 보는 요소. 닫는 태그가 없는 요소 가운데 제목이나 낱말로도 쓰는 이름
+# (link, source, track 등)은 뺀다
+_BARE_ELEMENTS = frozenset(("br", "hr", "img", "wbr"))
+# 값 없이 적는 속성과 그것을 쓰는 요소(`<input disabled>`). 소문자로 적은 것만 태그로 본다
+_BOOLEAN_ATTRIBUTES = frozenset(
     (
-        *("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param"),
-        *("source", "track", "wbr"),
+        *("allowfullscreen", "async", "autofocus", "autoplay", "checked", "controls", "default"),
+        *("defer", "disabled", "loop", "multiple", "muted", "novalidate", "open", "playsinline"),
+        *("readonly", "required", "reversed", "selected"),
+    )
+)
+_ELEMENTS_WITH_BOOLEAN = frozenset(
+    (
+        *("audio", "button", "details", "dialog", "fieldset", "form", "iframe", "input", "ol"),
+        *("optgroup", "option", "script", "select", "textarea", "track", "video"),
     )
 )
 
@@ -101,7 +111,7 @@ def find_end(word: str) -> tuple[int, int]:
 
     마크다운 링크는 건너뛰지 않고 대괄호 안을 본다. 공백 뒤의 대괄호는 앞의 말에 붙인 설명인지
     (`책 [도서]`) 따로 읽는 말인지(`공지 [사과]`) 알 수 없으므로, 앞에 다른 말이 있으면 읽지 않는다.
-    닫는 태그가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
+    태그라는 표시가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
     """
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
@@ -257,15 +267,35 @@ def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
 
 
 def _may_be_title(word: str, opening: int, close: int) -> bool:
-    """`<`와 `>` 사이가 홑화살괄호로 감싼 제목일 수 있는가(`<Titanic>`).
+    """`<`와 `>` 사이가 홑화살괄호로 감싼 제목일 수 있는가(`<Titanic>`, `<Big Fish>`).
 
-    닫는 태그와 주석, 속성이 있는 태그, 닫는 태그가 없는 요소(`<br>`), 뒤에 닫는 태그가 있는
-    여는 태그는 HTML 태그로 본다.
+    닫는 태그와 주석, `/`로 끝나는 태그, 속성이 있는 태그, 뒤에 닫는 태그가 있는 여는 태그,
+    `<br>`처럼 홀로 쓰는 요소는 HTML 태그로 본다. 첫 낱말이 요소의 이름인지는 보지 않는다.
+    `<Time Machine>`과 `<A Star Is Born>`은 제목이다.
     """
-    name = word[opening + 1 : close]
-    if not name.isalnum() or name.lower() in _VOID_ELEMENTS:
+    if word[opening + 1] in "/!" or word[close - 1] == "/":
+        return False
+    name, *attributes = word[opening + 1 : close].split(None, 1)
+    if attributes:
+        if _is_attributes(name, attributes[0]):
+            return False
+    elif name.lower() in _BARE_ELEMENTS:
         return False
     return word.find("</" + name, close) < 0
+
+
+def _is_attributes(name: str, text: str) -> bool:
+    """요소 이름 뒤의 글이 태그의 속성인가. 값이 있으면 첫 속성만 본다.
+
+    따옴표로 감싼 값(`title="x"`)이나 소문자 이름에 붙여 적은 값(`width=10`)이 있거나, 값 없이 적는
+    속성뿐이어야 한다.
+    """
+    before, equals, value = text.partition("=")
+    if not equals:
+        return name in _ELEMENTS_WITH_BOOLEAN and _BOOLEAN_ATTRIBUTES.issuperset(text.split())
+    if value.lstrip()[:1] in ('"', "'"):
+        return True
+    return before[-1:].isalnum() and before.split()[-1].islower() and not value[:1].isspace()
 
 
 def _is_tag(content: str) -> bool:

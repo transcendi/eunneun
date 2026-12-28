@@ -160,7 +160,7 @@ def test_skipping_stops_at_the_limit(filler: str) -> None:
     assert judge("책" + filler * LOOKBACK).final is Final.UNKNOWN
 
 
-@pytest.mark.parametrize(("opening", "closing"), [("(", ")"), ("[", "]"), ("<a ", ">")])
+@pytest.mark.parametrize(("opening", "closing"), [("(", ")"), ("[", "]"), ('<a x="', '">')])
 def test_matching_stops_at_the_limit(opening: str, closing: str) -> None:
     inside = LOOKBACK - len(opening) - len(closing)
     assert judge(f"책{opening}{'x' * (inside - 1)}{closing}").final is Final.OTHER
