@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unicodedata import category
+from unicodedata import category, normalize
 
 from ._errors import ReadingError, shorten
 from ._hangul import hangul_batchim, is_jamo
@@ -48,10 +48,10 @@ class ReadingTable:
     """낱말 → 발음 사전. 만들 때 복사하고 그 뒤로 바뀌지 않는다.
 
     키는 여러 낱말이어도 된다(`Galaxy S24`). 소문자로만 적은 키는 대소문자를 가리지 않고 맞추고,
-    대문자가 든 키는 그대로일 때만 맞춘다.
+    대문자가 든 키는 그대로일 때만 맞춘다. 키와 앞말의 정규화 꼴(NFC와 NFD)은 달라도 된다.
     """
 
-    __slots__ = ("_exact", "_folded", "_lengths")
+    __slots__ = ("_count", "_exact", "_folded", "_lengths")
 
     def __init__(self, readings: Mapping[str, str | Batchim]) -> None:
         self._exact: dict[str, Verdict] = {}
@@ -60,11 +60,21 @@ class ReadingTable:
             _check_key(word)
             table = self._folded if word == word.lower() else self._exact
             table[word] = verdict_from(reading, Source.READINGS, word)
+        self._count = len(self._exact) + len(self._folded)
+        # 호출마다 앞말을 정규화하지 않도록 키를 두 꼴로 넣는다. 두 꼴을 다 등록했으면 그대로 둔다
+        for table in (self._exact, self._folded):
+            for word, verdict in [*table.items()]:
+                table.setdefault(normalize("NFC", word), verdict)
+                table.setdefault(normalize("NFD", word), verdict)
+        lengths = {len(word) for word in (*self._exact, *self._folded)}
+        # 'İ'(U+0130)는 소문자로 바꾸면 두 글자가 되는 유일한 글자라서 앞말의 길이가 키와 다르다
+        lengths |= {len(word.replace("i\u0307", "\u0130")) for word in self._folded}
         # 가장 긴 키가 이기도록 긴 것부터 본다
-        self._lengths = sorted({len(word) for word in (*self._exact, *self._folded)}, reverse=True)
+        self._lengths = sorted(lengths, reverse=True)
 
     def __len__(self) -> int:
-        return len(self._exact) + len(self._folded)
+        """등록한 낱말의 수."""
+        return self._count
 
     @property
     def reach(self) -> int:

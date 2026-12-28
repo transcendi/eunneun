@@ -1,7 +1,8 @@
 """발음 주입(P1 ~ P3)과 판정 순서(플랜 5.7절), 추정 끄기의 경로(U3)."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
+from unicodedata import normalize
 
 import pytest
 
@@ -200,6 +201,39 @@ def test_word_boundary_next_to_a_digit(key: str, word: str, found: bool) -> None
     assert (ko.judge(word).source is Source.READINGS) is found
     if not found:
         assert ko.judge(word) == judge(word)
+
+
+@pytest.mark.parametrize("key", ["café", "Pokémon Café", "삼성 갤럭시", "값", "Ångström"])
+@pytest.mark.parametrize("key_form", ["NFC", "NFD"])
+@pytest.mark.parametrize("word_form", ["NFC", "NFD"])
+def test_readings_do_not_depend_on_the_normalization_form(
+    key: str, key_form: Literal["NFC", "NFD"], word_form: Literal["NFC", "NFD"]
+) -> None:
+    ko = Eunneun(readings={normalize(key_form, key): Batchim.RIEUL})
+    found = Judgment(Batchim.RIEUL, Grade.CERTAIN, Source.READINGS)
+    words = [key, f"<b>{key}</b>!", f"새 {key}", *([key.upper()] if key.islower() else [])]
+    for word in words:
+        assert ko.judge(normalize(word_form, word)) == found
+        assert ko.format("{:으로}", normalize(word_form, word)).endswith("로")
+
+
+def test_key_given_in_both_normalization_forms_keeps_both_readings() -> None:
+    # 등록한 낱말의 수도 준 대로다
+    composed, decomposed = "caf\u00e9", "cafe\u0301"
+    for keys in ((composed, decomposed), (decomposed, composed)):
+        ko = Eunneun(readings=dict(zip(keys, ("카페", "카펫"), strict=True)))
+        assert [ko.pick(key, "은/는") for key in keys] == ["는", "은"]
+        assert repr(ko) == "Eunneun(readings=<2개>)"
+    assert repr(Eunneun(readings={composed: "카페"})) == "Eunneun(readings=<1개>)"
+
+
+@pytest.mark.parametrize("word", ["\u0130stanbul", "I\u0307stanbul", "i\u0307stanbul"])
+def test_letter_that_grows_when_lowercased(word: str) -> None:
+    # İ는 소문자로 바꾸면 두 글자가 되는 유일한 글자다. 다른 키가 있는지에 따라 달라지지 않는다
+    key = "\u0130stanbul".lower()
+    for others in ({}, {"istanbul": "이스탄불"}):
+        ko = Eunneun(readings={key: "이스탄부", **others})
+        assert ko.judge(word) == Judgment(Batchim.NONE, Grade.CERTAIN, Source.READINGS)
 
 
 def test_readings_come_before_reading_hangul() -> None:
