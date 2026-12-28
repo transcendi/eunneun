@@ -278,12 +278,25 @@ eunneun._errors.UnknownWordError: 앞말의 끝소리를 알 수 없다: 'Google
 ```
 
 자주 나오는 말은 `readings`에 등록한다. 키는 여러 낱말이어도 되고, 앞말에서 끝의 문장부호와 괄호를 뺀 자리에
-맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다.
+맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다. 낱말의
+중간에는 맞지 않는다. 키 `kg`은 `10kg`에 맞고 `pkg`에는 맞지 않는다. 키 `7`은 `윈도우 7`에 맞고 `2.7`에는 맞지 않는다.
+숫자 바로 뒤의 한 글자는 대소문자까지 같아야 맞는다. 키 `g`는 `5g`에 맞고 `5G`에는 맞지 않는다. 키와 앞말의 정규화
+꼴(NFC와 NFD)은 달라도 된다.
 
 ```pycon
 >>> ko = Eunneun(readings={"datadog": "데이터독", "Galaxy S24": "갤럭시 에스이십사"})
 >>> ko.attach("Datadog", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
 ('Datadog은', '삼성 Galaxy S24(자급제)를')
+
+```
+
+키는 숫자 바로 뒤에 붙은 영문에도 맞으므로, 단위와 철자가 같은 약어는 대문자로 등록한다. 대문자가 든 키는 그대로일
+때만 맞는다. `{"ml": "머신러닝"}`으로 등록하면 `500ml`도 "머신러닝"으로 읽는다.
+
+```pycon
+>>> ko = Eunneun(readings={"ML": "머신러닝"})
+>>> ko.attach("ML", "은/는"), ko.attach("500ml", "은/는")
+('ML은', '500ml는')
 
 ```
 
@@ -478,8 +491,8 @@ eunneun._errors.TemplateError: attribute_access=False이면 필드에 속성이�
 
 잘못된 입력은 예외의 속성에 들어 있다. `ReadingError`는 `word`(낱말)와 `reading`(그 낱말의 발음), `JosaNotationError`는
 `josa`, `UnknownWordError`는 `word`와 `josa`다. `ReadingError`의 `word`는 `readings`의 키나 `resolver`에 넘긴 낱말이라서,
-큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다. 메시지에는 긴 입력을 줄여 싣는다. `WordTypeError`의 메시지에는 값
-대신 타입만 적는다.
+큰 사전에서도 어느 줄이 잘못됐는지 찾을 수 있다. 메시지에는 긴 입력을 줄여 싣고, 문자열이 아닌
+객체를 잘못 넘겼으면 값 대신 타입만 적는다.
 
 ```pycon
 >>> Eunneun(readings={"datadog": "데이터독", "slack": "slack"})
@@ -489,7 +502,8 @@ eunneun._errors.ReadingError: 'slack'의 발음을 읽을 수 없다: 'slack'. �
 
 ```
 
-`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다.
+`Eunneun`의 옵션 값이 잘못됐으면 내장 `ValueError`나 `TypeError`다. 켜고 끄는 옵션(`estimate`, `irregular`,
+`attribute_access`)은 `True`와 `False`만 받는다. 환경 변수에서 읽은 `"false"`를 그대로 넘기면 `TypeError`다.
 
 ## 버전
 

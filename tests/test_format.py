@@ -528,6 +528,13 @@ def test_integer_with_too_many_digits_for_str() -> None:
     )
 
 
+def test_letters_from_the_format_spec_do_not_make_a_number_unreadable() -> None:
+    # 채움 글자는 수가 아니라 스펙에서 왔다. 조립된 글을 그대로 읽는다
+    assert ko.format("{:원<5:은}", 3.14) == "3.14원은"
+    assert ko.format("{:개<5:은}", Decimal("3.14")) == "3.14개는"
+    assert ko.format("{:원<4:은}", float("nan")) == "nan원은(는)"
+
+
 class Plain(int):
     pass
 

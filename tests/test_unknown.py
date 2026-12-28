@@ -146,6 +146,20 @@ def test_unknown_option_value(options: dict[str, object]) -> None:
         Eunneun(**options)  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("option", ["estimate", "irregular", "attribute_access"])
+@pytest.mark.parametrize("value", ["false", "False", "", 0, 1, None, []], ids=repr)
+def test_switch_must_be_a_bool(option: str, value: Any) -> None:
+    # 환경 변수의 "false"를 참으로 받으면 끈 줄 알았던 것이 켜져 있다
+    options: dict[str, Any] = {option: value}
+    with pytest.raises(TypeError, match=f"^{option}는 True나 False여야 한다: ") as caught:
+        Eunneun(**options)
+    assert type(caught.value) is TypeError
+    assert type(value).__name__ in str(caught.value)
+    for switch in (True, False):
+        options[option] = switch
+        assert Eunneun(**options).attach("책", "은/는") == "책은"
+
+
 def test_option_values_match_the_types() -> None:
     # 임포트할 때 typing을 부르지 않으려고 실행할 때 쓰는 목록과 타입을 따로 적는다
     assert get_args(UnknownAction) == _UNKNOWN_ACTIONS
@@ -161,6 +175,19 @@ def test_readings_must_be_a_mapping(readings: Any) -> None:
     # 비어 있어도 매핑이 아니면 오류다
     with pytest.raises(TypeError, match="readings는 낱말 → 발음 매핑이거나 None"):
         Eunneun(readings=readings)
+
+
+def test_items_alone_do_not_make_a_mapping() -> None:
+    class Rows:
+        def __len__(self) -> int:
+            return 1
+
+        def items(self) -> list[tuple[str, str]]:
+            return [("東京", "도쿄")]
+
+    rows: Any = Rows()
+    with pytest.raises(TypeError, match="Rows 타입"):
+        Eunneun(readings=rows)
 
 
 def test_any_mapping_can_be_readings() -> None:

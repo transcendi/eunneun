@@ -83,16 +83,19 @@
   `both_style`. 기본은 `은(는)`, `(으)로`다. 콜백은 앞말, 조사의 형태를 담은 `JosaForms`(`with_batchim`,
   `without_batchim`, `after_rieul`, `both`), 판정을 받는다. `forms.both`는 `both_style`을 따른 병기 표기다.
 - 발음 주입: 호출할 때 주는 `reading`, 인스턴스의 `readings` 사전과 `resolver` 콜백. `readings`의 키는 여러
-  낱말이어도 되고(`Galaxy S24`), 앞뒤의 공백이나 끝의 문장부호·괄호가 든 키는 `ReadingError`다. `resolver`는
-  끝의 문장부호와 괄호를 뺀 마지막 낱말을 받는다. 발음이 한글로 끝나지 않으면 `ReadingError`이고, 어느 낱말의
-  어떤 발음인지가 메시지와 속성(`word`, `reading`)에 있다. `readings`에 매핑이 아닌 값을 주면 `TypeError`다.
+  낱말이어도 되고(`Galaxy S24`), 앞뒤의 공백이나 끝의 문장부호·괄호가 든 키는 `ReadingError`다. 수 바로 뒤의
+  단위에는 맞고(`10kg`의 `kg`. 한 글자는 대소문자까지 같을 때) 수의 중간에는 맞지 않는다(`2.7`의 `7`). 키와 앞말의
+  정규화 꼴(NFC와 NFD)은 달라도 된다. `resolver`는 끝의 문장부호와 괄호를 뺀 마지막 낱말을 받는다. 발음이 한글로
+  끝나지 않으면 `ReadingError`이고, 어느 낱말의 어떤 발음인지가 메시지와 속성(`word`, `reading`)에 있다.
+  `readings`에 매핑이 아닌 값을 주면 `TypeError`다.
 - `estimate` 옵션. 끄면 추정 등급으로 읽은 앞말도 모름으로 다룬다.
+- 켜고 끄는 옵션(`estimate`, `irregular`, `attribute_access`)에 `bool`이 아닌 값(`"false"`, `0`)을 주면 `TypeError`다.
 - `Eunneun`의 `repr`은 기본값과 다른 설정만 적는다(`Eunneun(estimate=False, on_unknown='raise')`).
 - 판정 타입 `Batchim`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들. `Batchim`을 참·거짓으로 쓰면
   `TypeError`다. `Source`는 발음의 출처를 `GIVEN`(`reading`), `READINGS`, `RESOLVER`, `DICTIONARY`(패키지에 든 예외
   사전)로 나눈다.
-- 예외 메시지에는 입력을 200자까지만 싣고(긴 입력은 가운데를 줄인다) 전체는 예외의 속성에 둔다. 앞말로 받지 않는
-  객체는 비밀 값이 로그에 남지 않도록 타입만 적는다.
+- 예외 메시지에는 입력을 200자까지만 싣고(긴 입력은 가운데를 줄인다) 전체는 예외의 속성에 둔다. 앞말, 조사,
+  발음의 자리에 잘못 넘긴 객체는 비밀 값이 로그에 남지 않도록 타입만 적는다.
 
 ### 품질
 

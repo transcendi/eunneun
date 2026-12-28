@@ -143,6 +143,8 @@ Eunneun(readings=only_strings, resolver=only_strings.get, on_unknown="raise")
 Eunneun(readings=[("google", "구글")])  # type: ignore[arg-type]
 Eunneun(on_unknown="ignore")  # type: ignore[arg-type]
 Eunneun(both_style="을(를)")  # type: ignore[arg-type]
+Eunneun(estimate="false")  # type: ignore[arg-type]
+Eunneun(irregular=0)  # type: ignore[arg-type]
 Eunneun(attribute_access="no")  # type: ignore[arg-type]
 Eunneun(False)  # type: ignore[call-arg]
 

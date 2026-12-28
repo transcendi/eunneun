@@ -4,7 +4,7 @@
 
 CI의 package 작업과 릴리스 워크플로가 함께 쓴다. `dist/`에는 wheel과 sdist가 하나씩만 있어야 한다.
 hatchling은 `.gitignore`에 없으면 커밋하지 않은 파일도 넣으므로 `git ls-files`와 비교한다.
-git 저장소가 아닌 곳(sdist를 푼 폴더)에서는 비교를 건너뛴다.
+git 저장소가 아닌 곳(sdist를 푼 폴더)이나 git이 없는 곳에서는 비교를 건너뛴다.
 """
 
 from __future__ import annotations
@@ -20,11 +20,16 @@ ROOT = Path(__file__).resolve().parent.parent
 REQUIRED = ("eunneun/__init__.py", "eunneun/py.typed", "eunneun/_lexicon_data.py")
 
 
-def tracked_files(root: Path) -> set[str] | None:
-    """git이 추적하는 파일의 경로. git 저장소가 아니거나 git이 없으면 None."""
+def reason_to_skip(root: Path) -> str:
+    """추적하는 파일을 알 수 없는 이유. 알 수 있으면 빈 문자열."""
     # 상위 폴더의 저장소를 이 저장소로 잘못 보지 않게 .git을 직접 확인한다. worktree에서는 파일이다
-    if not (root / ".git").exists() or shutil.which("git") is None:
-        return None
+    if not (root / ".git").exists():
+        return "git 저장소가 아니어서"
+    return "git 명령이 없어서" if shutil.which("git") is None else ""
+
+
+def tracked_files(root: Path) -> set[str]:
+    """git이 추적하는 파일의 경로."""
     result = subprocess.run(
         ["git", "-C", str(root), "ls-files", "-z"],
         capture_output=True,
@@ -61,10 +66,11 @@ def check(root: Path) -> list[str]:
     problems = [f"wheel에 없는 파일: {name}" for name in REQUIRED if name not in sizes]
     if sizes.get("eunneun/_lexicon_data.py") == 0:
         problems.append("wheel의 eunneun/_lexicon_data.py가 비어 있다")
-    tracked = tracked_files(root)
-    if tracked is None:
-        print("\ngit 저장소가 아니어서 커밋하지 않은 파일이 들었는지는 검사하지 않았다")
+    reason = reason_to_skip(root)
+    if reason:
+        print(f"\n{reason} 커밋하지 않은 파일이 들었는지는 검사하지 않았다")
         return problems
+    tracked = tracked_files(root)
     for kind, sources in (("wheel", wheel_sources([*sizes])), ("sdist", sdist_sources(members))):
         problems += [
             f"{kind}에 git이 추적하지 않는 파일이 있다: {path}"

@@ -8,7 +8,7 @@ from collections import UserString
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -177,6 +177,52 @@ def test_message_of_a_wrong_type_has_no_value() -> None:
         assert "tok-999" not in str(caught.value) + repr(caught.value)
 
 
+class Secret:
+    """`repr`을 부르면 실패하는 객체."""
+
+    def __repr__(self) -> str:
+        raise AssertionError("메시지에 넣으려고 repr을 불렀다")
+
+
+MISPLACED: list[tuple[Callable[[Any], object], type[Exception], str]] = [
+    # 앞말과 조사의 순서를 바꿔 넘겼다
+    (lambda value: attach("은/는", value), JosaNotationError, "Secret 타입"),
+    (lambda value: attach("책", (value, "는")), JosaNotationError, "(Secret 타입, '는')"),
+    (
+        lambda value: attach("책", cast(Any, (value, value, value))),
+        JosaNotationError,
+        "값이 3개인 tuple 타입",
+    ),
+    (lambda value: attach("책", cast(Any, [value])), JosaNotationError, "list 타입"),
+    (lambda value: attach("책", ("a", "b")), JosaNotationError, "('a', 'b')"),
+    (lambda value: attach("책", "은/는", reading=value), ReadingError, "Secret 타입"),
+    (lambda value: Eunneun(resolver=lambda _: value).judge("東"), ReadingError, "Secret 타입"),
+    (lambda value: Eunneun(readings={"a": value}), ReadingError, "Secret 타입"),
+    (lambda value: Eunneun(readings={value: "가"}), ReadingError, "Secret 타입"),
+    (lambda value: Eunneun(readings=value), TypeError, "Secret 타입"),
+    (lambda value: Eunneun(resolver=value), TypeError, "Secret 타입"),
+    (lambda value: Eunneun(on_unknown=value), ValueError, "Secret 타입"),
+    (lambda value: Eunneun(both_style=value), ValueError, "Secret 타입"),
+    (
+        lambda value: Eunneun(on_unknown=lambda w, f, j: value).pick("東", "은"),
+        TypeError,
+        "Secret 타입",
+    ),
+]
+
+
+def test_message_shows_only_the_type_of_a_misplaced_object() -> None:
+    value = Secret()
+    for call, error, shown in MISPLACED:
+        with pytest.raises(error) as caught:
+            call(value)
+        assert f": {shown}" in str(caught.value)
+    # 원문은 전처럼 예외의 속성에 있다
+    with pytest.raises(JosaNotationError) as notation:
+        attach("은/는", cast(Any, value))
+    assert notation.value.josa is value
+
+
 def test_message_of_an_unknown_word_tells_how_to_give_the_reading() -> None:
     ko = Eunneun(on_unknown="raise")
     calls: list[Callable[[], str]] = [
@@ -252,6 +298,15 @@ def test_shortened_value_keeps_both_ends() -> None:
         with pytest.raises(UnknownWordError) as caught:
             RAISING.attach("漢" * (size - 1) + "字", "은/는")
         assert f": {shown} + '은/는'." in str(caught.value)
+
+
+def test_end_of_a_very_long_word_is_kept() -> None:
+    # 조사는 앞말의 끝이 정하므로 끝 100자가 보여야 한다. repr의 따옴표가 한 자를 차지한다
+    start, end = "處" * 99, "京" * 99
+    word = start + "漢" * 1000 + end
+    with pytest.raises(UnknownWordError) as caught:
+        RAISING.attach(word, "은/는")
+    assert f": '{start}...{end}' + '은/는'." in str(caught.value)
 
 
 def test_long_option_value_is_shortened() -> None:
