@@ -56,11 +56,12 @@ _ELEMENTS_WITH_BOOLEAN = frozenset(
         *("optgroup", "option", "script", "select", "textarea", "track", "video"),
     )
 )
-# 낱말의 일부를 감싸 글자 모양만 바꾸는 요소. 줄이나 칸을 나누는 요소(br, td, li 등)는 아니다
+# 낱말의 일부를 감싸 글자 모양만 바꾸는 요소. 줄이나 칸을 나누는 요소(br, td, li 등)와 지운 글을
+# 나타내는 요소(del, s, strike)는 아니다
 _INLINE_ELEMENTS = frozenset(
     (
-        *("a", "abbr", "b", "cite", "code", "del", "dfn", "em", "font", "i", "ins", "kbd", "mark"),
-        *("q", "s", "small", "span", "strike", "strong", "sub", "sup", "tt", "u", "var", "wbr"),
+        *("a", "abbr", "b", "cite", "code", "dfn", "em", "font", "i", "ins", "kbd", "mark", "q"),
+        *("small", "span", "strong", "sub", "sup", "tt", "u", "var", "wbr"),
     )
 )
 
@@ -368,8 +369,8 @@ def _is_address(content: str) -> bool:
 def is_split_word(word: str, start: int, at: int, end: int) -> bool:
     """영문 `word[at:end]`가 태그나 강조 기호로 나뉜 낱말의 뒷부분인가(`<b>tool</b>kit`).
 
-    `at`에서 `WINDOW`까지만 되돌아본다. 강조 기호는 짝이 있어야 한다. 짝이 없으면 곱하기나 범위다
-    (`login~logout`). 낱말 안의 `_`는 마크다운에서도 강조가 아니라 낱말을 잇는 기호다(`user_type`).
+    `at`에서 `WINDOW`까지만 되돌아본다. 강조 기호는 `*`만 보고, 짝이 없으면 곱하기로 본다. 낱말 안의
+    `_`는 마크다운에서도 강조가 아니고(`user_type`), `~`로 감싼 것은 지운 글이다(`~~old~~type`).
     """
     floor = max(start, at - WINDOW)
     i = at
@@ -383,9 +384,9 @@ def is_split_word(word: str, start: int, at: int, end: int) -> bool:
             if not name or name[0].lower() not in _INLINE_ELEMENTS:
                 return False
             i = opening
-        elif char in "*~":
+        elif char == "*":
             opening = i - 1
-            while opening > floor and word[opening - 1] == char:
+            while opening > floor and word[opening - 1] == "*":
                 opening -= 1
             mark = word[opening:i]
             if mark not in word[floor:opening] and mark not in word[end : end + WINDOW]:

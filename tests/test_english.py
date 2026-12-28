@@ -524,7 +524,7 @@ def test_lexicon_matches_the_whole_token_only() -> None:
     "word",
     [
         *("<b>tool</b>kit", "tool<b>kit</b>", "<b>tool</b><i>kit</i>", "<b><i>tool</i></b>kit"),
-        *("**tool**kit", "tool**kit**", "*tool*kit", "~~tool~~kit", "***tool***kit"),
+        *("**tool**kit", "tool**kit**", "*tool*kit", "***tool***kit"),
         *('<span class="hit">tool</span>kit!', "새 <b>tool</b>kit", "'**tool**kit'"),
         *("tool<wbr>kit", "**<b>tool</b>**kit"),
     ],
@@ -546,6 +546,9 @@ def test_lexicon_is_not_used_for_the_rest_of_a_split_word(word: str) -> None:
         # 짝이 없는 기호와 낱말을 잇는 밑줄은 강조가 아니다
         *("tool*kit", "tool~kit", "tool_kit", "_tool_kit", "tool->kit"),
         *("tool-kit", "Tool Kit"),
+        # 지운 글은 뒤의 낱말과 이어지지 않는다
+        *("<del>tool</del>kit", "<del>tool</del><ins>kit</ins>", "<s>tool</s>kit", "~~tool~~kit"),
+        *("<strike>tool</strike>kit", "~tool~kit", "<del><b>tool</b></del>kit"),
     ],
 )
 def test_lexicon_is_used_when_the_word_is_not_split(word: str) -> None:

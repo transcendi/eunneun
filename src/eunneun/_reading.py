@@ -47,7 +47,7 @@ REACH = 2 * LOOKBACK
 # 닫는 따옴표 → 여는 따옴표
 _QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
 # 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
-_MARKUP_ENDS = frozenset(">*~")
+_MARKUP_ENDS = frozenset(">*")
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
