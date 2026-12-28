@@ -142,6 +142,9 @@ def find_end(word: str) -> tuple[int, int]:
     태그라는 표시가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
     주소(`홍길동 <a@b.com>`)는 제목일 수 없으므로 건너뛴다.
     """
+    last = word[-1:]
+    if last.isascii() and last.isalnum():
+        return 0, len(word)  # 건너뛸 것이 없다
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
     # 이 호출이 훑은 자리의 기록. 겹치거나 이어진 괄호마다 같은 글자를 다시 훑지 않는다
