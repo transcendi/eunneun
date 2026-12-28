@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unicodedata import category, normalize
 
-from ._errors import ReadingError, shorten
+from ._errors import ReadingError, describe, shorten
 from ._hangul import hangul_batchim, is_jamo
 from ._reading import read
 from ._skipping import LOOKBACK
@@ -35,8 +35,9 @@ def verdict_from(reading: object, source: Source, word: str) -> Verdict:
     else:
         code = UNKNOWN
     if code == UNKNOWN:
+        shown = shorten(reading) if isinstance(reading, Batchim) else describe(reading)
         raise ReadingError(
-            f"{shorten(word)}의 발음을 읽을 수 없다: {shorten(reading)}. "
+            f"{shorten(word)}의 발음을 읽을 수 없다: {shown}. "
             "발음은 한글 음절로 끝나는 문자열이거나 UNKNOWN이 아닌 Batchim이어야 한다",
             word,
             reading,
@@ -97,7 +98,7 @@ class ReadingTable:
 def _check_key(word: object) -> None:
     if not isinstance(word, str) or not word:
         raise ReadingError(
-            f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {shorten(word)}", word
+            f"발음 사전의 키는 비어 있지 않은 문자열이어야 한다: {describe(word)}", word
         )
     # 건너뛰기를 마친 자리에 맞추므로 건너뛰는 글자로 끝나는 키는 맞을 수 없다. 조용히 받아 두지
     # 않는다

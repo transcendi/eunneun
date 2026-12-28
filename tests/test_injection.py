@@ -424,15 +424,25 @@ def test_reading_error_carries_the_word_and_the_reading(reading: Any) -> None:
         with pytest.raises(ReadingError) as caught:
             call()
         assert (caught.value.word, caught.value.reading) == (word, reading)
-        assert str(caught.value).startswith(f"{word!r}의 발음을 읽을 수 없다: {reading!r}. ")
+        shown = "int 타입" if reading == 3 else repr(reading)
+        assert str(caught.value).startswith(f"{word!r}의 발음을 읽을 수 없다: {shown}. ")
 
 
-@pytest.mark.parametrize("word", ["", " google", "Yahoo!", 3, None])
-def test_reading_error_carries_the_key_that_can_never_match(word: Any) -> None:
+@pytest.mark.parametrize(
+    ("word", "shown"),
+    [
+        ("", "''"),
+        (" google", "' google'"),
+        ("Yahoo!", "'Yahoo!'"),
+        (3, "int 타입"),
+        (None, "None"),
+    ],
+)
+def test_reading_error_carries_the_key_that_can_never_match(word: Any, shown: str) -> None:
     with pytest.raises(ReadingError) as caught:
         Eunneun(readings={"a": "가", word: "구글"})
     assert (caught.value.word, caught.value.reading) == (word, None)
-    assert repr(word) in str(caught.value)
+    assert str(caught.value).endswith(f": {shown}")
 
 
 # ── 추정 끄기 ───────────────────────────────────────────────────────────────

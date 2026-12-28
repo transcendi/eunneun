@@ -6,7 +6,7 @@ from collections import namedtuple
 from functools import lru_cache
 from unicodedata import normalize
 
-from ._errors import JosaNotationError, shorten
+from ._errors import JosaNotationError, describe, shorten_text
 from ._hangul import hangul_batchim
 from ._types import NONE, OTHER
 
@@ -254,8 +254,14 @@ def _is_tuple(value: object) -> TypeGuard[tuple[object, ...]]:
 
 
 def _not_a_form_pair(josa: object) -> JosaNotationError:
+    found = describe(josa)
+    if _is_tuple(josa):
+        if len(josa) == 2:
+            found = shorten_text(f"({describe(josa[0])}, {describe(josa[1])})")
+        else:
+            found = f"값이 {len(josa)}개인 {found}"
     return JosaNotationError(
-        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {shorten(josa)}", josa
+        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {found}", josa
     )
 
 

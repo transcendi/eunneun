@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from ._dictionary import ReadingTable, letter_at, verdict_from
-from ._errors import UnknownWordError, WordTypeError, shorten
+from ._errors import UnknownWordError, WordTypeError, describe, shorten
 from ._josa import BOTH_STYLES, Josa, JosaForms, irregular_subject, resolve_josa
 from ._reading import REACH, last_chunk, read
 from ._skipping import LOOKBACK
@@ -68,16 +68,16 @@ class Eunneun:
     ) -> None:
         if not callable(on_unknown) and on_unknown not in _UNKNOWN_ACTIONS:
             raise ValueError(
-                f"on_unknown은 {_UNKNOWN_ACTIONS} 중 하나나 콜백이어야 한다: {shorten(on_unknown)}"
+                f"on_unknown은 {_UNKNOWN_ACTIONS} 중 하나나 콜백이어야 한다: {describe(on_unknown)}"
             )
         if both_style not in BOTH_STYLES:
-            raise ValueError(f"both_style은 {BOTH_STYLES} 중 하나여야 한다: {shorten(both_style)}")
+            raise ValueError(f"both_style은 {BOTH_STYLES} 중 하나여야 한다: {describe(both_style)}")
         if readings is not None and not _is_mapping(readings):
             raise TypeError(
-                f"readings는 낱말 → 발음 매핑이거나 None이어야 한다: {shorten(readings)}"
+                f"readings는 낱말 → 발음 매핑이거나 None이어야 한다: {describe(readings)}"
             )
         if resolver is not None and not callable(resolver):
-            raise TypeError(f"resolver는 콜백이거나 None이어야 한다: {shorten(resolver)}")
+            raise TypeError(f"resolver는 콜백이거나 None이어야 한다: {describe(resolver)}")
         _check_switch("estimate", estimate)
         _check_switch("irregular", irregular)
         _check_switch("attribute_access", attribute_access)
@@ -294,7 +294,7 @@ def _check_switch(name: str, value: object) -> None:
 
 def _checked_form(form: object) -> str:
     if not isinstance(form, str):
-        raise TypeError(f"on_unknown 콜백은 문자열을 돌려줘야 한다: {shorten(form)}")
+        raise TypeError(f"on_unknown 콜백은 문자열을 돌려줘야 한다: {describe(form)}")
     return form
 
 

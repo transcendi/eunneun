@@ -17,6 +17,18 @@ def shorten(value: object) -> str:
     return shorten_text(repr(value))
 
 
+def describe(value: object) -> str:
+    """메시지에 넣을, 호출하는 쪽이 넘긴 값의 표기. 문자열이 아니면 타입만 적는다.
+
+    자리를 바꿔 넘긴 객체에 든 비밀 값이 로그에 남지 않도록 객체의 `repr`은 부르지 않는다.
+    """
+    if value is None:
+        return "None"
+    if isinstance(value, str):
+        return shorten(str.__str__(value))
+    return f"{type(value).__name__} 타입"
+
+
 def shorten_text(text: str) -> str:
     """메시지에 그대로 넣을 글. 길면 가운데를 `...`으로 줄인다."""
     if len(text) <= _MAX_SHOWN + 2:  # repr이 붙이는 따옴표 둘
