@@ -196,8 +196,8 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 한 번만 쓸 때는 `reading`으로 준다.
 
 ```pycon
->>> attach("東京", "은/는", reading="도쿄"), attach("GitLab", "을/를", reading="깃랩")
-('東京는', 'GitLab을')
+>>> attach("東京", "은/는", reading="도쿄"), attach("Datadog", "을/를", reading="데이터독")
+('東京는', 'Datadog을')
 
 ```
 
@@ -205,9 +205,9 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다.
 
 ```pycon
->>> ko = Eunneun(readings={"gitlab": "깃랩", "Galaxy S24": "갤럭시 에스이십사"})
->>> ko.attach("GitLab", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
-('GitLab은', '삼성 Galaxy S24(자급제)를')
+>>> ko = Eunneun(readings={"datadog": "데이터독", "Galaxy S24": "갤럭시 에스이십사"})
+>>> ko.attach("Datadog", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
+('Datadog은', '삼성 Galaxy S24(자급제)를')
 
 ```
 
@@ -343,10 +343,11 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 추정은 틀릴 수 있다. 다음은 지금 잘못 읽는 대표적인 꼴이다. 전체 목록은
 [틀리거나 읽지 못하는 입력](https://github.com/transcendi/eunneun/blob/main/docs/unresolved.md)에 있다.
 
-- 세 글자 이하의 대문자 단어를 글자로 읽는다. `MAP`은 "맵"이 아니라 "엠에이피"다.
+- 세 글자 이하의 대문자 단어를 글자로 읽는다. `HAT`은 "햇"이 아니라 "에이치에이티"다. 예외 사전에 있는
+  것(`MAP`, `TOP`)은 맞는다.
 - 숫자 뒤의 대문자 단위를 글자로 읽는다. `10KG`은 "킬로그램"이 아니라 "케이지"다.
-- 대소문자가 섞인 이름의 마지막 조각에는 예외 사전을 쓰지 않는다. `GitLab`의 `Lab`은 "랩"이 아니라 "래브"로 읽는다.
-- `callout`처럼 `out`으로 끝나는 합성어는 예외 사전에 있는 것(`layout`, `timeout`)만 맞는다.
+- 대소문자가 섞인 이름의 마지막 조각에는 예외 사전을 쓰지 않는다. `OpenJob`의 `Job`은 "잡"이 아니라 "조브"로 읽는다.
+- `turnout`처럼 `out`으로 끝나는 합성어는 예외 사전에 있는 것(`layout`, `callout`)만 맞는다.
 - 영어식으로 읽지 않는 사람 이름과 땅 이름은 철자로 알 수 없다.
 
 이런 말이 자주 나오면 `readings`에 등록하고, 하나라도 틀리면 안 되면 `estimate=False`를 쓴다.

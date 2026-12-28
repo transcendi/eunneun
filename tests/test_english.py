@@ -229,7 +229,7 @@ def test_word_in_capitals(word: str, reading: str) -> None:
     ("word", "reading"),
     [
         # 세 글자 이하의 대문자 토큰은 단어여도 글자로 읽는다. 흔한 것만 예외 사전에 있다
-        ("MAP", "맵"),
+        ("HAT", "햇"),
         ("CAT", "캣"),
         # 모음 + R로 끝나는 세 글자는 단어일 수도 있다
         ("CAR", "카"),
@@ -510,6 +510,9 @@ def test_key_with_capitals_matches_only_as_written() -> None:
     assert judge("zip") == estimated("집", Source.ENGLISH)
     assert judge("NET") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
     assert judge(".NET") == judge("ASP.NET") == judge("NET")
+    # 글자로 읽는 대문자 꼴만 틀리고 나머지는 규칙이 맞힌다
+    assert judge("MAP") == Judgment(Final.OTHER, Grade.CERTAIN, Source.DICTIONARY)
+    assert judge("map") == judge("Map") == estimated("맵", Source.ENGLISH)
 
 
 def test_lexicon_matches_the_whole_token_only() -> None:
@@ -517,7 +520,39 @@ def test_lexicon_matches_the_whole_token_only() -> None:
     assert judge("toolkit") == estimated("툴킷", Source.ENGLISH)
     assert judge("WebKit") == estimated("웹킷", Source.ENGLISH)
     assert judge("starter-kit").source is Source.DICTIONARY
-    assert judge("subtype").source is Source.ENGLISH
+    assert judge("subtype").source is Source.DICTIONARY
+    assert judge("filetype").source is judge("MyType").source is Source.ENGLISH
+
+
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        # 대소문자가 섞인 이름. 소문자 키가 토큰 전체에 맞는다
+        *(("GitLab", "깃랩"), ("AirPods", "에어팟"), ("DataType", "데이터타입")),
+        # 상표
+        *(("LOTTE", "롯데"), ("Upbit", "업비트"), ("Hadoop", "하둡"), ("Montblanc", "몽블랑")),
+        *(("Miele", "밀레"), ("Le Creuset", "르크루제"), ("Yves Saint Laurent", "이브 생로랑")),
+        # 개발·업무 용어
+        *(("healthcheck", "헬스체크"), ("Gigabit", "기가비트"), ("cgroup", "시그룹")),
+        # 외래어와 지명
+        *(("mascot", "마스코트"), ("Sauvignon Blanc", "소비뇽 블랑"), ("penne", "펜네")),
+        *(("Brussels", "브뤼셀"), ("Phnom Penh", "프놈펜"), ("Beirut", "베이루트")),
+        # 단어로 읽는 약어와 대문자 단어
+        *(("LiDAR", "라이다"), ("FinFET", "핀펫"), ("JASDAQ", "자스닥")),
+        *(("MAP", "맵"), ("CUP", "컵"), ("BAR", "바"), ("MacBook AIR", "맥북 에어")),
+        # out과 그 합성어
+        *(("OUT", "아웃"), ("out", "아웃"), ("Out", "아웃"), ("opt-out", "옵트아웃")),
+        *(("Fade Out", "페이드아웃"), ("callout", "콜아웃"), ("Rollout", "롤아웃")),
+    ],
+)
+def test_lexicon_words_by_kind(word: str, reading: str) -> None:
+    assert judge(word) == Judgment(final_of(reading), Grade.CERTAIN, Source.DICTIONARY)
+
+
+def test_words_read_in_more_than_one_way_are_not_in_the_lexicon() -> None:
+    # 갓/지오디, 긱/기그, 컷/커트, 갭/지에이피, 팝/피오피, 데이터독/데이터도그
+    for word in ("god", "gig", "CUT", "GAP", "K-POP", "Datadog"):
+        assert judge(word).grade is Grade.ESTIMATED, word
 
 
 def test_same_word_can_differ_by_case(monkeypatch: pytest.MonkeyPatch) -> None:
