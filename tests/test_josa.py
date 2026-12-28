@@ -13,6 +13,7 @@ from eunneun._josa import (
     BOTH_STYLES,
     INVARIANT_FORMS,
     MAX_NOTATION,
+    SINGLE_FORMS,
     WITHOUT_BATCHIM_FORMS,
     _parse,  # pyright: ignore[reportPrivateUsage]
     _parse_tuple,  # pyright: ignore[reportPrivateUsage]
@@ -459,6 +460,15 @@ def test_built_in_lists_do_not_overlap() -> None:
     lists = (INVARIANT_FORMS, tuple(WITHOUT_BATCHIM_FORMS), tuple(AMBIGUOUS_FORMS))
     everything = [form for forms_ in lists for form in forms_]
     assert len(everything) == len(set(everything))
+
+
+def test_a_single_form_belongs_to_one_pair() -> None:
+    pairs: dict[str, tuple[str, str]] = {}
+    for form, pair in SINGLE_FORMS:
+        assert pairs.setdefault(form, pair) == pair, form
+        assert form in pair
+    # 두 쌍에 걸치는 형태는 받지 않고 어느 쌍인지 적게 한다
+    assert not pairs.keys() & AMBIGUOUS_FORMS.keys()
 
 
 def test_built_in_lists_cover_the_vectors() -> None:
