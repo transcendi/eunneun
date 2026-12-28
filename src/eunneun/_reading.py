@@ -198,15 +198,18 @@ def _jamo_name_batchim(jamo: str) -> int:
 def _expand(text: str) -> str:
     """전각·호환 문자를 한 글자씩 풀고 보이지 않는 글자를 뺀 글. 판정에만 쓴다.
 
-    마지막 한글보다 앞에 있는 글자는 판정에 쓰이지 않으므로 거기까지만 남긴다.
+    마지막 한글보다 앞에 있는 글자는 판정에 쓰이지 않으므로 거기까지만 남긴다. 태그의 속성에 든
+    한글(`MP<a title="사과">3</a>`)일 수 있으면 다 남긴다.
     """
+    has_tag = ">" in text
     parts: list[str] = []
     for char in reversed(text):
         if char.isascii():
             parts.append(char)
         elif "가" <= char <= "힣":
             parts.append(char)
-            break
+            if not has_tag:
+                break
         elif "！" <= char <= "～":
             parts.append(chr(ord(char) - 0xFEE0))  # 전각 ASCII
         elif not _is_invisible(char):

@@ -356,7 +356,7 @@ def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
     if opening < 0:
         return None if limit > start else -1
     content = word[opening + 1 : close]
-    return opening if _is_tag(content) or _is_address(content) else -1
+    return opening if is_tag(content) or _is_address(content) else -1
 
 
 def _is_address(content: str) -> bool:
@@ -454,7 +454,8 @@ def _is_attributes(name: str, text: str) -> bool:
     return before[-1:].isalnum() and before.split()[-1].islower() and not value[:1].isspace()
 
 
-def _is_tag(content: str) -> bool:
+def is_tag(content: str) -> bool:
+    """`<`와 `>` 사이가 HTML 태그나 주석의 꼴인가. 영어 제목(`<Titanic>`)도 여는 태그의 꼴이다."""
     first = content[:1]
     if first not in ("/", "!"):
         if not (first.isascii() and first.isalpha()):

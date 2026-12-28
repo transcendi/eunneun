@@ -6,7 +6,7 @@ from unicodedata import category
 
 from ._english import read_after_letters
 from ._hangul import hangul_batchim, is_jamo
-from ._skipping import CUT, MAX_NUMBER, find_entity, is_silent
+from ._skipping import CUT, MAX_NUMBER, find_entity, is_silent, is_tag
 from ._types import UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # ── 발음 표 ─────────────────────────────────────────────────────────────────
@@ -293,7 +293,7 @@ def _split_gap(before: str) -> tuple[str, str]:
                 gap = "^" + gap
                 before = before[:opening]
                 continue
-            if _is_tag(tag):
+            if _is_markup(tag):
                 if tag[:2].lower() == "br" and not tag[2:3].isalpha():
                     gap = "\n" + gap.lstrip()
                 before = before[:opening]
@@ -308,18 +308,15 @@ def _split_gap(before: str) -> tuple[str, str]:
     return before, gap.replace("~~", "").replace("||", "")
 
 
-def _is_tag(content: str) -> bool:
-    """`<`와 `>` 사이가 HTML 태그나 주석인가.
+def _is_markup(content: str) -> bool:
+    """`<`와 `>` 사이가 제목이 아니라 숫자나 글자를 감싼 HTML 태그나 주석인가.
 
     대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을
     전부 대문자로 적은 것(`<B>`)만 태그로 본다.
     """
-    first = content[:1]
-    if first in ("/", "!"):
-        return True
-    if not (first.isascii() and first.isalpha()):
+    if not is_tag(content):
         return False
-    if "=" in content or content == content.lower():
+    if content[0] in "/!" or "=" in content or content == content.lower():
         return True
     return content.rstrip(" /") in _UPPERCASE_TAGS
 

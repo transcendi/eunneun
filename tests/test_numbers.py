@@ -241,6 +241,7 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
         # 지수와 첨자, 각주. 숫자가 앞말의 끝이 아니거나 "제곱"으로 읽는다
         *("x^2", "5m^2", "10^-2", "x ^ 2", "x^**2**", "사과^2", "5<sup>2</sup>", "H<sub>2</sub>"),
         *("사과<sup>1</sup>", "10<sup>-2</sup>", "x<SUP>2</SUP>", "사과<sup><b>1</b></sup>"),
+        '사과<sup title="주석">1</sup>',
         *('사과<sup class="n">1</sup>', "사과<sup id='" + "a" * 200 + "'>1</sup>", "x＾2"),
         *("3\u22121", "3×4", "2024.12.24", "1_000", "1--2", "(2)3"),
         # 끝 묶음이 두 자리 이상인 버전 번호는 읽는 법이 갈리고, 날짜의 꼴이면 날짜일 수 있다
@@ -645,6 +646,20 @@ def test_number_after_an_unknown_entity_is_not_read(word: str) -> None:
 )
 def test_number_after_a_semicolon_that_is_not_an_entity(word: str, same: str) -> None:
     assert judge(word) == judge(same) != UNKNOWN
+
+
+@pytest.mark.parametrize("tag", ['<a title="사과">', "<a href='/물' title='책'>", "<!-- 사과 -->"])
+@pytest.mark.parametrize(
+    "form",
+    ["MP{}3", "2024. 12. {}24.", "A{}5</a>m", "${}10", "사과{}3", "사과 MP {}3", "{}3", "10{} km"],
+)
+def test_hangul_in_a_tag_before_a_number_is_not_read(form: str, tag: str) -> None:
+    assert judge(form.replace("{}", tag)) == judge(form.replace("{}", "<a>"))
+
+
+def test_greater_than_sign_after_a_tag_is_not_the_end_of_a_tag() -> None:
+    assert judge("<b>MP</b> 사과 > 3") == judge("사과 > 3") == certain("삼")
+    assert judge("<b>2</b> x > 3") == judge("x > 3") == estimated("삼", Source.ALNUM)
 
 
 def test_josa_after_a_unit() -> None:
