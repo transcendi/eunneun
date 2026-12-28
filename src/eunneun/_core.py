@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from ._dictionary import ReadingTable, letter_at, verdict_from
 from ._errors import UnknownWordError, WordTypeError, shorten
 from ._josa import BOTH_STYLES, Josa, JosaForms, irregular_subject, resolve_josa
@@ -11,8 +13,6 @@ from ._types import BATCHIMS, UNKNOWN, UNREADABLE, Grade, Judgment, Source, Verd
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from .typing import (
         BothStyle,
         JosaNotation,
@@ -61,6 +61,10 @@ class Eunneun:
             )
         if both_style not in BOTH_STYLES:
             raise ValueError(f"both_style은 {BOTH_STYLES} 중 하나여야 한다: {shorten(both_style)}")
+        if readings is not None and not _is_mapping(readings):
+            raise TypeError(
+                f"readings는 낱말 → 발음 매핑이거나 None이어야 한다: {shorten(readings)}"
+            )
         if resolver is not None and not callable(resolver):
             raise TypeError(f"resolver는 콜백이거나 None이어야 한다: {shorten(resolver)}")
         self._estimate = estimate
@@ -225,6 +229,10 @@ class Eunneun:
             word,
             josa.notation,
         )
+
+
+def _is_mapping(value: object) -> bool:
+    return isinstance(value, Mapping)
 
 
 def _checked_form(form: object) -> str:

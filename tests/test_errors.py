@@ -283,6 +283,7 @@ for expected, call in [
     (ValueError, lambda: Eunneun(on_unknown="x")),
     (ValueError, lambda: Eunneun(both_style="x")),
     (TypeError, lambda: Eunneun(resolver="x")),
+    (TypeError, lambda: Eunneun(readings=[("x", "엑스")])),
 ]:
     try:
         result = call()

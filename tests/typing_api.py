@@ -139,6 +139,7 @@ assert_type(ko.judge("책"), Judgment)
 assert_type(ko.format("{:은}", "책"), str)
 only_strings: dict[str, str] = {"google": "구글"}
 Eunneun(readings=only_strings, resolver=only_strings.get, on_unknown="raise")
+Eunneun(readings=[("google", "구글")])  # type: ignore[arg-type]
 Eunneun(on_unknown="ignore")  # type: ignore[arg-type]
 Eunneun(both_style="을(를)")  # type: ignore[arg-type]
 Eunneun(False)  # type: ignore[call-arg]

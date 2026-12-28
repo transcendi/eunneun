@@ -2,7 +2,9 @@
 
 import copy
 import pickle
-from typing import get_args
+from collections import ChainMap, OrderedDict
+from types import MappingProxyType
+from typing import Any, get_args
 
 import pytest
 
@@ -148,6 +150,29 @@ def test_option_values_match_the_types() -> None:
     # 임포트할 때 typing을 부르지 않으려고 실행할 때 쓰는 목록과 타입을 따로 적는다
     assert get_args(UnknownAction) == _UNKNOWN_ACTIONS
     assert get_args(BothStyle) == BOTH_STYLES
+
+
+@pytest.mark.parametrize(
+    "readings",
+    [[("a", "에이")], (("a", "에이"),), "구글", {"구글"}, 3, [], (), "", 0, False],
+    ids=repr,
+)
+def test_readings_must_be_a_mapping(readings: Any) -> None:
+    # 비어 있어도 매핑이 아니면 오류다
+    with pytest.raises(TypeError, match="readings는 낱말 → 발음 매핑이거나 None"):
+        Eunneun(readings=readings)
+
+
+def test_any_mapping_can_be_readings() -> None:
+    for readings in (
+        MappingProxyType({"東京": "도쿄"}),
+        ChainMap({"東京": "도쿄"}, {"a": "에이"}),
+        OrderedDict({"東京": "도쿄"}),
+    ):
+        assert Eunneun(readings=readings).attach("東京", "은/는") == "東京는"
+    empty: dict[str, str] = {}
+    for nothing in (None, empty, MappingProxyType(empty)):
+        assert Eunneun(readings=nothing).attach("東京", "은/는") == "東京은(는)"
 
 
 def test_resolver_must_be_callable() -> None:
