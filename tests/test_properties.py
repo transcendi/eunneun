@@ -3,13 +3,14 @@
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
+from unicodedata import normalize
 
 import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from eunneun import Eunneun, Final, Grade, Judgment, Source, judge
-from eunneun._josa import INVARIANT_FORMS, WITHOUT_FINAL_FORMS
+from eunneun import Batchim, Eunneun, Grade, Judgment, Source, TemplateError, judge
+from eunneun._josa import INVARIANT_FORMS, WITHOUT_BATCHIM_FORMS
 from eunneun._lexicon import read_entries
 
 # 한글과 자모, 영문, 숫자, 기호가 충분히 섞이도록 임의의 문자와 함께 뽑는다
@@ -24,14 +25,14 @@ CHARACTERS = st.one_of(
 WORDS = st.text(CHARACTERS, max_size=12)
 JOSA = st.sampled_from(
     ["은/는", "이/가", "을/를", "과/와", "아/야", "으로/로", "이에요/예요", "은커녕/는커녕", "론"]
-    + [f"{a}/{b}" for b, a in WITHOUT_FINAL_FORMS.items()]
+    + [f"{a}/{b}" for b, a in WITHOUT_BATCHIM_FORMS.items()]
 )
 INSTANCES = {
     "default": Eunneun(),
     "no_estimate": Eunneun(estimate=False),
     "regular": Eunneun(irregular=False),
     "slash": Eunneun(both_style="은/는"),
-    "with_final": Eunneun(on_unknown="with_final"),
+    "with_batchim": Eunneun(on_unknown="with_batchim"),
     "readings": Eunneun(readings={"a": "에이", "Z": "제트", "3": "셋"}),
     "resolver": Eunneun(resolver=lambda chunk: "답" if chunk.isascii() else None),
     "no_estimate_resolver": Eunneun(estimate=False, resolver=lambda chunk: "답"),
@@ -71,7 +72,7 @@ def test_invariant_josa_is_always_attached_as_is(ko: Eunneun, word: str, josa: s
 def test_judgment_is_consistent(ko: Eunneun, word: str) -> None:
     judgment = ko.judge(word)
     assert ko.judge(word) == judgment
-    unknown = judgment.final is Final.UNKNOWN
+    unknown = judgment.batchim is Batchim.UNKNOWN
     assert unknown == (judgment.grade is Grade.UNKNOWN) == (judgment.source is Source.UNREADABLE)
     if judgment.grade is Grade.ESTIMATED:
         # judge는 추정한 것을 그대로 알려 주고, 추정을 끈 인스턴스는 붙일 때 모름으로 다룬다
@@ -85,10 +86,10 @@ def test_judgment_is_consistent(ko: Eunneun, word: str) -> None:
 def test_form_follows_the_judgment(word: str, josa: str) -> None:
     ko = INSTANCES["default"]
     judgment = ko.judge(word)
-    if judgment.final is Final.UNKNOWN:
+    if judgment.batchim is Batchim.UNKNOWN:
         assert ko.pick(word, josa) == ko.pick("", josa)
     else:
-        assert ko.pick(word, josa) == ko.pick("", josa, reading=judgment.final)
+        assert ko.pick(word, josa) == ko.pick("", josa, reading=judgment.batchim)
 
 
 @no_deadline
@@ -99,7 +100,7 @@ def test_only_the_end_of_the_word_matters(prefix: str, word: str) -> None:
     # 글자나 숫자로 끝나면 건너뛸 것이 없다. 한글과 공백 앞에는 무엇이 와도 끝소리가 같다
     ko = INSTANCES["readings"]
     alone, after = ko.judge(word), ko.judge(f"{prefix}가 {word}")
-    assert (after.final, after.grade, after.source) == (alone.final, alone.grade, alone.source)
+    assert (after.batchim, after.grade, after.source) == (alone.batchim, alone.grade, alone.source)
 
 
 # 확실하게 읽는 앞말. 한글로 끝나거나 숫자다
@@ -107,7 +108,10 @@ SYLLABLES = st.characters(min_codepoint=0xAC00, max_codepoint=0xD7A3)
 READABLE = st.one_of(
     st.tuples(WORDS, SYLLABLES).map("".join),
     st.integers().map(str),
-    st.decimals(allow_nan=False, allow_infinity=False, places=2).map(str),
+    # 연.월일 수 있는 꼴(2024.12)은 읽지 않는다
+    st.decimals(allow_nan=False, allow_infinity=False, places=2)
+    .filter(lambda number: not 1900 <= abs(number) < 2100)
+    .map(str),
 )
 WRAPPERS = st.sampled_from(
     [
@@ -137,7 +141,7 @@ def test_wrapping_does_not_change_the_judgment(word: str, wrappers: list[str]) -
     for wrapper in wrappers:
         wrapped = wrapper.replace("{}", wrapped)
     after = judge(wrapped)
-    assert (after.final, after.grade, after.source) == (alone.final, alone.grade, alone.source)
+    assert (after.batchim, after.grade, after.source) == (alone.batchim, alone.grade, alone.source)
 
 
 @no_deadline
@@ -152,12 +156,12 @@ def test_whole_word_in_brackets_is_read_inside(word: str) -> None:
         f"[{word}](https://a.example)",
         f"([{word}])",
     ):
-        assert judge(wrapped).final is judge(word).final
+        assert judge(wrapped).batchim is judge(word).batchim
 
 
 @no_deadline
-@given(word=WORDS, reading=st.sampled_from([Final.NONE, Final.RIEUL, Final.OTHER]))
-def test_given_reading_always_wins(word: str, reading: Final) -> None:
+@given(word=WORDS, reading=st.sampled_from([Batchim.NONE, Batchim.RIEUL, Batchim.OTHER]))
+def test_given_reading_always_wins(word: str, reading: Batchim) -> None:
     for ko in INSTANCES.values():
         judgment = ko.judge(word, reading=reading)
         irregular = ko.judge(word).irregular
@@ -172,7 +176,9 @@ def test_any_notation_is_either_understood_or_a_notation_error(josa: str) -> Non
     from eunneun import JosaNotationError
 
     try:
-        forms = {INSTANCES["default"].pick("", josa, reading=x) for x in (Final.NONE, Final.OTHER)}
+        forms = {
+            INSTANCES["default"].pick("", josa, reading=x) for x in (Batchim.NONE, Batchim.OTHER)
+        }
     except JosaNotationError as error:
         assert error.josa == josa
     else:
@@ -199,7 +205,7 @@ ENGLISH_DIGITS = ["제로", "원", "투", "스리", "포", "파이브", "식스"
 @example(token="GET")
 def test_english_token_is_estimated_unless_it_is_in_the_lexicon(token: str) -> None:
     judgment = judge(token)
-    assert judgment.final is not Final.UNKNOWN
+    assert judgment.batchim is not Batchim.UNKNOWN
     unknown_topic = INSTANCES["no_estimate"].pick("", "은/는")
     if token in LEXICON or token.lower() in LEXICON:
         assert (judgment.grade, judgment.source) == (Grade.CERTAIN, Source.DICTIONARY)
@@ -218,7 +224,7 @@ def test_case_of_the_first_letter_does_not_matter_for_a_word(token: str) -> None
     lower = token.lower()
     if {lower, lower.capitalize()} & LEXICON:
         return
-    assert judge(lower).final is judge(lower.capitalize()).final
+    assert judge(lower).batchim is judge(lower.capitalize()).batchim
 
 
 @no_deadline
@@ -232,15 +238,35 @@ def test_number_after_letters_is_never_certain(token: str, number: int, separato
     judgment = judge(f"{token}{separator}{number}")
     assert (judgment.grade, judgment.source) == (Grade.ESTIMATED, Source.ALNUM)
     if number < 10:
-        assert judgment.final is judge(ENGLISH_DIGITS[number]).final
+        assert judgment.batchim is judge(ENGLISH_DIGITS[number]).batchim
     else:
-        assert judgment.final is judge(number).final
+        assert judgment.batchim is judge(number).batchim
+
+
+INLINE = st.sampled_from(
+    ["{}", "<b>{}</b>", "**{}**", "'{}'", "“{}”", "`{}`", '<span class="x">{}</span>', "~~{}~~"]
+)
+
+
+@no_deadline
+@given(
+    token=TOKENS,
+    number=st.integers(0, 10**7).map(str),
+    separator=st.sampled_from(["", " ", "  ", "-", " - ", ".", "/", "! ", ", ", ": "]),
+    around_token=INLINE,
+    around_number=INLINE,
+)
+def test_marking_up_the_parts_does_not_change_a_number_after_letters(
+    token: str, number: str, separator: str, around_token: str, around_number: str
+) -> None:
+    written = around_token.replace("{}", token) + separator + around_number.replace("{}", number)
+    assert judge(written) == judge(token + separator + number)
 
 
 @no_deadline
 @given(token=TOKENS, syllable=SYLLABLES)
 def test_hangul_after_english_decides(token: str, syllable: str) -> None:
-    expected = Judgment(judge("가" + syllable).final, Grade.CERTAIN, Source.HANGUL)
+    expected = Judgment(judge("가" + syllable).batchim, Grade.CERTAIN, Source.HANGUL)
     assert judge(token + syllable) == judge(f"{token} {syllable}") == expected
 
 
@@ -259,6 +285,25 @@ def test_wrapping_does_not_change_the_reading_of_english(word: str, wrappers: li
     for wrapper in wrappers:
         wrapped = wrapper.replace("{}", wrapped)
     assert judge(wrapped) == alone
+
+
+ENTITIES = {
+    **{"&quot;": '"', "&#39;": "'", "&#x27;": "'", "&ldquo;": "“", "&#8221;": "”"},
+    **{"&nbsp;": "\u00a0", "&#160;": "\u00a0", "&hellip;": "…", "&#127822;": "🍎"},
+}
+PIECES = st.sampled_from(
+    (
+        *("책", "Google", "3", "27", "km", "[도서]", "(책)", "<b>", "</b>", " ", "2024.", "12."),
+        *("MP", "^", "/", ":", "~", "-", "$", "<Big Fish>", "<a@b.com>"),
+    )
+)
+
+
+@no_deadline
+@given(pieces=st.lists(st.one_of(PIECES, st.sampled_from(list(ENTITIES))), max_size=6))
+def test_silent_entity_is_read_like_its_character(pieces: list[str]) -> None:
+    written = "".join(ENTITIES.get(piece, piece) for piece in pieces)
+    assert judge("".join(pieces)) == judge(written)
 
 
 @no_deadline
@@ -296,11 +341,13 @@ def test_format_gives_the_same_result_as_attach(
 @everywhere
 @no_deadline
 @given(values=st.lists(WORDS, min_size=1, max_size=4), josa=JOSA)
+@example(values=["\u110c\u1165"], josa="이/가")
 def test_josa_follows_the_text_assembled_so_far(ko: Eunneun, values: list[str], josa: str) -> None:
     text = "".join(values)
     template = "{}" * len(values)
     assert ko.format(template + "{~:" + josa + "}", *values) == text + ko.pick(text, josa)
-    if values[-1] not in IRREGULAR or josa != "이/가":
+    # 대명사 불규칙은 조합형(NFD)으로 적은 값에도 적용한다
+    if normalize("NFC", values[-1]) not in IRREGULAR or josa != "이/가":
         template = "{}" * (len(values) - 1) + "{:" + josa + "}"
         assert ko.format(template, *values) == text + ko.pick(text, josa)
 
@@ -322,26 +369,53 @@ FIELDS = st.builds(
         st.sampled_from(["", "", "0", "1", "9", "x", "missing", " "]),
         st.sampled_from(["", "", "", ".real", ".missing", "[0]", "[k]", "[", ".", "[]"]),
         st.sampled_from(["", "", "", "!r", "!s", "!a", "!z", "!"]),
-        st.sampled_from(["", ":", ":>5", ":,", ":,.2f", ":가>3", ":x", ":{}", ":>{0}", ":{x:{0}}"]),
+        st.sampled_from(
+            [
+                "",
+                ":",
+                ":>5",
+                ":,",
+                ":,.2f",
+                ":가>3",
+                ":x",
+                ":{}",
+                ":>{0}",
+                ":{x:{0}}",
+                ":,은",
+                ": 은",
+            ]
+        ),
         st.sampled_from(["}", "}", "}", "}}", ""]),
     ),
 )
 TEMPLATES = st.lists(st.one_of(FIELDS, FIELDS, st.sampled_from(["책", " ", "은"])), max_size=4)
+SPEC_ERROR = "포맷 스펙으로 값을 포맷할 수 없다: "
 VALUES = st.sampled_from([0, 3, 12345, 2.5, "책", "가나", True, None, ["a"], {"k": "v"}, "}", ">4"])
 
 
 @settings(deadline=None, max_examples=500)
 @given(pieces=TEMPLATES, args=st.lists(VALUES, max_size=3), x=VALUES)
 @example(pieces=["{.real}", "{[0]}"], args=[3, "책"], x=None)
+@example(pieces=["{0:가>3", "책", "{0}", "}"], args=[3], x=None)
+@example(pieces=["{0:,은}"], args=["책"], x=None)
 def test_template_without_josa_behaves_like_str_format(
     pieces: list[str], args: list[object], x: object
 ) -> None:
     template = "".join(pieces)
 
-    def outcome(function: Callable[..., str]) -> object:
+    def outcome(function: Callable[..., str]) -> str | tuple[type[Exception], str]:
         try:
             return function(template, *args, x=x)
         except Exception as error:
             return type(error), str(error)
 
-    assert outcome(INSTANCES["default"].format) == outcome(str.format)
+    ours, standard = outcome(INSTANCES["default"].format), outcome(str.format)
+    if isinstance(ours, tuple) and ours[0] is TemplateError:
+        # 한글이 든 스펙으로 포맷하지 못했을 때만 다르다. 원래 오류의 메시지는 그대로 들어 있다
+        assert isinstance(standard, tuple) and standard[0] is ValueError
+        field, _, rest = ours[1].removeprefix(SPEC_ERROR).partition(f" ({standard[1]}). ")
+        assert rest
+        spec = field.partition(":")[2]
+        assert any("가" <= char <= "힣" for char in spec)
+    else:
+        assert ours == standard

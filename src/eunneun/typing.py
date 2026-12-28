@@ -1,16 +1,31 @@
-"""타입 검사기와 편집기만 읽는 타입. 임포트 시간 때문에 실행할 때는 불러오지 않는다."""
+"""타입 힌트에 쓰는 이름. `from eunneun.typing import Resolver`처럼 직접 불러온다.
+
+임포트 시간 때문에 `import eunneun`은 이 모듈을 불러오지 않는다.
+"""
 
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
 from typing import Literal, TypeAlias
 
-from ._types import Final, Judgment
+from ._josa import JosaForms
+from ._types import Batchim, Judgment
+
+__all__ = [
+    "BothStyle",
+    "CommonJosa",
+    "JosaNotation",
+    "Reading",
+    "Resolver",
+    "UnknownAction",
+    "UnknownCallback",
+    "Word",
+]
 
 Word: TypeAlias = str | int | float | Decimal | Fraction
-"""앞말. bool은 정적으로는 막지 못하고 실행할 때 `ForewordTypeError`다."""
+"""앞말. bool은 정적으로는 막지 못하고 실행할 때 `WordTypeError`다."""
 
-Reading: TypeAlias = str | Final
+Reading: TypeAlias = str | Batchim
 """한글로 끝나는 발음이나 끝소리."""
 
 CommonJosa: TypeAlias = Literal[
@@ -54,14 +69,19 @@ CommonJosa: TypeAlias = Literal[
     "이여/여",
     "이시여/시여",
 ]
-"""편집기 자동 완성에 띄울 표기. 이 밖의 표기도 `str`로 받는다."""
+"""편집기 자동 완성에 띄울, 자주 쓰는 표기. 늘어날 수 있다. 이 밖의 표기도 `str`로 받는다."""
+
+JosaNotation: TypeAlias = CommonJosa | str | tuple[str, str]
+"""조사 표기. 문자열이나 (받침형, 무받침형) 튜플이다."""
 
 BothStyle: TypeAlias = Literal["은(는)", "(은)는", "는(은)", "(는)은", "은/는"]
+"""두 형태를 함께 적는 형식."""
 
-UnknownAction: TypeAlias = Literal["both", "with_final", "without_final", "raise"]
+UnknownAction: TypeAlias = Literal["both", "with_batchim", "without_batchim", "raise"]
+"""앞말을 읽지 못했을 때의 동작. 콜백은 `UnknownCallback`이다."""
 
-UnknownCallback: TypeAlias = Callable[[str, tuple[str, str, str], Judgment], str]
-"""(앞말, (받침 뒤, 받침 없는 말 뒤, ㄹ 뒤), 판정) → 붙일 문자열."""
+UnknownCallback: TypeAlias = Callable[[str, JosaForms, Judgment], str]
+"""(앞말, 조사의 형태, 판정) → 붙일 문자열."""
 
 Resolver: TypeAlias = Callable[[str], Reading | None]
 """끝 덩어리 → 발음. 모르면 None."""

@@ -21,7 +21,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from eunneun import Final, judge
+from eunneun import Batchim, judge
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = ROOT / ".local" / "kornorms"
@@ -32,17 +32,17 @@ PASS_RATE = 97.0
 
 # 끝소리 → 은/는, 이/가, 을/를, 과/와, 으로/로에서 고르는 형태
 _FORMS = {
-    Final.NONE: ("는", "가", "를", "와", "로"),
-    Final.RIEUL: ("은", "이", "을", "과", "로"),
-    Final.OTHER: ("은", "이", "을", "과", "으로"),
+    Batchim.NONE: ("는", "가", "를", "와", "로"),
+    Batchim.RIEUL: ("은", "이", "을", "과", "로"),
+    Batchim.OTHER: ("은", "이", "을", "과", "으로"),
 }
 
 Item = dict[str, Any]
 
 
-def _final_of(reading: str) -> Final:
+def _batchim_of(reading: str) -> Batchim:
     index = (ord(reading[-1]) - 0xAC00) % 28
-    return Final.NONE if index == 0 else Final.RIEUL if index == 8 else Final.OTHER
+    return Batchim.NONE if index == 0 else Batchim.RIEUL if index == 8 else Batchim.OTHER
 
 
 def verdict(kind: str, item: Item) -> str:
@@ -50,13 +50,13 @@ def verdict(kind: str, item: Item) -> str:
     word, reading = item["word"], item["reading"]
     if kind == "place" and reading.endswith("섬") and not word.lower().endswith("m"):
         reading = reading[:-1]
-    final = judge(word).final
-    if final is Final.UNKNOWN:
+    batchim = judge(word).batchim
+    if batchim is Batchim.UNKNOWN:
         return "고르지 않음"
-    accepted = [_FORMS[_final_of(reading)]]
+    accepted = [_FORMS[_batchim_of(reading)]]
     if item["alt"]:
-        accepted.append(_FORMS[_final_of(item["alt"])])
-    chosen = _FORMS[final]
+        accepted.append(_FORMS[_batchim_of(item["alt"])])
+    chosen = _FORMS[batchim]
     right = all(form in [forms[i] for forms in accepted] for i, form in enumerate(chosen))
     return "맞음" if right else "틀림"
 

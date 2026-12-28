@@ -5,11 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "eunneun"
 version = "0.1.0.dev0"
-description = "앞말에 맞는 한글 조사(은/는, 이/가, 을/를)를 고르는 라이브러리"
+description = "앞말에 맞는 한글 조사(은/는, 이/가, 을/를)를 고르는 라이브러리. Korean particle (josa) selection"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE.md"]
+authors = [{ name = "Jeong Hasang" }]
 dependencies = []
 keywords = ["korean", "hangul", "josa", "particle", "postposition", "i18n", "한국어", "한글", "조사"]
 classifiers = [
@@ -24,7 +25,10 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Free Threading :: 2 - Beta",
     "Topic :: Software Development :: Internationalization",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: Localization",
     "Topic :: Text Processing :: Linguistic",
     "Typing :: Typed",
@@ -32,13 +36,14 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/transcendi/eunneun"
+Documentation = "https://github.com/transcendi/eunneun/tree/main/docs"
 Source = "https://github.com/transcendi/eunneun"
 Changelog = "https://github.com/transcendi/eunneun/blob/main/CHANGELOG.md"
 Issues = "https://github.com/transcendi/eunneun/issues"
 
 [tool.hatch.build.targets.sdist]
 # 저장소 맨 위에 있는 커밋하지 않은 파일이 들어가지 않게 넣을 것만 적는다. 적은 폴더 안의 커밋하지
-# 않은 파일은 .gitignore에 없으면 들어간다. 배포본은 새로 받은 저장소에서 CI가 만든다
+# 않은 파일은 .gitignore에 없으면 들어가고, tools/check_dist.py가 찾아 실패한다
 only-include = [
     "src",
     "tests",
@@ -88,4 +93,11 @@ dev = [
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
+]
+# 배포본을 짓는 도구. 버전과 해시를 uv.lock에 고정하려고 둔다. 쓰는 방법은 docs/release.md에 있다
+build = ["hatchling>=1.27"]
+# 워크플로 린트. zizmor는 Python 3.11 이상만 지원한다
+workflows = [
+    "actionlint-py>=1.7.12.25",
+    "zizmor>=1.33.1; python_version >= '3.11'",
 ]

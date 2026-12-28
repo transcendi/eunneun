@@ -7,16 +7,19 @@ from typing import get_args
 
 import pytest
 
-from eunneun import Eunneun, Final, JosaNotationError, _josa, attach, pick
+from eunneun import Batchim, Eunneun, JosaNotationError, attach, pick
 from eunneun._josa import (
     AMBIGUOUS_FORMS,
     BOTH_STYLES,
     INVARIANT_FORMS,
     MAX_NOTATION,
-    WITHOUT_FINAL_FORMS,
+    SINGLE_FORMS,
+    WITHOUT_BATCHIM_FORMS,
+    _parse,  # pyright: ignore[reportPrivateUsage]
+    _parse_tuple,  # pyright: ignore[reportPrivateUsage]
     resolve_josa,
 )
-from eunneun._typing import CommonJosa
+from eunneun.typing import CommonJosa
 
 CASES = json.loads(
     (Path(__file__).parent.parent / "vectors" / "v2" / "cases.json").read_text(encoding="utf-8")
@@ -43,9 +46,9 @@ ONLY_AS_PAIRS = ("이가", "이는")
 def forms(josa: str | tuple[str, str]) -> tuple[str, str, str]:
     """(받침 뒤, 받침 없는 말 뒤, ㄹ 뒤)."""
     return (
-        pick("", josa, reading=Final.OTHER),
-        pick("", josa, reading=Final.NONE),
-        pick("", josa, reading=Final.RIEUL),
+        pick("", josa, reading=Batchim.OTHER),
+        pick("", josa, reading=Batchim.NONE),
+        pick("", josa, reading=Batchim.RIEUL),
     )
 
 
@@ -54,11 +57,11 @@ def forms(josa: str | tuple[str, str]) -> tuple[str, str, str]:
 
 @pytest.mark.parametrize("pair", PAIRS, ids="/".join)
 def test_pair_grid(pair: tuple[str, str, str]) -> None:
-    with_final, without_final, after_rieul = pair
-    josa = f"{with_final}/{without_final}"
+    with_batchim, without_batchim, after_rieul = pair
+    josa = f"{with_batchim}/{without_batchim}"
     assert forms(josa) == pair
-    assert attach("책", josa) == "책" + with_final
-    assert attach("사과", josa) == "사과" + without_final
+    assert attach("책", josa) == "책" + with_batchim
+    assert attach("사과", josa) == "사과" + without_batchim
     assert attach("물", josa) == "물" + after_rieul
     for unreadable in ("東京", "{name}", "", "🍎"):
         both = attach(unreadable, josa).removeprefix(unreadable)
@@ -67,7 +70,7 @@ def test_pair_grid(pair: tuple[str, str, str]) -> None:
 
 
 @pytest.mark.parametrize("josa", INVARIANT_FORMS)
-@pytest.mark.parametrize("action", ["both", "with_final", "without_final", "raise"])
+@pytest.mark.parametrize("action", ["both", "with_batchim", "without_batchim", "raise"])
 def test_invariant_grid(josa: str, action: str) -> None:
     ko = Eunneun(on_unknown=action)  # type: ignore[arg-type]
     for word in ("사과", "책", "물", "Google", "2024", "", " ", "🍎", "大韓民國"):
@@ -142,7 +145,7 @@ def test_error_keeps_the_notation_as_given() -> None:
 
 
 @pytest.mark.parametrize("pair", PAIRS, ids="/".join)
-def test_with_final_form_alone(pair: tuple[str, str, str]) -> None:
+def test_with_batchim_form_alone(pair: tuple[str, str, str]) -> None:
     if pair[0] in ONLY_AS_PAIRS:
         with pytest.raises(JosaNotationError):
             resolve_josa(pair[0])
@@ -150,10 +153,10 @@ def test_with_final_form_alone(pair: tuple[str, str, str]) -> None:
         assert forms(pair[0]) == pair
 
 
-@pytest.mark.parametrize("without_final", WITHOUT_FINAL_FORMS)
-def test_without_final_form_alone(without_final: str) -> None:
-    with_final = WITHOUT_FINAL_FORMS[without_final]
-    assert forms(without_final) == (with_final, without_final, with_final)
+@pytest.mark.parametrize("without_batchim", WITHOUT_BATCHIM_FORMS)
+def test_without_batchim_form_alone(without_batchim: str) -> None:
+    with_batchim = WITHOUT_BATCHIM_FORMS[without_batchim]
+    assert forms(without_batchim) == (with_batchim, without_batchim, with_batchim)
 
 
 @pytest.mark.parametrize(
@@ -226,7 +229,7 @@ def test_one_form(form: str, expected: tuple[str, str, str]) -> None:
     assert forms(form) == expected
 
 
-def test_joined_josa_after_each_final() -> None:
+def test_joined_josa_after_each_batchim() -> None:
     expected = {
         "로든": "책으로든 사과로든 물로든",
         "로든지": "책으로든지 사과로든지 물로든지",
@@ -403,7 +406,7 @@ def test_unknown_notation(josa: object) -> None:
     for word in ("사과", "Google", ""):
         for function in (pick, attach):
             with pytest.raises(JosaNotationError) as caught:
-                function(word, josa)  # type: ignore[call-overload]
+                function(word, josa)  # type: ignore[arg-type]
             assert caught.value.josa == josa
 
 
@@ -454,9 +457,18 @@ def test_message_works_for_functions_and_templates() -> None:
 
 
 def test_built_in_lists_do_not_overlap() -> None:
-    lists = (INVARIANT_FORMS, tuple(WITHOUT_FINAL_FORMS), tuple(AMBIGUOUS_FORMS))
+    lists = (INVARIANT_FORMS, tuple(WITHOUT_BATCHIM_FORMS), tuple(AMBIGUOUS_FORMS))
     everything = [form for forms_ in lists for form in forms_]
     assert len(everything) == len(set(everything))
+
+
+def test_a_single_form_belongs_to_one_pair() -> None:
+    pairs: dict[str, tuple[str, str]] = {}
+    for form, pair in SINGLE_FORMS:
+        assert pairs.setdefault(form, pair) == pair, form
+        assert form in pair
+    # 두 쌍에 걸치는 형태는 받지 않고 어느 쌍인지 적게 한다
+    assert not pairs.keys() & AMBIGUOUS_FORMS.keys()
 
 
 def test_built_in_lists_cover_the_vectors() -> None:
@@ -478,7 +490,7 @@ def test_built_in_lists_cover_the_vectors() -> None:
     without_forms = {without for _, without, _ in COVERAGE}
     # 벡터에는 없지만 흔해서 목록에 둔 것
     without_forms |= {"거나", "라며", "라고는"}
-    assert without_forms == by_rule | set(WITHOUT_FINAL_FORMS) | set(AMBIGUOUS_FORMS)
+    assert without_forms == by_rule | set(WITHOUT_BATCHIM_FORMS) | set(AMBIGUOUS_FORMS)
 
 
 def test_completion_list_is_every_josa_in_the_vectors() -> None:
@@ -487,7 +499,7 @@ def test_completion_list_is_every_josa_in_the_vectors() -> None:
     assert sorted(listed) == sorted(f"{a}/{b}" for a, b, _ in COVERAGE)
     for notation in listed:
         josa = resolve_josa(notation)
-        assert f"{josa.with_final}/{josa.without_final}" == notation
+        assert f"{josa.with_batchim}/{josa.without_batchim}" == notation
 
 
 # ── 병기 표기 ───────────────────────────────────────────────────────────────
@@ -515,9 +527,88 @@ def test_both_forms(josa: str, expected: tuple[str, ...]) -> None:
     assert tuple(resolve_josa(josa).both[style] for style in BOTH_STYLES) == expected
 
 
+# ── 튜플의 순서 ─────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("pair", PAIRS, ids="/".join)
+def test_reversed_tuple_is_an_error(pair: tuple[str, str, str]) -> None:
+    with_batchim, without_batchim, _ = pair
+    right, reversed_ = (with_batchim, without_batchim), (without_batchim, with_batchim)
+    assert forms(right) == pair
+    for word in ("책", "사과", "東京"):
+        for function in (pick, attach):
+            with pytest.raises(JosaNotationError) as caught:
+                function(word, reversed_)
+            assert caught.value.josa == reversed_
+            assert repr(reversed_) in str(caught.value)
+            assert repr(right) in str(caught.value)
+    # 문자열은 순서와 상관없이 받는다
+    assert attach("책", "/".join(reversed_)) == attach("책", right)
+
+
+@pytest.mark.parametrize(
+    ("josa", "instead"),
+    [
+        (("에요", "이에요"), "이에요/예요"),
+        (("예요", "이예요"), "이에요/예요"),
+        (("에용", "이에용"), "이에용/예용"),
+        (("예용", "이예용"), "이에용/예용"),
+        (("에여", "이에여"), "이에여/예여"),
+        (("어서", "이어서"), "이어서/여서"),
+        (("여서", "이여서"), "이어서/여서"),
+        (("어도", "이어도"), "이어도/여도"),
+        (("여도", "이여도"), "이어도/여도"),
+        (("어요", "이어요"), "이어요/여요"),
+        (("여요", "이여요"), "이어요/여요"),
+        (("었다", "이었다"), "이었다/였다"),
+        (("였다", "이였다"), "이었다/였다"),
+        (("었고", "이었고"), "이었고/였고"),
+        (("였고", "이였고"), "이었고/였고"),
+        (("었어요", "이었어요"), "이었어요/였어요"),
+        (("였어요", "이였어요"), "이었어요/였어요"),
+        (("입니다", "이입니다"), "입니다"),
+    ],
+)
+def test_reversed_tuple_of_a_misspelled_copula(josa: tuple[str, str], instead: str) -> None:
+    # 순서만 바꾸면 `사과에요`가 된다. 문자열로 적었을 때와 같은 표기를 알려 준다
+    with pytest.raises(JosaNotationError, match=f"대신 이렇게 적는다: '{instead}'$") as caught:
+        attach("사과", josa)
+    assert caught.value.josa == josa
+    # 안내한 대로 적으면 된다. 마지막 조각이 무받침형이다
+    assert attach("사과", instead) == "사과" + instead.rpartition("/")[2]
+
+
+def test_reversed_tuple_in_nfd_is_an_error() -> None:
+    josa = (unicodedata.normalize("NFD", "는"), unicodedata.normalize("NFD", "은"))
+    with pytest.raises(JosaNotationError, match="순서가 반대다") as caught:
+        attach("책", josa)
+    assert caught.value.josa == josa
+    assert attach("책", (josa[1], josa[0])) == "책은"
+
+
+@pytest.mark.parametrize(
+    ("josa", "after_batchim", "after_vowel"),
+    [
+        # 규칙이 방향을 모르는 쌍은 적은 순서를 따른다
+        (("관", "완"), "책관", "사과완"),
+        (("완", "관"), "책완", "사과관"),
+        # 형태가 하나뿐인 조사
+        (("토록", "토록"), "책토록", "사과토록"),
+        (("이", "이"), "책이", "사과이"),
+        # 문자열로는 맞춤법 때문에 막지만 순서는 맞다
+        (("이에요", "에요"), "책이에요", "사과에요"),
+        (("이였다", "였다"), "책이였다", "사과였다"),
+    ],
+)
+def test_tuple_in_the_written_order(
+    josa: tuple[str, str], after_batchim: str, after_vowel: str
+) -> None:
+    assert (attach("책", josa), attach("사과", josa)) == (after_batchim, after_vowel)
+
+
 def test_notation_cache_is_bounded() -> None:
     # 표기를 계속 바꿔 넘겨도 메모리가 늘지 않는다
-    for cache in (_josa._parse, _josa._parse_tuple):  # pyright: ignore[reportPrivateUsage]
+    for cache in (_parse, _parse_tuple):
         maxsize = cache.cache_info().maxsize
         assert maxsize is not None
         for i in range(maxsize + 10):

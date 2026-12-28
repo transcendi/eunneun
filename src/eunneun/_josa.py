@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+from collections import namedtuple
 from functools import lru_cache
 from unicodedata import normalize
 
-from ._errors import JosaNotationError
-from ._hangul import hangul_final
+from ._errors import JosaNotationError, describe, shorten_text
+from ._hangul import hangul_batchim
 from ._types import NONE, OTHER
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import NoReturn, TypeAlias, TypeGuard
+    from typing import NamedTuple, NoReturn, TypeAlias, TypeGuard
 
 # (받침형, 무받침형)
 Pair: TypeAlias = "tuple[str, str]"
@@ -70,7 +71,7 @@ _DROPPED_I_FORMS = (
 )
 
 # 무받침형 → 받침형
-WITHOUT_FINAL_FORMS = {
+WITHOUT_BATCHIM_FORMS = {
     **{form: "이" + form for form in _DROPPED_I_FORMS},
     "예요": "이에요",
     "였다": "이었다",
@@ -87,6 +88,30 @@ _CONTRACTED_FORMS = frozenset(
         *("이었던", "이었을", "이었음", "이었지", "이었죠", "이었네", "이었네요", "이었거나"),
     )
 )
+
+# 한 형태로 받는 조사와 그 쌍. 뒤에 다른 조사를 이어 적을 수 있는지는 아래 `_TAILS`가 정한다
+SINGLE_FORMS: tuple[tuple[str, Pair], ...] = (
+    *((form, (form, form)) for form in INVARIANT_FORMS),
+    *(
+        (form, pair)
+        for pair in (*_BASIC_PAIRS, ("으로", "로"), ("으론", "론"))
+        for form in pair
+        if form != "야"  # AMBIGUOUS_FORMS에 있다
+    ),
+    *(
+        (form, (with_batchim, without_batchim))
+        for without_batchim, with_batchim in WITHOUT_BATCHIM_FORMS.items()
+        for form in (with_batchim, without_batchim)
+    ),
+    *(
+        (form, (form, b + form[len(a) :]))
+        for a, b in _CONTRACTED_PAIRS
+        for form in _CONTRACTED_FORMS
+        if form.startswith(a)
+    ),
+    ("이야", ("이야", "야")),
+)
+_HEADS = dict(SINGLE_FORMS)
 
 # ── 이어 적은 조사(에서는, 로부터, 까지도) ──────────────────────────────────
 # 앞 조각마다 뒤에 올 수 있는 조각을 적는다. 조각마다 다시 이 표를 본다(에서 + 부터 + 는).
@@ -128,10 +153,10 @@ _TOPIC = (("은", "는"),)
 _ANY_PAIR = (
     *(("은", "는"), ("이", "가"), ("을", "를"), ("과", "와"), ("으로", "로")),
     *(
-        (with_final, without_final)
-        for without_final, with_final in WITHOUT_FINAL_FORMS.items()
+        (with_batchim, without_batchim)
+        for without_batchim, with_batchim in WITHOUT_BATCHIM_FORMS.items()
         # 여와 시여는 부르는 말에만 붙고, 나머지 셋은 앞말에 바로 붙는 꼴만 받는다
-        if without_final not in ("여", "시여", "거나", "라며", "라고는")
+        if without_batchim not in ("여", "시여", "거나", "라며", "라고는")
     ),
 )
 _AGREEING_TAILS: dict[str, tuple[Pair, ...]] = {
@@ -147,27 +172,58 @@ AMBIGUOUS_FORMS = {
 MISTAKEN_PREFIXES = ("에요", "에여", "에용")
 
 
+if TYPE_CHECKING:
+
+    class _Forms(NamedTuple):
+        """`JosaForms`의 필드."""
+
+        with_batchim: str
+        """받침 뒤에 오는 형태(`은`, `으로`)."""
+        without_batchim: str
+        """받침 없는 말 뒤에 오는 형태(`는`, `로`)."""
+        after_rieul: str
+        """ㄹ 받침 뒤에 오는 형태(`은`, `로`)."""
+        both: str
+        """두 형태를 함께 적은 표기(`은(는)`, `(으)로`). 인스턴스의 `both_style`을 따른다."""
+
+else:
+    # 임포트 시간 때문에 실행할 때는 typing.NamedTuple을 쓰지 않는다
+    _Forms = namedtuple("_Forms", ("with_batchim", "without_batchim", "after_rieul", "both"))
+
+
+class JosaForms(_Forms):
+    """조사의 형태. `on_unknown` 콜백이 두 번째 인자로 받는다.
+
+    - `with_batchim`: 받침 뒤에 오는 형태(`은`, `으로`)
+    - `without_batchim`: 받침 없는 말 뒤에 오는 형태(`는`, `로`)
+    - `after_rieul`: ㄹ 받침 뒤에 오는 형태(`은`, `로`)
+    - `both`: 두 형태를 함께 적은 표기(`은(는)`, `(으)로`). 인스턴스의 `both_style`을 따른다
+    """
+
+    __slots__ = ()
+
+
 class Josa:
     """조사 하나. 형태 셋과 병기 표기를 들고 있다. 만든 뒤에 바꾸지 않는다."""
 
     __slots__ = ("both", "forms", "invariant", "is_subject", "notation")
 
-    def __init__(self, notation: object, with_final: str, without_final: str) -> None:
+    def __init__(self, notation: object, with_batchim: str, without_batchim: str) -> None:
         self.notation = notation
         # ㄹ 뒤에서는 받침형이 '으'로 시작하는 조사만 무받침형을 쓴다
-        after_rieul = without_final if with_final.startswith("으") else with_final
+        after_rieul = without_batchim if with_batchim.startswith("으") else with_batchim
         # 끝소리 정수(NONE, RIEUL, OTHER)로 바로 꺼낸다
-        self.forms = (without_final, after_rieul, with_final)
-        self.invariant = with_final == without_final
-        self.is_subject = with_final == "이" and without_final == "가"
-        self.both = _both_forms(with_final, without_final)
+        self.forms = (without_batchim, after_rieul, with_batchim)
+        self.invariant = with_batchim == without_batchim
+        self.is_subject = with_batchim == "이" and without_batchim == "가"
+        self.both = _both_forms(with_batchim, without_batchim)
 
     @property
-    def with_final(self) -> str:
+    def with_batchim(self) -> str:
         return self.forms[OTHER]
 
     @property
-    def without_final(self) -> str:
+    def without_batchim(self) -> str:
         return self.forms[NONE]
 
 
@@ -177,20 +233,20 @@ def irregular_subject(word: str) -> str | None:
     return _IRREGULAR_SUBJECTS.get(word) if len(word) <= 4 else None
 
 
-def _both_forms(with_final: str, without_final: str) -> dict[str, str]:
+def _both_forms(with_batchim: str, without_batchim: str) -> dict[str, str]:
     """병기 형식 → 병기 표기. 조사마다 적어 두지 않고 두 형태에서 계산한다."""
-    if with_final == without_final:
-        return dict.fromkeys(BOTH_STYLES, with_final)
-    slash = f"{with_final}/{without_final}"
-    short, long = sorted((with_final, without_final), key=len)
+    if with_batchim == without_batchim:
+        return dict.fromkeys(BOTH_STYLES, with_batchim)
+    slash = f"{with_batchim}/{without_batchim}"
+    short, long = sorted((with_batchim, without_batchim), key=len)
     if long.endswith(short):
         optional = f"({long[: -len(short)]}){short}"
         return {**dict.fromkeys(BOTH_STYLES, optional), "은/는": slash}
     size = 0
-    while with_final[-size - 1] == without_final[-size - 1]:
+    while with_batchim[-size - 1] == without_batchim[-size - 1]:
         size += 1
     cut = -size or None
-    a, b, tail = with_final[:cut], without_final[:cut], with_final[len(with_final) - size :]
+    a, b, tail = with_batchim[:cut], without_batchim[:cut], with_batchim[len(with_batchim) - size :]
     return {
         "은(는)": f"{a}({b}){tail}",
         "(은)는": f"({a}){b}{tail}",
@@ -206,8 +262,8 @@ def resolve_josa(josa: object) -> Josa:
         # str의 하위 클래스(문자열 열거형 등)는 내용만 쓴다
         return _parse(josa if type(josa) is str else str.__str__(josa))
     if _is_string_pair(josa):
-        with_final, without_final = josa
-        return _parse_tuple(str.__str__(with_final), str.__str__(without_final))
+        with_batchim, without_batchim = josa
+        return _parse_tuple(str.__str__(with_batchim), str.__str__(without_batchim))
     raise _not_a_form_pair(josa)
 
 
@@ -222,8 +278,14 @@ def _is_tuple(value: object) -> TypeGuard[tuple[object, ...]]:
 
 
 def _not_a_form_pair(josa: object) -> JosaNotationError:
+    found = describe(josa)
+    if _is_tuple(josa):
+        if len(josa) == 2:
+            found = shorten_text(f"({describe(josa[0])}, {describe(josa[1])})")
+        else:
+            found = f"값이 {len(josa)}개인 {found}"
     return JosaNotationError(
-        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {josa!r}", josa
+        f"조사는 문자열이나 한글로 적은 (받침형, 무받침형) 튜플이어야 한다: {found}", josa
     )
 
 
@@ -250,14 +312,29 @@ def _check_length(notation: object, *forms: str) -> None:
 
 
 @lru_cache(maxsize=256)
-def _parse_tuple(with_final: str, without_final: str) -> Josa:
-    notation = (with_final, without_final)
+def _parse_tuple(with_batchim: str, without_batchim: str) -> Josa:
+    notation = (with_batchim, without_batchim)
     _check_length(notation, *notation)
     # NFD로 들어온 표기는 합쳐서 해석한다
-    with_final, without_final = normalize("NFC", with_final), normalize("NFC", without_final)
-    if not (_is_hangul(with_final) and _is_hangul(without_final)):
+    with_batchim, without_batchim = (
+        normalize("NFC", with_batchim),
+        normalize("NFC", without_batchim),
+    )
+    if not (_is_hangul(with_batchim) and _is_hangul(without_batchim)):
         raise _not_a_form_pair(notation)
-    return Josa(notation, with_final, without_final)
+    # 규칙이 방향을 모르는 쌍은 적은 순서대로 받는다
+    if _orient(with_batchim, without_batchim) == (without_batchim, with_batchim):
+        if without_batchim == "이" + with_batchim:
+            # 순서만 바꾸면 맞춤법에 어긋나는 쌍이다(에요, 이에요)
+            instead = _correct_copula(with_batchim)
+            if instead is not None:
+                raise _rejected(notation, instead)
+        raise JosaNotationError(
+            f"튜플의 순서가 반대다: {notation!r}. "
+            f"(받침형, 무받침형) 순서로 적는다: {notation[::-1]!r}",
+            notation,
+        )
+    return Josa(notation, with_batchim, without_batchim)
 
 
 @lru_cache(maxsize=256)
@@ -270,12 +347,12 @@ def _parse(notation: str) -> Josa:
         pair = _from_slash(notation, composed)
     else:
         pair = _from_parentheses(notation, composed)
-    with_final, without_final = pair
-    if with_final == "이" + without_final:
-        instead = _correct_copula(without_final)
+    with_batchim, without_batchim = pair
+    if with_batchim == "이" + without_batchim:
+        instead = _correct_copula(without_batchim)
         if instead is not None:
             raise _rejected(notation, instead)
-    return Josa(notation, with_final, without_final)
+    return Josa(notation, with_batchim, without_batchim)
 
 
 def _from_slash(notation: str, composed: str) -> Pair:
@@ -288,9 +365,9 @@ def _from_slash(notation: str, composed: str) -> Pair:
 
 def _from_parentheses(notation: str, composed: str) -> Pair:
     """`A(B)`, `(A)B`와 뒤에 같은 글자가 이어진 꼴(`은(는)커녕`, `(은)는커녕`)."""
-    first, opened, rest = composed.partition("(")
+    first, _, rest = composed.partition("(")
     second, closed, tail = rest.partition(")")
-    if not (opened and closed and _is_hangul(second) and _is_hangul(first + tail)):
+    if not (closed and _is_hangul(second) and _is_hangul(first + tail)):
         raise _unreadable(notation)
     if first:
         return _orient(first + tail, second + tail) or _raise_undirected(notation)
@@ -330,32 +407,26 @@ def _orient(a: str, b: str) -> Pair | None:
     return None
 
 
-def _is_pair(with_final: str, without_final: str) -> bool:
-    if with_final == "으" + without_final:
-        return without_final.startswith(_RO)
-    return with_final == "이" + without_final or any(
-        with_final.startswith(a)
-        and without_final.startswith(b)
-        and with_final[len(a) :] == without_final[len(b) :]
+def _is_pair(with_batchim: str, without_batchim: str) -> bool:
+    if with_batchim == "으" + without_batchim:
+        return without_batchim.startswith(_RO)
+    return with_batchim == "이" + without_batchim or any(
+        with_batchim.startswith(a)
+        and without_batchim.startswith(b)
+        and with_batchim[len(a) :] == without_batchim[len(b) :]
         for a, b in (*_BASIC_PAIRS, *_CONTRACTED_PAIRS)
     )
 
 
 def _from_single(notation: str, form: str) -> Pair:
     """한 형태만 적은 표기. 내장 목록에 있거나 알려진 조사를 이어 적은 꼴만 받는다."""
-    if form in INVARIANT_FORMS:
-        return form, form
-    if form in WITHOUT_FINAL_FORMS:
-        return WITHOUT_FINAL_FORMS[form], form
     if form in AMBIGUOUS_FORMS:
         raise _rejected(notation, AMBIGUOUS_FORMS[form])
     if form.startswith(MISTAKEN_PREFIXES):
         raise _rejected(notation, f"'이{form}/예{form[1:]}'")
-    pair = _from_variable_form(form)
+    pair = _from_known_form(form)
     if pair is not None:
         return pair
-    if _is_josa_chain(form, INVARIANT_FORMS):
-        return form, form
     if form.startswith("이"):
         # 이예요, 이였다처럼 잘못 적은 꼴이면 맞는 표기를 알려 준다. 이어폰은 잘못 적은 꼴이 아니다
         instead = _correct_copula(form[1:])
@@ -369,27 +440,16 @@ def _from_single(notation: str, form: str) -> Pair:
     )
 
 
-def _from_variable_form(form: str) -> Pair | None:
-    """받침에 따라 바뀌는 조사의 한 형태에서 구한 쌍. 알려진 꼴이 아니면 None."""
-    if form in _CONTRACTED_FORMS:
-        return next((form, b + form[len(a) :]) for a, b in _CONTRACTED_PAIRS if form.startswith(a))
-    if form in ("으론", "론"):
-        return "으론", "론"
-    if _is_josa_chain(form, ("으로",)):
+def _from_known_form(form: str) -> Pair | None:
+    """한 형태로 받는 조사와 그 뒤에 이어 적은 조사에서 구한 쌍. 알려진 꼴이 아니면 None."""
+    for size in range(len(form), 0, -1):
+        head, tail = form[:size], form[size:]
+        if head in _HEADS and _is_tail(head, tail):
+            with_batchim, without_batchim = _HEADS[head]
+            return with_batchim + tail, without_batchim + tail
+    # 이름 뒤의 '이'(영숙이에게)
+    if form.startswith("이") and _is_josa_chain(form[1:], INVARIANT_FORMS):
         return form, form[1:]
-    if _is_josa_chain(form, ("로",)):
-        return "으" + form, form
-    for a, b in _BASIC_PAIRS:
-        # 이/가와 아/야 뒤에는 다른 조사를 이어 적지 않는다. 표에 없으므로 그 자체만 맞는다
-        if _is_josa_chain(form, (a, b)):
-            return a + form[1:], b + form[1:]
-    if form[0] == "이":
-        # 이라고, 이라고는, 이야와 이름 뒤의 '이'(영숙이에게)
-        rest = form[1:]
-        if _is_josa_chain(form, ("이야", *WITHOUT_FINAL_FORMS.values())):
-            return form, rest
-        if _is_josa_chain(rest, INVARIANT_FORMS):
-            return form, rest
     return None
 
 
@@ -404,9 +464,9 @@ def _is_tail(piece: str, tail: str) -> bool:
         return True
     if _is_josa_chain(tail, _TAILS.get(piece, ())):
         return True
-    without_final = hangul_final(piece) == NONE
+    without_batchim = hangul_batchim(piece) == NONE
     # 앞 조각의 받침에 맞는 형태만 온다(만은, 까지는). ㄹ로 끝나는 조각은 없다
-    return _is_josa_chain(tail, [pair[without_final] for pair in _AGREEING_TAILS.get(piece, ())])
+    return _is_josa_chain(tail, [pair[without_batchim] for pair in _AGREEING_TAILS.get(piece, ())])
 
 
 def _correct_copula(rest: str) -> str | None:
@@ -424,7 +484,7 @@ def _correct_copula(rest: str) -> str | None:
     return f"'{a}{rest[1:]}/{b}{rest[1:]}'"
 
 
-def _rejected(notation: str, instead: str) -> JosaNotationError:
+def _rejected(notation: object, instead: str) -> JosaNotationError:
     return JosaNotationError(
         f"받지 않는 조사 표기다: {notation!r}. 대신 이렇게 적는다: {instead}", notation
     )

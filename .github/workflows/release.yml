@@ -7,11 +7,19 @@ on:
 
 permissions: {}
 
+# 같은 태그의 실행이 겹치지 않게 한다. 올리는 중에 끊기지 않게 앞의 실행은 취소하지 않는다
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,30 +51,61 @@ jobs:
             echo "커밋이 main에 없는 태그다: ${GITHUB_REF_NAME}" >&2
             exit 1
           fi
+      # uv build는 uv.lock을 보지 않는다. 짓는 도구의 버전과 해시를 uv.lock에서 꺼내 제약으로 준다
       - name: Build sdist and wheel
-        run: uv build
-      - name: Check that the wheel contains py.typed and the lexicon
+        run: |
+          uv export --locked --only-group build --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
+      # 다른 코드를 돌리기 전에 올린다. 다음 작업들은 이름이 아니라 여기에서 나온 id로 받는다. 이름으로 받으면
+      # 뒤에 같은 이름으로 덮어쓴 것을 받을 수 있다. 덮어쓰면 id가 달라져서 받는 단계가 실패한다
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - name: Check the files in the sdist and wheel
         run: uv run --no-project python tools/check_dist.py
+
+  # 개발 의존성의 코드를 돌리므로 배포본을 짓는 작업과 나눈다. 여기에서 dist/를 고치거나 artifact를 같은 이름으로
+  # 덮어써도 PyPI에 올라가지 않는다. 짓는 도구와 uv, 위의 액션이 바뀌는 것까지 막지는 못한다
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+          python-version: "3.14"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: dist/
       - name: Install msgfmt
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
       - name: Test the installed wheel in a fresh environment
         run: |
           env="$RUNNER_TEMP/wheel-env"
-          uv export --locked --only-dev --no-hashes --output-file "$RUNNER_TEMP/dev.txt"
+          uv export --locked --only-dev --output-file "$RUNNER_TEMP/dev.txt"
           uv venv "$env"
-          uv pip install --python "$env" --requirements "$RUNNER_TEMP/dev.txt" dist/*.whl
+          uv pip install --python "$env" --require-hashes --requirements "$RUNNER_TEMP/dev.txt"
+          uv pip install --python "$env" --no-deps --no-index dist/*.whl
           "$env/bin/python" -c 'import sys, eunneun; assert eunneun.__file__.startswith(sys.prefix), eunneun.__file__'
           "$env/bin/python" -m pytest
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: dist
-          path: dist/
-          if-no-files-found: error
 
   # 올리는 권한(id-token)은 이 작업에만 준다. 저장소의 코드를 내려받거나 실행하지 않는다
   publish:
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
       url: https://pypi.org/project/eunneun/
@@ -78,11 +117,11 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: dist/
       - name: Generate PEP 740 attestations
-        uses: astral-sh/attest-action@39b6ce43875c196a579e31635b11aa2a2036384a # v0.0.7
+        uses: astral-sh/attest-action@feb3cb0c981e24ce823147a4d0027be06c8276d5 # v0.0.8
       - name: Publish to PyPI
         run: uv publish --trusted-publishing always

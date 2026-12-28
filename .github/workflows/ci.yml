@@ -8,9 +8,15 @@ on:
 permissions:
   contents: read
 
+# PR에 새 커밋을 밀면 옛 실행을 취소한다. main의 실행은 번호가 저마다 달라 취소되지 않는다
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,14 +31,33 @@ jobs:
       - run: uv run mypy
       - run: uv run pyright
 
+  # actionlint-py는 설치할 때 actionlint 실행 파일을 내려받으므로 dev 그룹과 나눠 이 작업에서만 설치한다
+  workflows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          python-version: "3.14"
+      - run: uv sync --locked --only-group workflows
+      - run: uv run --no-sync actionlint
+      # 온라인 검사는 코드가 그대로여도 결과가 달라질 수 있어 쓰지 않는다
+      - run: uv run --no-sync zizmor --offline --strict-collection .
+
   test:
     name: test (${{ matrix.os }}, ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15", "3.14t"]
         include:
           - os: windows-latest
             python-version: "3.10"
@@ -57,6 +82,7 @@ jobs:
 
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,17 +92,21 @@ jobs:
           version: latest-known
           require-checksums: true
           python-version: "3.14"
+      # uv build는 uv.lock을 보지 않는다. 짓는 도구의 버전과 해시를 uv.lock에서 꺼내 제약으로 준다
       - name: Build sdist and wheel
-        run: uv build
-      - name: Check that the wheel contains py.typed and the lexicon
+        run: |
+          uv export --locked --only-group build --output-file "$RUNNER_TEMP/build.txt"
+          uv build --build-constraints "$RUNNER_TEMP/build.txt" --require-hashes
+      - name: Check the files in the sdist and wheel
         run: uv run --no-project python tools/check_dist.py
       - name: Install msgfmt
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends gettext
       - name: Test the installed wheel in a fresh environment
         run: |
           env="$RUNNER_TEMP/wheel-env"
-          uv export --locked --only-dev --no-hashes --output-file "$RUNNER_TEMP/dev.txt"
+          uv export --locked --only-dev --output-file "$RUNNER_TEMP/dev.txt"
           uv venv "$env"
-          uv pip install --python "$env" --requirements "$RUNNER_TEMP/dev.txt" dist/*.whl
+          uv pip install --python "$env" --require-hashes --requirements "$RUNNER_TEMP/dev.txt"
+          uv pip install --python "$env" --no-deps --no-index dist/*.whl
           "$env/bin/python" -c 'import sys, eunneun; assert eunneun.__file__.startswith(sys.prefix), eunneun.__file__'
           "$env/bin/python" -m pytest
