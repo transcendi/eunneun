@@ -36,6 +36,7 @@ _SHAPES = ((0x2190, 0x21FF), (0x25A0, 0x25FF), (0x27F0, 0x27FF), (0x2900, 0x297F
 _INVISIBLE_MARKS = ((0x034F, 0x034F), (0x180B, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 
 _OPENING = {"(": ")", "[": "]", "{": "}", "（": ")", "［": "]", "｛": "}"}
+_BRACKETS = frozenset("()[]{}")
 _CLOSING = {")": ")", "]": "]", "}": "}", "）": ")", "］": "]", "｝": "}"}
 
 # 이름만 적어도 HTML 태그로 보는 요소. 닫는 태그가 없는 요소 가운데 제목이나 낱말로도 쓰는 이름
@@ -133,6 +134,7 @@ def find_end(word: str) -> tuple[int, int]:
     마크다운 링크는 건너뛰지 않고 대괄호 안을 본다. 공백 뒤의 대괄호는 앞의 말에 붙인 설명인지
     (`책 [도서]`) 따로 읽는 말인지(`공지 [사과]`) 알 수 없으므로, 앞에 다른 말이 있으면 읽지 않는다.
     태그라는 표시가 없는 여는 태그 꼴(`영화 <Titanic>`)도 홑화살괄호로 감싼 제목일 수 있어서 같다.
+    주소(`홍길동 <a@b.com>`)는 제목일 수 없으므로 건너뛴다.
     """
     start, end = 0, len(word)
     floor = max(end - LOOKBACK, 0)
@@ -177,8 +179,10 @@ def find_end(word: str) -> tuple[int, int]:
             if unsure:
                 return _NOWHERE
             if char == ">":
-                # 태그의 안은 읽지 않는다. 제목일 수 있는 꼴만 덩어리로 본다
-                if _may_be_title(word, opening, end - 1):
+                # 태그의 안은 읽지 않는다. 주소와 제목일 수 있는 꼴만 덩어리로 본다
+                if _is_address(word[opening + 1 : end - 1]):
+                    inside = opening + 1, end - 1
+                elif _may_be_title(word, opening, end - 1):
                     inside = opening + 1, end - 1
                     unsure = True
                 end = opening
@@ -340,11 +344,26 @@ def _char_before(word: str, at: int, limit: int) -> tuple[int, str]:
 
 
 def _open_tag(word: str, close: int, start: int, limit: int) -> int | None:
-    """`>`로 끝나는 HTML 태그나 주석의 `<`. 그런 꼴이 아니면(`<사과>`, `->`) -1이다."""
+    """`>`로 끝나는 HTML 태그나 주석, 화살괄호로 감싼 주소의 `<`. 아니면(`<사과>`, `->`) -1이다."""
     opening = word.rfind("<", limit, close)
     if opening < 0:
         return None if limit > start else -1
-    return opening if _is_tag(word[opening + 1 : close]) else -1
+    content = word[opening + 1 : close]
+    return opening if _is_tag(content) or _is_address(content) else -1
+
+
+def _is_address(content: str) -> bool:
+    """화살괄호 안의 글이 메일 주소나 URL인가(메일의 `이름 <주소>`, 마크다운의 자동 링크)."""
+    if ">" in content or content.split() != [content]:
+        return False
+    if content.startswith("mailto:"):
+        return True
+    scheme, found, _ = content.partition("://")
+    if found:
+        return scheme.isascii() and scheme.isalnum()
+    name, _, domain = content.partition("@")
+    # 링크(`[글](mailto:…)`)와 플레이스홀더(`{name}@…`)는 주소가 아니다. 앞이 빈 것은 부르는 말이다
+    return bool(name and domain) and _BRACKETS.isdisjoint(content)
 
 
 def is_split_word(word: str, start: int, at: int, end: int) -> bool:

@@ -192,7 +192,7 @@ def test_square_brackets_that_are_not_ambiguous(word: str) -> None:
         *("책 <Source Code>", "책 <Link>", "책 <Video Controls>", "책 <wide open>", "책 <b loop>"),
         *("책 <Spider-Man>", "책 <AC/DC>", "책 <Ocean's 11>", "책 <Rock 'n' Roll>", "책 <Up!>"),
         *("책 <E=mc2>", "책 <The E=mc2>", "책 <You = Me>", "책 <A = B>"),
-        *("책 <https://a.example>", "책 <a@a.example>", "책<Big\nFish>", "책 <Big Fish> (2003)"),
+        *("책<Big\nFish>", "책 <Big Fish> (2003)", "책 <Meet @ Home>", "책 <a:b>"),
     ],
     ids=ascii,
 )
@@ -215,6 +215,38 @@ def test_opening_tag_after_a_word_is_ambiguous(word: str) -> None:
 )
 def test_html_tags_are_skipped(word: str) -> None:
     assert judge(word) == hangul(Final.OTHER)
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        *("책 <a@b.example>", "책<a@b.example>", '"책" <a@b.example>', "책 <a@b.example>."),
+        *("책 <https://a.example>", "책 <https://a.example/x_(y)?q=1>", "책 <mailto:a@b.example>"),
+        # 숫자로 시작하거나 한글이 든 주소도 같다
+        *("책 <1234@b.example>", "책 <https://a.example/사과>", "책 <홍길동@b.example>"),
+        *("책(도서) <a@b.example>", "(책) <a@b.example>", "책 <a@b.example> <c@d.example>"),
+    ],
+)
+def test_address_in_angle_brackets_is_skipped(word: str) -> None:
+    # 주소는 제목일 수 없다. 메일의 `이름 <주소>`와 마크다운의 자동 링크다
+    assert judge(word) == hangul(Final.OTHER)
+
+
+def test_address_in_angle_brackets_is_read_when_nothing_is_before_it() -> None:
+    for address in ("a@b.com", "https://b.com", "mailto:a@b.com", "https://b.com/"):
+        assert judge(f"<{address}>") == judge(address)
+        assert judge(address).grade is Grade.ESTIMATED
+
+
+@pytest.mark.parametrize("word", ["안녕 <@U123>", "공지 [책] <a@b.example>", "<b>a@b.com>"])
+def test_angle_brackets_that_are_not_skipped_as_an_address(word: str) -> None:
+    # 부르는 말(`<@U123>`)은 소리 내어 읽는다. 띄어 쓴 대괄호는 주소가 뒤에 있어도 알 수 없다
+    assert judge(word) != hangul(Final.OTHER)
+
+
+@pytest.mark.parametrize("address", ["https://a.example", "mailto:a@b.example", "a@b.example/x"])
+def test_link_in_angle_brackets_is_read_by_its_text(address: str) -> None:
+    assert judge(f"영화 <[물]({address})>") == hangul(Final.RIEUL)
 
 
 @pytest.mark.parametrize("title", ["Big Fish", "Time Machine", "Spider-Man", "Apollo 13", "AC/DC"])
