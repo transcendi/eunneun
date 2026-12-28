@@ -101,6 +101,7 @@ _NAME_SYMBOLS: dict[str, Verdict] = {
 }
 SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
 
+_WEEKDAYS = "월화수목금토일"
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
 # ASCII 밖에서는 따옴표와 낫표, 겹화살괄호, 제어 문자의 범주로 본다
@@ -206,8 +207,10 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
             return read_number(lead + gap + number, is_number)
         # 1/2, 10:30처럼 확실하게 읽는 꼴로 열거하지 않은 것. 태그만 끼었으면 읽는 법이 같다
         joined = not any(map(str.isspace, gap)) and (marks or before[-1] != ">")
-        if joined or _continues_number(lead, gap, number):
+        if joined or _continues_number(lead, gap, number) or _ends_date_range(lead, gap, number):
             return UNREADABLE
+    if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] in "~-" and _is_day(number):
+        return UNREADABLE  # 24.(화) ~ 25. 요일 앞의 한글까지만 남은 글이라 날짜는 보지 못한다
     if not _is_foreign(last) and last != "#" and (not last or category(last) != "Sc"):
         return verdict
     if marks[-1:] in (",", ";") or marks[-2:] == "..":
@@ -230,7 +233,7 @@ def _split_gap(before: str) -> tuple[str, str]:
     """숫자 앞의 글을 (소리 나는 글자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
 
     따옴표, 강조 기호, HTML 태그는 뺀다. 첨자의 여는 태그(`<sup>`, `<sub>`)만 `^`로 적는다. 이어진
-    공백은 하나로 줄이고(줄이 바뀌면 `\\n`), 하이픈과 대시는 전부 `-`로 적는다.
+    공백은 하나로 줄이고(줄이 바뀌면 `\\n`), 하이픈과 대시는 전부 `-`로, 물결표는 `~`로 적는다.
     """
     gap = ""
     while before:
@@ -260,7 +263,7 @@ def _split_gap(before: str) -> tuple[str, str]:
         before = before[:-1]
         wraps = char in _WRAPPERS if char.isascii() else kind in _WRAPPER_CATEGORIES
         if not wraps:
-            gap = ("-" if kind == "Pd" else char) + gap
+            gap = ("~" if char in "∼〜" else "-" if kind == "Pd" else char) + gap
     return before, gap.replace("~~", "").replace("||", "")
 
 
@@ -294,10 +297,37 @@ def _continues_number(lead: str, gap: str, number: str) -> bool:
     # 바로 앞의 숫자와 월-일이나 연-월의 꼴이면 그 앞의 연도는 볼 것 없이 날짜다
     if gap in (". ", " . "):
         return _is_date([previous, *number.split(".")])
-    if gap in ("- ", " - "):
-        return _is_date([previous, number])
-    # 날짜의 범위(12. 24. ~ 25)
-    return gap in (".~", ". ~", ".~ ", ". ~ ") and len(number) <= 2
+    return gap in ("- ", " - ") and _is_date([previous, number])
+
+
+def _is_day(number: str) -> bool:
+    """날짜 범위의 끝에 적는 날(`25`)이나 월.일(`12.26`)인가."""
+    if "." in number:
+        return _is_date(number.split(".")[:3])
+    return len(number) <= 2 and 1 <= int(number) <= 31
+
+
+def _ends_date_range(lead: str, gap: str, number: str) -> bool:
+    """날짜 범위의 끝(`2024-12-24 ~ 25`)인가. 날짜가 아닌 범위(`3 ~ 5`, `1.5 ~ 2`)는 아니다."""
+    marks = gap.strip().replace(" ", "")
+    if marks not in ("~", ".~", "-", ".-") or "\n" in gap or not _is_day(number):
+        return False
+    written = lead[len(lead.rstrip(DIGITS + "./- ")) :]
+    for mark in "./-":
+        written = mark.join(part.strip() for part in written.split(mark))
+    start = written.split()[-1]
+    groups = start.replace("/", ".").replace("-", ".").strip(".").split(".")
+    if "" in groups:
+        return False
+    if len(groups) > 2:
+        return _is_date(groups[-3:])
+    if marks[-1] == "-":
+        return False  # 뺄셈일 수 있다
+    if len(groups) == 1:
+        return marks == ".~"  # 24. ~ 25
+    if marks == "~" and "." in start and lead.endswith(start):
+        return _is_year_month(start)  # 붙여 쓴 점은 소수점이다
+    return _is_date(groups)
 
 
 def _is_foreign(char: str) -> bool:
