@@ -517,6 +517,53 @@ def test_both_forms(josa: str, expected: tuple[str, ...]) -> None:
     assert tuple(resolve_josa(josa).both[style] for style in BOTH_STYLES) == expected
 
 
+# ── 튜플의 순서 ─────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("pair", PAIRS, ids="/".join)
+def test_reversed_tuple_is_an_error(pair: tuple[str, str, str]) -> None:
+    with_batchim, without_batchim, _ = pair
+    right, reversed_ = (with_batchim, without_batchim), (without_batchim, with_batchim)
+    assert forms(right) == pair
+    for word in ("책", "사과", "東京"):
+        for function in (pick, attach):
+            with pytest.raises(JosaNotationError) as caught:
+                function(word, reversed_)
+            assert caught.value.josa == reversed_
+            assert repr(reversed_) in str(caught.value)
+            assert repr(right) in str(caught.value)
+    # 문자열은 순서와 상관없이 받는다
+    assert attach("책", "/".join(reversed_)) == attach("책", right)
+
+
+def test_reversed_tuple_in_nfd_is_an_error() -> None:
+    josa = (unicodedata.normalize("NFD", "는"), unicodedata.normalize("NFD", "은"))
+    with pytest.raises(JosaNotationError, match="순서가 반대다") as caught:
+        attach("책", josa)
+    assert caught.value.josa == josa
+    assert attach("책", (josa[1], josa[0])) == "책은"
+
+
+@pytest.mark.parametrize(
+    ("josa", "after_batchim", "after_vowel"),
+    [
+        # 규칙이 방향을 모르는 쌍은 적은 순서를 따른다
+        (("관", "완"), "책관", "사과완"),
+        (("완", "관"), "책완", "사과관"),
+        # 형태가 하나뿐인 조사
+        (("토록", "토록"), "책토록", "사과토록"),
+        (("이", "이"), "책이", "사과이"),
+        # 문자열로는 맞춤법 때문에 막지만 순서는 맞다
+        (("이에요", "에요"), "책이에요", "사과에요"),
+        (("이였다", "였다"), "책이였다", "사과였다"),
+    ],
+)
+def test_tuple_in_the_written_order(
+    josa: tuple[str, str], after_batchim: str, after_vowel: str
+) -> None:
+    assert (attach("책", josa), attach("사과", josa)) == (after_batchim, after_vowel)
+
+
 def test_notation_cache_is_bounded() -> None:
     # 표기를 계속 바꿔 넘겨도 메모리가 늘지 않는다
     for cache in (_parse, _parse_tuple):

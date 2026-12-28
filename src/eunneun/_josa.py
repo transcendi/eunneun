@@ -286,6 +286,13 @@ def _parse_tuple(with_batchim: str, without_batchim: str) -> Josa:
     )
     if not (_is_hangul(with_batchim) and _is_hangul(without_batchim)):
         raise _not_a_form_pair(notation)
+    # 규칙이 방향을 모르는 쌍은 적은 순서대로 받는다
+    if _orient(with_batchim, without_batchim) == (without_batchim, with_batchim):
+        raise JosaNotationError(
+            f"튜플의 순서가 반대다: {notation!r}. "
+            f"(받침형, 무받침형) 순서로 적는다: {notation[::-1]!r}",
+            notation,
+        )
     return Josa(notation, with_batchim, without_batchim)
 
 
