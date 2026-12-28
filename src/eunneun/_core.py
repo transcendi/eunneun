@@ -305,7 +305,7 @@ def _to_judgment(word: str, verdict: Verdict) -> Judgment:
 
 def _is_not_a_number(text: str) -> bool:
     """수를 바꾼 문자열에 글자가 있는가(`nan`, `inf`, `1e+16`). 영어처럼 읽으면 안 된다."""
-    return not text.isascii() or any(char.isalpha() for char in text)
+    return not text.isascii() or text.lower() != text.upper()
 
 
 def _is_number(value: object) -> bool:
