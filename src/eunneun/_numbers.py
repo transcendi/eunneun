@@ -44,7 +44,7 @@ UNITS = _table(
         "cc": ("시시",),
         "cal": ("칼로리",),
         "kcal": ("킬로칼로리", "칼로리"),
-        "mL": ("밀리리터", "밀리"),
+        "mL": ("밀리리터", "밀리"),  # ml의 표준 표기다. ml과 같게 둔다
         "dL": ("데시리터", "디엘"),
         "L": ("리터", "엘"),
         "ML": ("밀리리터", "엠엘"),
@@ -101,6 +101,30 @@ _NAME_SYMBOLS: dict[str, Verdict] = {
 }
 SYMBOLS = frozenset((*_UNIT_SYMBOLS, *_NAME_SYMBOLS))
 
+# 글에 흔히 쓰는 HTML 요소의 대문자 이름
+_UPPERCASE_TAGS = frozenset(
+    (
+        *("A", "B", "BIG", "BR", "CODE", "DD", "DEL", "DIV", "DT", "EM", "FONT", "HR", "I", "INS"),
+        *(
+            "LI",
+            "MARK",
+            "OL",
+            "P",
+            "S",
+            "SMALL",
+            "SPAN",
+            "STRONG",
+            "TD",
+            "TH",
+            "TR",
+            "TT",
+            "U",
+            "UL",
+        ),
+        *("H1", "H2", "H3", "H4", "H5", "H6"),
+    )
+)
+_WEEKDAYS = "월화수목금토일"
 # 숫자와 앞 글자 사이에 있어도 없는 것으로 보는 글자. 따옴표와 강조 기호, 제어 문자다
 _WRAPPERS = frozenset((*"\"'*_`", *map(chr, range(0x20)), "\x7f"))
 # ASCII 밖에서는 따옴표와 낫표, 겹화살괄호, 제어 문자의 범주로 본다
@@ -196,6 +220,8 @@ def _is_year_month(number: str) -> bool:
 
 def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> Verdict:
     """숫자 앞의 글까지 본 판정. 앞의 글이 읽는 법을 바꾸지 않으면 `verdict`를 그대로 돌려준다."""
+    if before[-1].isascii() and before[-1].isalpha():
+        return read_after_letters(before, number, verdict[0])  # 가장 흔한 꼴(MP3)
     lead, gap = _split_gap(before)
     if gap.count("^") == 1:
         return UNREADABLE  # 지수와 첨자(x^2). 둘이면 웃는 표정(^^)이다
@@ -205,9 +231,11 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
             # 태그나 강조 기호로 나뉜 한 숫자(<b>3</b>.14). 이어 붙여 읽는다
             return read_number(lead + gap + number, is_number)
         # 1/2, 10:30처럼 확실하게 읽는 꼴로 열거하지 않은 것. 태그만 끼었으면 읽는 법이 같다
-        joined = " " not in gap and (marks or before[-1] != ">")
-        if joined or _continues_number(lead, gap, number):
+        joined = not (" " in gap or "\n" in gap) and (marks or before[-1] != ">")
+        if joined or _continues_number(lead, gap, number) or _ends_date_range(lead, gap, number):
             return UNREADABLE
+    if last and last in _WEEKDAYS and marks[:1] == ")" and marks[-1] == "~" and _is_day(number):
+        return UNREADABLE  # 24.(화) ~ 25. 요일 앞의 한글까지만 남은 글이라 날짜는 보지 못한다
     if not _is_foreign(last) and last != "#" and (not last or category(last) != "Sc"):
         return verdict
     if marks[-1:] in (",", ";") or marks[-2:] == "..":
@@ -221,7 +249,7 @@ def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> 
         is_amount = verdict[1] is Grade.CERTAIN and not lead[-2:-1].isdigit()
         return _UNIT_SYMBOLS[last] if is_amount and last in _PREFIX_SYMBOLS else UNREADABLE
     # 이름과 번호를 잇거나 이름의 일부인 기호(Level - 3, HTTP/3, C++ 3, Yahoo! 3)
-    if marks in ("", ".", "-") or (gap[0] != " " and marks in ("+", "++", "/", "!")):
+    if marks in ("", ".", "-") or (not gap[0].isspace() and marks in ("+", "++", "/", "!")):
         return read_after_letters(lead, number, verdict[0])
     return verdict[0], Grade.ESTIMATED, Source.ALNUM
 
@@ -230,7 +258,8 @@ def _split_gap(before: str) -> tuple[str, str]:
     """숫자 앞의 글을 (소리 나는 글자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
 
     따옴표, 강조 기호, HTML 태그는 뺀다. 첨자의 여는 태그(`<sup>`, `<sub>`)만 `^`로 적는다. 이어진
-    공백은 하나로 줄이고, 하이픈과 대시는 전부 `-`로 적는다.
+    공백은 하나로 줄이고, 줄바꿈과 `<br>`은 `\\n`으로 적는다. 하이픈과 대시는 전부 `-`로,
+    물결표는 `~`로 적는다.
     """
     gap = ""
     while before:
@@ -238,18 +267,22 @@ def _split_gap(before: str) -> tuple[str, str]:
         if char.isalnum() or char == "#":
             break
         if char.isspace():
-            before = before.rstrip()
-            if gap[:1] != " ":
-                gap = " " + gap
+            rest = before.rstrip()
+            space = before[len(rest) :]
+            has_break = gap[:1] == "\n" or (space != " " and space.splitlines() != [space])
+            gap = ("\n" if has_break else " ") + gap.lstrip()
+            before = rest
             continue
         if char == ">":
             opening = before.rfind("<")
             tag = before[opening + 1 : -1] if opening >= 0 else ""
-            if tag.lower().partition(" ")[0] in ("sup", "sub"):
+            if tag[:3].lower() in ("sup", "sub") and (len(tag) == 3 or tag[3].isspace()):
                 gap = "^" + gap
                 before = before[:opening]
                 continue
             if _is_tag(tag):
+                if tag[:2].lower() == "br" and not tag[2:3].isalpha():
+                    gap = "\n" + gap.lstrip()
                 before = before[:opening]
                 continue
         kind = category(char)
@@ -258,21 +291,24 @@ def _split_gap(before: str) -> tuple[str, str]:
         before = before[:-1]
         wraps = char in _WRAPPERS if char.isascii() else kind in _WRAPPER_CATEGORIES
         if not wraps:
-            gap = ("-" if kind == "Pd" else char) + gap
+            gap = ("~" if char in "∼〜" else "-" if kind == "Pd" else char) + gap
     return before, gap.replace("~~", "").replace("||", "")
 
 
 def _is_tag(content: str) -> bool:
     """`<`와 `>` 사이가 HTML 태그나 주석인가.
 
-    대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서 태그로 보지 않는다.
+    대문자가 든 이름은 홑화살괄호로 감싼 제목(`<Titanic>`)일 수 있어서, 글에 흔히 쓰는 요소의 이름을
+    전부 대문자로 적은 것(`<B>`)만 태그로 본다.
     """
     first = content[:1]
     if first in ("/", "!"):
         return True
     if not (first.isascii() and first.isalpha()):
         return False
-    return "=" in content or content == content.lower()
+    if "=" in content or content == content.lower():
+        return True
+    return content.rstrip(" /") in _UPPERCASE_TAGS
 
 
 def _continues_number(lead: str, gap: str, number: str) -> bool:
@@ -281,17 +317,55 @@ def _continues_number(lead: str, gap: str, number: str) -> bool:
     띄어 쓴 연산 기호(`2 + 3`)와 범위 표시(`10 ~ 20`)는 뒤의 수를 그대로 읽으므로 넣지 않는다.
     """
     previous = lead[len(lead.rstrip(DIGITS)) :]
-    if not previous:
-        return False
-    if gap.rstrip()[-1:] in tuple("/:\u2044\u2215\u2236"):
+    if not previous or "\n" in gap:
+        return False  # 앞줄의 숫자와는 잇지 않는다
+    mark = gap.rstrip()[-1:]
+    if mark in ("/", "\u2044", "\u2215"):
         return True
+    if mark in (":", "\u2236"):
+        # 시각이 아니면 비율(3 : 2)이나 이름표(2024: 100)라 뒤의 수를 그대로 읽는다
+        return len(previous) <= 2 and len(number) == 2 and number < "60"
     # 바로 앞의 숫자와 월-일이나 연-월의 꼴이면 그 앞의 연도는 볼 것 없이 날짜다
     if gap in (". ", " . "):
         return _is_date([previous, *number.split(".")])
-    if gap in ("- ", " - "):
-        return _is_date([previous, number])
-    # 날짜의 범위(12. 24. ~ 25)
-    return gap in (".~", ". ~", ".~ ", ". ~ ") and len(number) <= 2
+    return gap in ("- ", " - ") and _is_date([previous, number])
+
+
+def _is_day(number: str) -> bool:
+    """날짜 범위의 끝에 적는 날(`25`)이나 월.일(`12.26`)인가."""
+    if "." in number:
+        return _is_date(number.split(".")[:3])
+    return len(number) <= 2 and 1 <= int(number) <= 31
+
+
+def _ends_date_range(lead: str, gap: str, number: str) -> bool:
+    """날짜 범위의 끝(`2024-12-24 ~ 25`)인가. 날짜가 아닌 범위(`3 ~ 5`, `1.5 ~ 2`)는 아니다."""
+    if lead[-1:] not in DIGITS:
+        return False  # ASCII 숫자가 아니다(²)
+    marks = gap.strip().replace(" ", "")
+    if marks[-1:] == "-" and gap[-1] == "-":
+        return False  # 부호다(-1)
+    if marks not in ("~", ".~", "-", ".-") or "\n" in gap or not _is_day(number):
+        return False
+    if marks == "~" and lead.rstrip(DIGITS).rstrip()[-1:] not in ("/", ".", "-"):
+        return False  # 앞이 수 하나다(3 ~ 5)
+    written = lead[len(lead.rstrip(DIGITS + "./- ")) :]
+    for mark in "./-":
+        written = mark.join(part.strip() for part in written.split(mark))
+    start = written.split()[-1]
+    groups = start.replace("/", ".").replace("-", ".").strip(".").split(".")
+    if "" in groups:
+        return False
+    if len(groups) > 2:
+        # 앞에 번호가 붙은 날짜(1. 2024. 12. 24)는 끝의 셋만 본다. 네 자리 연도가 없으면 IP 주소다
+        return _is_date(groups[-3:]) and (len(groups) == 3 or len(groups[-3]) == 4)
+    if marks[-1] == "-":
+        return False  # 뺄셈일 수 있다
+    if len(groups) == 1:
+        return marks == ".~"  # 24. ~ 25
+    if marks == "~" and "." in start and lead.endswith(start):
+        return _is_year_month(start)  # 붙여 쓴 점은 소수점이다
+    return _is_date(groups)
 
 
 def _is_foreign(char: str) -> bool:

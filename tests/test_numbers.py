@@ -182,6 +182,14 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         ("10 ~ 20", "이십"),
         ("사과 / 3", "삼"),
         ("점수 : 30", "삼십"),
+        # 시각의 꼴이 아니면 콜론 뒤의 수를 그대로 읽는다
+        ("2024: 100", "백"),
+        ("Q1: 100", "백"),
+        ("1 : 1000", "천"),
+        ("1: 10,000", "만"),
+        ("3 : 2", "이"),
+        ("10 : 60", "육십"),
+        ("100 : 30", "삼십"),
         # 웃는 표정과 첨자가 아닌 태그
         ("사과 ^^ 3", "삼"),
         # 태그나 강조 기호로 나뉜 숫자
@@ -190,6 +198,8 @@ def test_a_number_value_is_never_a_year_and_month() -> None:
         ("<b>010</b>-1234-5670", "공"),
         ("1<b>2</b>", "이"),
         ("사과<b>3</b>", "삼"),
+        ("사과<B>3</B>", "삼"),
+        ("사과<BR>3", "삼"),
         ("사과<sup>1</sup> 3", "삼"),
         ("<a href='" + "a" * 200 + "'>3</a>", "삼"),
         ("<summary>3</summary>", "삼"),
@@ -215,7 +225,18 @@ def test_forms_that_are_read_for_sure(word: str, reading: str) -> None:
     [
         # 구분자에 따라 읽는 순서가 바뀐다
         *("1/2", "1 1/2", "12/24", "10:30", "3:2", "10~20", "2^3", "1+1", "1\u20442", "½", "5½"),
-        *("1 / 2", "1/ 2", "1 /2", "10 : 31", "10: 31", "10 : 31 : 05", "1 \u2044 2", "1 ／ 2"),
+        *(
+            "1 / 2",
+            "1/ 2",
+            "1 /2",
+            "10 : 31",
+            "10: 31",
+            "10 : 31 : 05",
+            "9 : 00",
+            "10 : 59",
+            "1 \u2044 2",
+            "1 ／ 2",
+        ),
         *("책 1 / 2.", "(1 / 2)", "2024 / 12 / 24"),
         # 지수와 첨자, 각주. 숫자가 앞말의 끝이 아니거나 "제곱"으로 읽는다
         *("x^2", "5m^2", "10^-2", "x ^ 2", "x^**2**", "사과^2", "5<sup>2</sup>", "H<sub>2</sub>"),
@@ -374,6 +395,9 @@ def test_digit_after_a_unit_letter_is_a_number_after_letters() -> None:
         ("$ 100", estimated("달러")),
         ("-$100", estimated("달러")),
         ("$-100", estimated("달러")),
+        # 띄어 쓴 줄표는 부호가 아니다
+        ("₩ -2", certain("원")),
+        ("₩ - 2", certain("이")),
         ("US$100", estimated("달러")),
         ("**$**100", estimated("달러")),
         ("<b>$</b>100", estimated("달러")),
@@ -421,8 +445,89 @@ def test_grade_follows_the_readings_in_the_table() -> None:
         *("°C", "°F"),
     }
     assert all(verdict[1] is Grade.CERTAIN for verdict in SQUARED_UNITS.values())
+    # 같은 단위의 두 표기는 판정이 같다
+    assert UNITS["mL"] == UNITS["ml"] and UNITS["dL"] == UNITS["dl"]
     # 숫자 뒤에서도 단위가 아닌 뜻으로 흔히 쓰는 표기는 두지 않는다(3M, 5G)
     assert not UNITS.keys() & {"M", "G", "T", "px", "in"}
+
+
+@pytest.mark.parametrize(
+    "word", ["3.\n5", "- 3\n- 5", "3 -\n5", "1 /\n5", "10 :\n05", "3.\r\n5", "3. \n 5", "3.\u20285"]
+)
+def test_a_number_is_not_joined_across_lines(word: str) -> None:
+    assert judge(word) == certain("오")
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        # 범위의 앞이 연-월-일, 월-일, 연-월이거나 일 뒤에 점이나 요일이 있다
+        *("2024. 12. 24.(화) ~ 25.(수)", "2024. 12. 24 ~ 25", "2024. 12. 24. ~ 25.", "24.(화)~25."),
+        *("2024-12-24 ~ 25", "2024.12.24 ~ 25", "2024/12/24 ~ 25", "12/24 ~ 25", "12-24 ~ 25"),
+        *("12. 24 ~ 25", "2024. 11 ~ 12", "2024.11 ~ 12", "24. ~ 25", "2024-12-24 \u223c 25"),
+        *(
+            "2024.12.24 ~ 12.26",
+            "2024. 12. 24. - 25.",
+            "2024-12-24 - 25",
+            "행사 1. 2024. 12. 24 ~ 25",
+        ),
+        *("2024-12-24(화) ~ 25(수)", "2024-12-24 \u301c 25", "2024-12-24 ～ 25"),
+    ],
+)
+def test_the_end_of_a_range_of_dates_is_not_read(word: str) -> None:
+    assert judge(word) == UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        *(("3 ~ 5", "오"), ("10 ~ 20", "이십"), ("1,000 ~ 2,000", "이천"), ("1.5 ~ 2", "이")),
+        *(("3.5 ~ 4.5", "오"), ("12.24 ~ 25", "오"), ("2024 ~ 25", "오"), ("3 \u301c 5", "오")),
+        *(("010-1234-5678 ~ 9", "구"), ("1.2.3 ~ 4", "사"), ("5. ~ 100", "백"), ("5. ~ 32", "이")),
+        *(
+            ("12/24 ~ 100", "백"),
+            ("2024-12-24 ~ 32", "이"),
+            ("점수 3 5 ~ 7", "칠"),
+            ("100 - 50", "오십"),
+        ),
+        *(("2024-12-24 -1", "일"), ("10.10.10.5 ~ 9", "구")),
+        *(("사과(도서) ~ 3", "삼"), ("요금(월) - 30", "삼십"), ("2024. 12. 24.\n~ 25", "오")),
+    ],
+)
+def test_the_end_of_other_ranges_is_read_for_sure(word: str, reading: str) -> None:
+    assert judge(word) == certain(reading)
+
+
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        ("24.<br>1,000", "천"),
+        ("3.<BR/>5", "오"),
+        ("12<br />24", "이십사"),
+        ("2024-12-24<br>~ 25", "오"),
+    ],
+)
+def test_a_number_is_not_joined_across_a_br_tag(word: str, reading: str) -> None:
+    assert judge(word) == certain(reading)
+
+
+def test_format_does_not_join_numbers_across_lines() -> None:
+    assert format("- {}\n- {:은}", 3, 5) == "- 3\n- 5는"
+    assert format("총 {}.\n{:은} 남았다", 10, 5) == "총 10.\n5는 남았다"
+
+
+@pytest.mark.parametrize("tag", ["<SUP>", "<sup\tclass='a'>", "<sub\nid='x'>", "<Sup class='a'>"])
+def test_a_number_in_a_script_tag_is_not_read(tag: str) -> None:
+    for before in ("5", "x", "사과"):
+        assert judge(f"{before}{tag}2</sup>") == UNKNOWN
+
+
+def test_date_with_a_space_on_both_sides_of_the_point() -> None:
+    assert judge("2024 . 12 . 24") == judge("12 . 24") == UNKNOWN
+
+
+def test_label_with_a_colon_before_a_number() -> None:
+    assert format("Q1: {:은}", 100) == "Q1: 100은"
 
 
 def test_josa_after_a_unit() -> None:
