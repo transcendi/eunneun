@@ -220,6 +220,8 @@ def _is_year_month(number: str) -> bool:
 
 def _read_after(before: str, number: str, verdict: Verdict, is_number: bool) -> Verdict:
     """숫자 앞의 글까지 본 판정. 앞의 글이 읽는 법을 바꾸지 않으면 `verdict`를 그대로 돌려준다."""
+    if before[-1].isascii() and before[-1].isalpha():
+        return read_after_letters(before, number, verdict[0])  # 가장 흔한 꼴(MP3)
     lead, gap = _split_gap(before)
     if gap.count("^") == 1:
         return UNREADABLE  # 지수와 첨자(x^2). 둘이면 웃는 표정(^^)이다
