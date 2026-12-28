@@ -123,9 +123,7 @@ class Eunneun:
             form = self._choose(text, resolved, reading)
         else:
             text = _number_to_text(word)
-            return text + self._choose(
-                text, resolved, reading, _is_not_a_number(text), is_number=True
-            )
+            form = self._choose(text, resolved, reading, _is_not_a_number(text), is_number=True)
         if resolved.is_subject and self._irregular:
             irregular = irregular_subject(text)
             if irregular is not None:
