@@ -6,7 +6,7 @@ import unicodedata
 import pytest
 
 from eunneun import Final, Grade, Judgment, Source, attach, judge
-from eunneun._skipping import is_silent
+from eunneun._skipping import MAX_ENTITY, is_silent
 
 BASES = {"사과": Final.NONE, "책": Final.OTHER, "물": Final.RIEUL}
 
@@ -345,6 +345,15 @@ def test_nothing_to_read(word: str) -> None:
 )
 def test_letters_that_are_not_skipped(word: str) -> None:
     assert judge(word) == UNKNOWN
+
+
+def test_entity_is_looked_for_up_to_the_longest_name() -> None:
+    # 31자는 가장 긴 이름이다. 엔티티로 보면 모름이고, 넘으면 `;`만 건너뛰고 이름을 영어로 읽는다
+    longest = "CounterClockwiseContourIntegral"
+    assert len(longest) == MAX_ENTITY - 1 == 31
+    assert judge(f"책&{longest};") == UNKNOWN
+    assert judge(f"책&{'a' * (MAX_ENTITY - 1)};") == UNKNOWN
+    assert judge(f"책&{'a' * MAX_ENTITY};") == judge("a" * MAX_ENTITY) != UNKNOWN
 
 
 def test_every_character_is_classified_by_its_category() -> None:

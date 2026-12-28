@@ -8,10 +8,16 @@ import time
 from collections.abc import Callable
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from eunneun import Eunneun, Final, JosaNotationError, attach, format, judge
 from eunneun import _skipping as skipping
-from eunneun._skipping import LOOKBACK
+from eunneun._skipping import (
+    LOOKBACK,
+    _follows_space,  # pyright: ignore[reportPrivateUsage]
+    _is_blank,  # pyright: ignore[reportPrivateUsage]
+)
 
 SIZE = 100_000
 LIMIT_SECONDS = 0.05
@@ -152,6 +158,44 @@ def test_work_inside_the_limit_is_linear(
     assert 0 < counts[1] <= counts[0] * 2.2
     assert counts[2] <= counts[1] * 2.2
     assert counts[2] <= 4 * LOOKBACK
+
+
+# 훑은 자리의 기록이 한 자리라도 어긋나면 결과가 틀리거나 끝나지 않는다. 기록을 함께 쓰는 여러 번의
+# 호출이 기록 없이 훑은 것과 같은지, 기록이 언제나 한 방향으로 나아가는지 본다
+SCANNED = st.text(st.sampled_from("［］🍎' \u200b.;a책("), min_size=1, max_size=12)
+
+
+@given(word=SCANNED, data=st.data())
+def test_recorded_blanks_are_exact(word: str, data: st.DataObject) -> None:
+    blanks: dict[int, int] = {}
+    for _ in range(4):
+        start = data.draw(st.integers(0, len(word)))
+        end = data.draw(st.integers(start, len(word)))
+        expected = all(skipping.is_silent(char) for char in word[start:end])
+        assert _is_blank(word, start, end, blanks) == expected
+        for i, j in blanks.items():
+            assert i < j <= len(word)
+            assert all(skipping.is_silent(char) for char in word[i:j])
+        if start < end and skipping.is_silent(word[start]):
+            assert start in blanks
+
+
+@given(word=SCANNED, data=st.data())
+def test_recorded_skips_before_a_bracket_are_exact(word: str, data: st.DataObject) -> None:
+    passed: dict[int, int] = {}
+    limit = 0
+    for _ in range(4):
+        # 덩어리의 안으로 들어가면서 볼 수 있는 처음 자리는 뒤로만 간다
+        limit = data.draw(st.integers(limit, len(word)))
+        opening = data.draw(st.integers(limit, len(word)))
+        fresh = _follows_space(word, opening, limit, {})
+        assert _follows_space(word, opening, limit, passed) == fresh
+        before = word[opening - 1 : opening] if opening > limit else " "
+        if skipping.is_silent(before) and before not in " .;":
+            assert opening in passed
+        for i, j in passed.items():
+            assert 0 <= j < i
+            assert all(skipping.is_silent(x) and x not in " .;" for x in word[j:i])
 
 
 # ── 상한 ────────────────────────────────────────────────────────────────────
