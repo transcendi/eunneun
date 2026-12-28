@@ -240,6 +240,26 @@ def test_number_after_letters_is_never_certain(token: str, number: int, separato
         assert judgment.final is judge(number).final
 
 
+INLINE = st.sampled_from(
+    ["{}", "<b>{}</b>", "**{}**", "'{}'", "“{}”", "`{}`", '<span class="x">{}</span>', "~~{}~~"]
+)
+
+
+@no_deadline
+@given(
+    token=TOKENS,
+    number=st.integers(0, 10**7).map(str),
+    separator=st.sampled_from(["", " ", "  ", "-", " - ", ".", "/", "! ", ", ", ": "]),
+    around_token=INLINE,
+    around_number=INLINE,
+)
+def test_marking_up_the_parts_does_not_change_a_number_after_letters(
+    token: str, number: str, separator: str, around_token: str, around_number: str
+) -> None:
+    written = around_token.replace("{}", token) + separator + around_number.replace("{}", number)
+    assert judge(written) == judge(token + separator + number)
+
+
 @no_deadline
 @given(token=TOKENS, syllable=SYLLABLES)
 def test_hangul_after_english_decides(token: str, syllable: str) -> None:

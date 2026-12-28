@@ -426,6 +426,60 @@ def test_number_after_letters_that_is_not_read(word: str) -> None:
     assert judge(word) == UNKNOWN
 
 
+@pytest.mark.parametrize(
+    ("plain", "written"),
+    [
+        # 태그, 강조 기호, 따옴표, 보이지 않는 글자는 없는 것과 같다
+        *(("MP3", word) for word in ("<b>MP</b>3", "MP<b>3</b>", "**MP**3", "MP**3**", "'MP'3")),
+        *(("MP3", word) for word in ("“MP”3", "「MP」3", "`MP`3", "~~MP~~3", "||MP||3", "MP\x003")),
+        *(("MP3", word) for word in ("<i><b>MP</b></i>3", "__MP__<b>3</b>", "MP<!-- x -->3")),
+        ("MP3", '<a href="https://a.example/' + "a" * 200 + '1">MP</a>3'),
+        ("MP3", 'MP<a href="https://a.example/' + "a" * 200 + '1">3</a>'),
+        *(
+            ("Level 3", word)
+            for word in ("Level  3", "Level \t\n 3", "<b>Level</b> 3", "'Level' 3")
+        ),
+        *(("Level 3", word) for word in ("Level <b>3</b>", "**Level** 3", "Level\u3000\u00a03")),
+        ("F-16", "<b>F</b>-16"),
+        ("No. 1", "<b>No</b>. 1"),
+        ("1e3", "<b>1e</b>3"),
+        ("café 3", "<b>café</b> 3"),
+    ],
+    ids=ascii,
+)
+def test_markup_between_letters_and_a_number_changes_nothing(plain: str, written: str) -> None:
+    assert judge(written) == judge(plain)
+
+
+@pytest.mark.parametrize(
+    ("word", "reading"),
+    [
+        # 기호가 이름의 일부거나 이름과 번호를 잇는다. 영문 바로 뒤의 숫자와 같다
+        *(
+            ("Level - 3", "스리"),
+            ("COVID \u2013 19", "십구"),
+            ("HTTP/3", "스리"),
+            ("C++ 3", "스리"),
+        ),
+        *(("C++17", "십칠"), ("Yahoo! 3", "스리"), ("Yahoo!3", "스리"), ("Disney+ 3", "스리")),
+        # 어느 쪽으로도 읽을 수 있다. 한국어로 읽고 추정으로 둔다
+        *(("A / 3", "삼"), ("x + 3", "삼"), ("x = 3", "삼"), ("Score: 3", "삼"), ("A & 3", "삼")),
+        *(("What? 3", "삼"), ("(Apple) 3", "삼"), ("Apple 🍎 3", "삼"), ("Apple -> 3", "삼")),
+        *(("영화 <Titanic> 3", "삼"), ("<Big Fish> 3", "삼")),
+    ],
+    ids=ascii,
+)
+def test_number_after_letters_and_a_mark_is_estimated(word: str, reading: str) -> None:
+    assert judge(word) == estimated(reading, Source.ALNUM)
+
+
+@pytest.mark.parametrize(
+    "word", ["Apple, 3", "Apple,3", "Apple; 3", "Apple...3", "Apple… 3", "<b>Apple</b>, 3"]
+)
+def test_number_after_a_phrase_is_read_in_korean_for_sure(word: str) -> None:
+    assert judge(word) == Judgment(Final.OTHER, Grade.CERTAIN, Source.NUMBER)
+
+
 def test_number_after_hangul_is_read_in_korean_for_sure() -> None:
     assert judge("아이폰 15") == Judgment(Final.NONE, Grade.CERTAIN, Source.NUMBER)
     assert judge("갤럭시 3") == Judgment(Final.OTHER, Grade.CERTAIN, Source.NUMBER)
