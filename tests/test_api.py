@@ -63,11 +63,15 @@ def test_enum_members() -> None:
     }
 
 
-def test_every_enum_member_is_described_in_help() -> None:
-    # 값에 적은 문자열은 편집기만 보여 준다. help()에는 클래스의 docstring이 나온다
+def names_in_help(kind: type) -> list[str]:
+    return re.findall(r"^- `(\w+)`: ", inspect.getdoc(kind) or "", re.MULTILINE)
+
+
+def test_every_member_and_field_is_described_in_help() -> None:
+    # 값과 필드에 적은 문자열은 편집기만 보여 준다. help()에는 클래스의 docstring이 나온다
     for kind in (Batchim, Grade, Source):
-        listed = re.findall(r"^- `(\w+)`: ", inspect.getdoc(kind) or "", re.MULTILINE)
-        assert listed == [member.name for member in kind]
+        assert names_in_help(kind) == [member.name for member in kind]
+    assert names_in_help(JosaForms) == list(JosaForms._fields)
 
 
 def test_source_tells_who_gave_the_reading() -> None:

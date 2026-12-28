@@ -168,7 +168,13 @@ else:
 
 
 class JosaForms(_Forms):
-    """조사의 형태. `on_unknown` 콜백이 두 번째 인자로 받는다."""
+    """조사의 형태. `on_unknown` 콜백이 두 번째 인자로 받는다.
+
+    - `with_batchim`: 받침 뒤에 오는 형태(`은`, `으로`)
+    - `without_batchim`: 받침 없는 말 뒤에 오는 형태(`는`, `로`)
+    - `after_rieul`: ㄹ 받침 뒤에 오는 형태(`은`, `로`)
+    - `both`: 두 형태를 함께 적은 표기(`은(는)`, `(으)로`). 인스턴스의 `both_style`을 따른다
+    """
 
     __slots__ = ()
 
