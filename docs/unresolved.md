@@ -17,44 +17,51 @@
 
 **대소문자가 섞인 토큰의 마지막 조각.** 마지막 조각에는 철자 규칙만 쓰고 예외 사전을 쓰지 않는다. 사전을 쓰면 `kit`처럼
 홀로 쓸 때와 합성어일 때 읽는 법이 다른 말(키트, 툴킷)이 틀리게 된다. 합성어에서도 같게 읽는 낱말만 따로 표시하면 고칠 수
-있다. 아래에서 앞의 셋은 틀리고(깃랩은, 데이터타입은, 오픈잡은) 마지막은 맞는다.
+있다. 토큰 전체가 사전에 있으면(`GitLab`, `DataType`) 맞는다. 아래에서 앞의 둘은 틀리고(오픈잡은, 미디어랩은) 마지막은
+맞는다.
 
 ```pycon
->>> topic("GitLab", "DataType", "OpenJob", "ToolKit")
-['GitLab는', 'DataType는', 'OpenJob는', 'ToolKit은']
+>>> topic("OpenJob", "MediaLab", "ToolKit")
+['OpenJob는', 'MediaLab는', 'ToolKit은']
 
 ```
 
 ## 사전에 넣을 것
 
-아직 넣지 않은 후보다. 예외 사전(`src/eunneun/lexicon.txt`)에는 사람이 발음을 하나씩 확인한 것만 넣는다.
+예외 사전(`src/eunneun/_lexicon_data.py`)에는 사람이 발음을 하나씩 확인한 것만 넣는다. 읽는 법이 갈려 끝소리가 달라지는
+말은 넣지 않는다. 사전에 있는 말은 확실 등급이 되기 때문이다.
 
 **`-out`으로 끝나는 합성어.** 모음 글자 둘 뒤의 `t`는 받침 없음으로 읽는다. "아웃"으로 읽는 합성어는 받침이 있다.
-`scout`(스카우트)처럼 받침이 없는 말도 같은 철자로 끝나서 규칙으로 가르지 않는다. 사전에 있는 것(`layout`, `timeout`)은
-맞는다.
+`scout`(스카우트)처럼 받침이 없는 말도 같은 철자로 끝나서 규칙으로 가르지 않는다. 사전에 있는 것(`layout`, `callout`)은
+맞는다. 한국어 글에 드문 것은 넣지 않았다.
 
 ```pycon
->>> topic("layout", "scout")
-['layout은', 'scout는']
->>> topic("callout", "rollout", "printout", "fallout", "handout", "dropout")
-['callout는', 'rollout는', 'printout는', 'fallout는', 'handout는', 'dropout는']
+>>> topic("layout", "callout", "scout")
+['layout은', 'callout은', 'scout는']
+>>> topic("turnout", "closeout", "carryout")
+['turnout는', 'closeout는', 'carryout는']
 
 ```
 
 **세 글자 이하의 대문자 단어.** 약어와 철자로 구분되지 않아서 글자 이름으로 읽는다. 단어로만 쓰는 것은 대문자 그대로
-사전에 넣는다(`TOP`, `APP`은 들어 있다). `CAR`는 카는, 나머지는 맵은, 캡은, 팝은, 컷은, 갭은이 맞다.
+사전에 넣는다(`TOP`, `APP`, `AIR`는 들어 있다). 아래의 말은 단어로 읽으면 틀리지만, 약어로도 쓰거나(`MAP`, `CUP`, `BAR`,
+`GAP`, `CAP`, `POP`) 단어로 읽는 법이 갈려서(`CUT`은 컷과 커트) 넣지 않는다. `CAR`는 한글 표기의 근거를 찾지 못했다.
+자주 나오면 `readings`에 등록한다.
 
 ```pycon
->>> topic("MAP", "CAP", "K-POP", "CUT", "GAP", "CAR")
-['MAP는', 'CAP는', 'K-POP는', 'CUT는', 'GAP는', 'CAR은']
+>>> topic("MAP", "CUP", "BAR", "GAP", "CAP", "K-POP", "CUT", "CAR")
+['MAP는', 'CUP는', 'BAR은', 'GAP는', 'CAP는', 'K-POP는', 'CUT는', 'CAR은']
+>>> Eunneun(readings={"MAP": "맵"}).attach("MAP", "은/는")
+'MAP은'
 
 ```
 
-**상표.** 표기와 다르게 읽는 이름이다. 에어팟은이 맞다.
+**읽는 법이 갈리는 이름과 낱말.** `Datadog`(데이터독, 데이터도그), `Groq`(그록, 그로크), `gig`(긱, 기그), `god`(갓, 그룹
+이름은 지오디)은 넣지 않는다. 규칙대로 받침 없음으로 읽고 추정 등급을 준다.
 
 ```pycon
->>> topic("AirPods")
-['AirPods는']
+>>> topic("Datadog", "Groq", "gig", "god")
+['Datadog는', 'Groq는', 'gig는', 'god는']
 
 ```
 
@@ -146,6 +153,20 @@
 ```pycon
 >>> topic("10kg", "2L", "GIF", "credit")
 ['10kg은', '2L는', 'GIF는', 'credit은']
+
+```
+
+**사전에 있지만 다르게도 읽는 말.** 사전에 있어서 확실 등급이지만, 같은 철자를 다르게 읽는 글에서는 틀린다. `HOT`은 핫으로
+읽는데 그룹 이름은 에이치오티다. `kit`은 표준 표기인 키트로 읽는데 킷으로 읽는 사람도 많다. 이런 글에서는 `reading`이나
+`readings`로 발음을 준다.
+
+```pycon
+>>> topic("HOT", "kit")
+['HOT은', 'kit는']
+>>> attach("HOT", "은/는", reading="에이치오티")
+'HOT는'
+>>> Eunneun(readings={"kit": "킷"}).attach("kit", "은/는")
+'kit은'
 
 ```
 

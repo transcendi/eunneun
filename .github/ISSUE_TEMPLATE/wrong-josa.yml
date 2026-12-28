@@ -12,7 +12,7 @@ body:
     attributes:
       label: 앞말
       description: 조사 앞에 오는 말. 문장부호와 공백까지 넣은 그대로 적어 주세요.
-      placeholder: GitLab
+      placeholder: OpenJob
     validations:
       required: true
   - type: input
@@ -27,14 +27,14 @@ body:
     id: expected
     attributes:
       label: 기대한 결과
-      placeholder: GitLab은
+      placeholder: OpenJob은
     validations:
       required: true
   - type: input
     id: actual
     attributes:
       label: 실제 결과
-      placeholder: GitLab는
+      placeholder: OpenJob는
     validations:
       required: true
   - type: textarea
