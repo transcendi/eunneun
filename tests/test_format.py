@@ -118,7 +118,19 @@ def test_spec_that_looks_like_josa_but_is_not(notation: str) -> None:
 
 @pytest.mark.parametrize(
     "spec",
-    # 한글 음절과 '/', '(', ')' 밖의 글자가 있거나 한글 음절이 없다
+    # 한글 음절이 없다
+    ["ㄱ", "/", "()", "/)", ":", ",:", "漢"],
+)
+def test_any_other_spec_is_a_standard_spec(spec: str) -> None:
+    for value in ("책", 3, datetime(2024, 5, 1)):
+        assert outcome(ko.format, f"{{:{spec}}}", value) == outcome(
+            str.format, f"{{:{spec}}}", value
+        )
+
+
+@pytest.mark.parametrize(
+    "spec",
+    # 한글 음절과 '/', '(', ')' 밖의 글자가 있다
     [
         "가>5",
         " 은",
@@ -126,21 +138,79 @@ def test_spec_that_looks_like_josa_but_is_not(notation: str) -> None:
         "은,",
         "은는3",
         "이 아니라",
-        "ㄱ",
-        "/",
-        "()",
-        "/)",
-        ":",
         "은:",
-        ",:",
-        "漢",
+        ",은",
+        ">10을",
+        unicodedata.normalize("NFD", ",은"),
     ],
 )
-def test_any_other_spec_is_a_standard_spec(spec: str) -> None:
-    for value in ("책", 3, datetime(2024, 5, 1)):
-        assert outcome(ko.format, f"{{:{spec}}}", value) == outcome(
-            str.format, f"{{:{spec}}}", value
-        )
+def test_other_spec_with_hangul_is_a_standard_spec_with_a_hint(spec: str) -> None:
+    template = f"{{0:{spec}}}"
+    for value in ("책", 3, Clock()):
+        try:
+            expected = str.format(template, value)
+        except ValueError as error:
+            with pytest.raises(TemplateError) as caught:
+                ko.format(template, value)
+            message = str(caught.value)
+            assert repr(template) in message
+            assert f"({error})" in message
+            assert "마지막 콜론 뒤에 공백 없이 적는다('{name:은}', '{price:,:은}')" in message
+            assert type(caught.value.__cause__) is ValueError
+        else:
+            assert ko.format(template, value) == expected
+
+
+def test_message_of_a_misplaced_josa() -> None:
+    with pytest.raises(TemplateError) as caught:
+        ko.format("{price:,은} 냈다", price=3)
+    assert str(caught.value) == (
+        "포맷 스펙으로 값을 포맷할 수 없다: '{price:,은}' (Cannot specify ',' with '\\xc740'.). "
+        "조사를 적은 것이면 마지막 콜론 뒤에 공백 없이 적는다('{name:은}', '{price:,:은}'). "
+        "그 밖의 한글은 필드 밖 본문에 적는다"
+    )
+    # 안내한 대로 적으면 된다
+    assert ko.format("{price:,:은} 냈다", price=3) == "3은 냈다"
+
+
+def test_standard_spec_before_a_josa_gets_the_same_hint() -> None:
+    for template in ("{price:,원:을}", "{price!s:,원:을}", "{price: 원:을}"):
+        with pytest.raises(TemplateError) as caught:
+            ko.format(template, price=3)
+        assert repr(template) in str(caught.value)
+        assert type(caught.value.__cause__) is ValueError
+    # 한글이 없는 스펙의 오류는 str.format과 같다
+    for spec in (",d,", "ㄱ", "y"):
+        assert outcome(ko.format, f"{{:{spec}:을}}", 3) == outcome(str.format, f"{{:{spec}}}", 3)
+        assert outcome(ko.format, f"{{:{spec}:을}}", 3)[0] is ValueError
+
+
+def test_hangul_in_a_nested_field_gets_no_hint() -> None:
+    # 중첩 필드의 이름이나 값에 한글이 있는 것은 조사를 잘못 적은 것이 아니다
+    for template, values in (
+        ("{x:>{너비}}", {"x": 3, "너비": "?"}),
+        ("{x:{y}}", {"x": 3, "y": "은"}),
+        ("{x:,{y}}", {"x": 3, "y": "은"}),
+    ):
+        ours = outcome(ko.format, template, **values)
+        assert ours == outcome(str.format, template, **values)
+        assert ours[0] is ValueError
+        assert outcome(ko.format, template[:-1] + ":을}", **values) == ours
+    with pytest.raises(TemplateError, match="마지막 콜론"):
+        ko.format("{x:>{y}은}", x=3, y=5)
+
+
+def test_error_raised_by_the_value_is_kept_as_the_cause() -> None:
+    class Picky:
+        def __format__(self, spec: str) -> str:
+            raise UnicodeError("한글을 받지 않는다") if spec else TypeError(spec)
+
+    with pytest.raises(TemplateError, match="한글을 받지 않는다") as caught:
+        ko.format("{:%H시}", Picky())
+    assert type(caught.value.__cause__) is UnicodeError
+    # ValueError가 아니면 바꾸지 않는다
+    with pytest.raises(TypeError):
+        ko.format("{:, 은}", None)
 
 
 def test_time_spec_ending_with_hangul_after_a_colon_looks_like_josa() -> None:
@@ -194,6 +264,16 @@ def test_name_that_starts_with_the_mark_is_an_ordinary_name() -> None:
     assert ko.format("{~x:은}", **{"~x": "책"}) == "책은"
     with pytest.raises(KeyError):
         ko.format("{~x:은}")
+    assert ko.format("{~은}{ ~:은}", **{"~은": "가", " ~": "책"}) == "가책은"
+
+
+@pytest.mark.parametrize(
+    "template", ["{~은}", "{~은/는}", "{ ~:은}", "{~ :은}", "{~ 은}", "{ ~}", "{:>{~은}}"]
+)
+def test_josa_site_with_a_wrong_name(template: str) -> None:
+    with pytest.raises(TemplateError, match=r"공백 없이 '\{~:은\}'처럼 적는다") as caught:
+        ko.format("책" + template, "사과")
+    assert type(caught.value.__cause__) is KeyError
 
 
 # ── 앞말은 조립된 글이다(S3) ────────────────────────────────────────────────

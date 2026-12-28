@@ -14,8 +14,12 @@ def shorten(value: object) -> str:
     if isinstance(value, str) and len(value) > _MAX_SHOWN:
         # 긴 글 전체의 repr을 만들지 않는다. 이어 붙인 글도 상한보다 길어서 아래에서 가운데가 빠진다
         value = value[:_MAX_SHOWN] + value[-_MAX_SHOWN:]
-    text = repr(value)
-    if len(text) <= _MAX_SHOWN + 2:  # 따옴표 둘
+    return shorten_text(repr(value))
+
+
+def shorten_text(text: str) -> str:
+    """메시지에 그대로 넣을 글. 길면 가운데를 `...`으로 줄인다."""
+    if len(text) <= _MAX_SHOWN + 2:  # repr이 붙이는 따옴표 둘
         return text
     return f"{text[: _MAX_SHOWN // 2]}...{text[-_MAX_SHOWN // 2 :]}"
 
@@ -51,7 +55,7 @@ class ReadingError(EunneunError, ValueError):
 
 
 class TemplateError(EunneunError, ValueError):
-    """포맷 문자열의 조사 자리 문법 오류."""
+    """포맷 문자열에 조사를 잘못 적었다."""
 
 
 class UnknownWordError(EunneunError):

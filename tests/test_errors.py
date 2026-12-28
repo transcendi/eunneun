@@ -230,6 +230,8 @@ RAISING = Eunneun(on_unknown="raise")
         (lambda: eunneun.format("{~:" + LONG + "}"), {}),
         (lambda: eunneun.format("{" + LONG + ":은}", **{LONG: None}), {}),
         (lambda: eunneun.format("{0:{" + LONG + ":은}}", 1), {}),
+        (lambda: eunneun.format("{0:" + LONG + "은,}", "책"), {}),
+        (lambda: eunneun.format("{~" + "은" * HUGE + "}"), {}),
     ],
 )
 def test_long_input_is_shortened_only_in_the_message(
@@ -237,7 +239,7 @@ def test_long_input_is_shortened_only_in_the_message(
 ) -> None:
     with pytest.raises(EunneunError) as caught:
         call()
-    assert len(str(caught.value)) < 500
+    assert len(str(caught.value)) < 600
     # 값을 비교하는 메시지가 100만 자가 되지 않도록 결과만 본다
     same = vars(caught.value) == attributes
     assert same

@@ -326,6 +326,8 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 
 - 스펙의 마지막 콜론 뒤가 한글 음절과 `/`, `(`, `)`뿐이면 조사로 본다. 조사로 해석할 수 없으면
   `JosaNotationError`다. 그래서 `{t:%H:시}`처럼 콜론 뒤에 한글만 오는 시각 스펙은 쓸 수 없다.
+- 콜론을 빠뜨리거나(`{price:,은}`) 공백을 넣으면(`{name: 은}`) 조사가 아니라 표준 포맷 스펙으로 본다. 값을 그 스펙으로
+  포맷할 수 없으면 `TemplateError`가 고칠 방법을 알려 준다. `{t:%H시}`처럼 한글이 든 스펙도 포맷할 수 있으면 그대로 쓴다.
 - 조사를 적은 필드의 값이 `None`이나 `bool`이면 `WordTypeError`다. 그 밖의 값은 `str.format`처럼 포맷한
   문자열을 읽는다.
 - `{who:이}`에 `나`를 넣으면 `내가`가 된다. 바로 앞의 글이 글자나 숫자로 끝나면 낱말의 일부로 보고 바꾸지 않는다.
@@ -426,7 +428,7 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 | `JosaNotationError` (`ValueError`) | 알아볼 수 없는 조사 표기 |
 | `WordTypeError` (`TypeError`) | 앞말이 문자열도 수도 아님 |
 | `ReadingError` (`ValueError`) | 준 발음이 한글로 끝나지 않음 |
-| `TemplateError` (`ValueError`) | 포맷 문자열의 조사 자리를 잘못 적음 |
+| `TemplateError` (`ValueError`) | 포맷 문자열에 조사를 잘못 적음 |
 | `UnknownWordError` | `on_unknown="raise"`일 때 앞말을 읽지 못함 |
 
 잘못된 입력은 예외의 속성에 들어 있다. `ReadingError`는 `word`(낱말)와 `reading`(그 낱말의 발음), `JosaNotationError`는
