@@ -91,3 +91,8 @@ dev = [
 ]
 # 배포본을 짓는 도구. 버전과 해시를 uv.lock에 고정하려고 둔다. 쓰는 방법은 docs/release.md에 있다
 build = ["hatchling>=1.27"]
+# 워크플로 린트. zizmor는 Python 3.11 이상만 지원한다
+workflows = [
+    "actionlint-py>=1.7.12.25",
+    "zizmor>=1.33.1; python_version >= '3.11'",
+]
