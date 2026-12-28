@@ -395,6 +395,9 @@ def test_digit_after_a_unit_letter_is_a_number_after_letters() -> None:
         ("$ 100", estimated("달러")),
         ("-$100", estimated("달러")),
         ("$-100", estimated("달러")),
+        # 띄어 쓴 줄표는 부호가 아니다
+        ("₩ -2", certain("원")),
+        ("₩ - 2", certain("이")),
         ("US$100", estimated("달러")),
         ("**$**100", estimated("달러")),
         ("<b>$</b>100", estimated("달러")),
@@ -503,6 +506,10 @@ def test_format_does_not_join_numbers_across_lines() -> None:
 def test_a_number_in_a_script_tag_is_not_read(tag: str) -> None:
     for before in ("5", "x", "사과"):
         assert judge(f"{before}{tag}2</sup>") == UNKNOWN
+
+
+def test_date_with_a_space_on_both_sides_of_the_point() -> None:
+    assert judge("2024 . 12 . 24") == judge("12 . 24") == UNKNOWN
 
 
 def test_label_with_a_colon_before_a_number() -> None:
