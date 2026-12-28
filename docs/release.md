@@ -17,8 +17,9 @@
    | 환경 이름 | `pypi` |
 
    pending publisher는 이름을 예약하지 않는다. 첫 업로드 전에 다른 사람이 같은 이름을 등록하면 쓸 수 없다.
-2. GitHub 저장소의 Settings → Environments에서 `pypi` 환경을 만든다. Required reviewers를 켜 두면 올리기 직전에
-   한 번 더 확인할 수 있다.
+2. GitHub 저장소의 Settings → Environments에서 `pypi` 환경을 만들고 **Required reviewers를 반드시 켠다**. 켜지 않으면
+   태그를 미는 것만으로 PyPI에 올라간다. 환경을 만들지 않고 태그를 밀면 GitHub가 검토자 없는 환경을 저절로 만들므로,
+   첫 태그를 밀기 전에 설정한다.
 
 ## 릴리스마다
 
@@ -26,14 +27,16 @@
 2. `pyproject.toml`의 버전을 올리고(`uv version 0.1.0`) `CHANGELOG.md`의 해당 버전에 날짜를 적는다. 출력이 달라지는
    낱말이 있으면 함께 적는다. `uv.lock`도 같이 커밋한다.
 3. `main`에 병합하고 CI가 통과하는지 본다.
-4. 병합한 커밋에 태그를 만들어 민다. 태그 이름은 `v` + `pyproject.toml`의 버전이다. 다르면 워크플로가 실패한다.
+4. 병합한 커밋에 태그를 만들어 민다. 태그 이름은 `v` + `pyproject.toml`의 버전이다. 이름이 다르거나, 개발
+   버전(`.dev`)이거나, 태그의 커밋이 `main`에 없으면 워크플로가 실패한다.
 
    ```console
    git tag -a v0.1.0 -m v0.1.0
    git push origin v0.1.0
    ```
 
-5. 새 환경에 설치해 확인한다.
+5. 워크플로가 올리기 직전에 멈추면, 검토자가 빌드와 검사 결과를 보고 `pypi` 환경의 배포를 승인한다.
+6. 새 환경에 설치해 확인한다.
 
    ```console
    uv run --isolated --no-project --with eunneun==0.1.0 python -c "import eunneun; print(eunneun.attach('책', '은/는'))"

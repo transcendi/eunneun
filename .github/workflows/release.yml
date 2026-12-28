@@ -16,17 +16,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # 태그의 커밋이 main에 있는지 보려면 전체 이력이 필요하다
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           require-checksums: true
           enable-cache: false
           python-version: "3.14"
-      - name: Check that the tag matches the version in pyproject.toml
+      - name: Check that the tag is a release version and matches pyproject.toml
         run: |
           version="$(uv version --short)"
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "태그 $GITHUB_REF_NAME와 pyproject.toml의 버전 $version이 다르다" >&2
+            echo "태그 ${GITHUB_REF_NAME}, pyproject.toml의 버전 ${version}: 서로 다르다" >&2
+            exit 1
+          fi
+          case "$version" in
+            *dev*)
+              echo "개발 버전은 올리지 않는다: ${version}" >&2
+              exit 1
+              ;;
+          esac
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "커밋이 main에 없는 태그다: ${GITHUB_REF_NAME}" >&2
             exit 1
           fi
       - name: Build sdist and wheel
