@@ -81,7 +81,11 @@ Judgment(final=Final.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=
 
 ```
 
-규칙으로 방향을 알 수 없는 쌍은 `(받침형, 무받침형)` 튜플로 넘긴다.
+이름 뒤의 `이`가 붙은 꼴(`영숙이도`, `영숙이에게`)도 받는다. 그래서 `이도`는 `도`와 다른 조사다. `attach("책", "이도")`는
+`책이도`, `attach("사과", "이도")`는 `사과도`다. `이가`와 `이는`은 쌍(`이가/가`)으로 적을 때만 받는다.
+
+규칙으로 방향을 알 수 없는 쌍은 `(받침형, 무받침형)` 튜플로 넘긴다. 형태가 하나뿐인데 받지 않는 조사도 같은 것을 둘
+담은 튜플로 넘긴다. 포맷 문자열에는 튜플을 적을 수 없다. 형태가 하나뿐인 조사는 필드 밖 본문에 그대로 적는다.
 
 ```pycon
 >>> attach("책", ("관", "완")), attach("사과", ("관", "완"))
@@ -104,7 +108,7 @@ Judgment(final=Final.NONE, grade=Grade.CERTAIN, source=Source.HANGUL, irregular=
 >>> attach("사과", "은행")
 Traceback (most recent call last):
     ...
-eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 표기다: '은행'. '이라고/라고'처럼 '받침형/무받침형' 쌍으로 적고, 형태가 하나뿐이면 같은 것을 둘 담은 튜플로 넘긴다
+eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 표기다: '은행'. '이라고/라고'처럼 '받침형/무받침형' 쌍으로 적는다. 형태가 하나뿐인 조사는 pick과 attach에는 같은 것을 둘 담은 튜플로 넘기고, 포맷 문자열에는 필드 밖 본문에 그대로 적는다
 
 ```
 

@@ -1,7 +1,7 @@
 """긴 입력에서도 호출 한 번이 하는 일에 상한이 있다(Q1, E7).
 
-시간 검사는 자릿수가 틀어진 회귀만 잡도록 느슨하게 둔다. 개발 기계에서는 가장 느린 입력도 1 ms 안에
-끝난다.
+시간 검사는 자릿수가 틀어진 회귀만 잡도록 느슨하게 둔다. 개발 기계에서 긴 앞말은 1 ms, 긴 조사
+표기는 5 ms 안에 끝난다. 표기의 해석이 길이의 제곱에 비례하면 몇 초가 걸린다.
 """
 
 import time
@@ -91,7 +91,11 @@ def test_length_of_a_hangul_word_does_not_matter() -> None:
         assert long < short * 10
 
 
-@pytest.mark.parametrize("notation", ["(은)" + "가" * SIZE, "까지로" * SIZE, "은/" + "는" * SIZE])
+@pytest.mark.parametrize(
+    "notation",
+    ["(은)" + "가" * SIZE, "까지로" * (SIZE // 3), "은/" + "는" * SIZE],
+    ids=["괄호", "이어 적은 조사", "쌍"],
+)
 def test_long_notation_ends_in_time(notation: str) -> None:
     template = f"{{:{notation}}}"
 

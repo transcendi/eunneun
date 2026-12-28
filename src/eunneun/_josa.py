@@ -66,6 +66,7 @@ INVARIANT_FORMS = (
 _DROPPED_I_FORMS = (
     *("여", "시여", "나", "나마", "란", "든", "든지", "랑", "며", "고", "야말로", "라도"),
     *("다", "라", "라고", "라는", "라서", "라면", "면", "니까", "지만", "네요", "죠"),
+    *("거나", "라며", "라고는"),
 )
 
 # 무받침형 → 받침형
@@ -101,17 +102,21 @@ _TAILS: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(("은", "는"), ("커녕", "요")),
     **dict.fromkeys(("을", "를"), ("요",)),
     **dict.fromkeys(("과", "와"), _AFTER_CASE),
-    **dict.fromkeys(("으로", "로"), (*_AFTER_CASE, "서", "써", "나", "라도")),
+    **dict.fromkeys(("으로", "로"), (*_AFTER_CASE, "서", "써", "나", "라도", "든", "선")),
     # 자리를 나타내는 조사. '서'와 '써'는 으로/로, 에게, 한테 뒤에만 온다
-    **dict.fromkeys(("에서", "께", "께서", "서", "써"), _AFTER_CASE),
+    **dict.fromkeys(("께", "께서", "서", "써"), _AFTER_CASE),
+    "에서": (*_AFTER_CASE, "야"),
     "에": (*_AFTER_CASE, "나", "라도"),
     **dict.fromkeys(("에게", "한테"), (*_AFTER_CASE, "서", "로")),
     # 뜻을 더하는 조사
     **dict.fromkeys(("하고", "치고", "더러", "보고"), ("는", "도", "만", "요")),
-    **dict.fromkeys(("마저", "조차", "밖에", "마다", "같이", "보다", "대로"), _ENDINGS),
-    "만": _ENDINGS,
+    **dict.fromkeys(("마저", "조차", "밖에", "마다", "같이"), _ENDINGS),
+    "보다": (*_ENDINGS, "야"),
+    "대로": (*_ENDINGS, "만"),
+    "만": (*_ENDINGS, "으론"),
     "뿐": (*_ENDINGS, "만"),
-    **dict.fromkeys(("까지", "부터", "만큼", "처럼"), (*_ENDINGS, "만", "밖에")),
+    "까지": (*_ENDINGS, "만", "밖에", "야"),
+    **dict.fromkeys(("부터", "만큼", "처럼"), (*_ENDINGS, "만", "밖에")),
     "도": ("요",),
     # '이'가 붙거나 빠지는 조사. 한 형태로는 '이'가 붙은 꼴만 받는다
     "이라고": ("는", "도", "만", "까지", "요"),
@@ -125,7 +130,8 @@ _ANY_PAIR = (
     *(
         (with_final, without_final)
         for without_final, with_final in WITHOUT_FINAL_FORMS.items()
-        if without_final not in ("여", "시여")  # 부르는 말에만 붙는다
+        # 여와 시여는 부르는 말에만 붙고, 나머지 셋은 앞말에 바로 붙는 꼴만 받는다
+        if without_final not in ("여", "시여", "거나", "라며", "라고는")
     ),
 )
 _AGREEING_TAILS: dict[str, tuple[Pair, ...]] = {
@@ -309,7 +315,8 @@ def _unreadable(notation: str) -> JosaNotationError:
 def _raise_undirected(notation: str) -> NoReturn:
     raise JosaNotationError(
         f"어느 쪽이 받침형인지 알 수 없는 조사 표기다: {notation!r}. "
-        "(받침형, 무받침형) 튜플로 넘긴다",
+        "pick과 attach에는 (받침형, 무받침형) 튜플로 넘긴다. 포맷 문자열에는 적을 수 없으므로 "
+        "attach로 붙인 글을 값으로 넘긴다",
         notation,
     )
 
@@ -356,7 +363,8 @@ def _from_single(notation: str, form: str) -> Pair:
             raise _rejected(notation, instead)
     raise JosaNotationError(
         f"한 형태만으로는 알 수 없는 조사 표기다: {notation!r}. '이라고/라고'처럼 "
-        "'받침형/무받침형' 쌍으로 적고, 형태가 하나뿐이면 같은 것을 둘 담은 튜플로 넘긴다",
+        "'받침형/무받침형' 쌍으로 적는다. 형태가 하나뿐인 조사는 pick과 attach에는 같은 것을 둘 "
+        "담은 튜플로 넘기고, 포맷 문자열에는 필드 밖 본문에 그대로 적는다",
         notation,
     )
 

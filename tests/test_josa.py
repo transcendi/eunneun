@@ -203,11 +203,43 @@ def test_without_final_form_alone(without_final: str) -> None:
         ("만은", ("만은", "만은", "만은")),
         ("까지가", ("까지가", "까지가", "까지가")),
         ("뿐이다", ("뿐이다", "뿐이다", "뿐이다")),
+        ("만으론", ("만으론", "만으론", "만으론")),
+        ("에서야", ("에서야", "에서야", "에서야")),
+        ("까지야", ("까지야", "까지야", "까지야")),
+        ("보다야", ("보다야", "보다야", "보다야")),
+        ("대로만", ("대로만", "대로만", "대로만")),
+        ("로든", ("으로든", "로든", "로든")),
+        ("으로든", ("으로든", "로든", "로든")),
+        ("로선", ("으로선", "로선", "로선")),
+        ("으로선", ("으로선", "로선", "로선")),
+        ("거나", ("이거나", "거나", "이거나")),
+        ("이거나", ("이거나", "거나", "이거나")),
+        ("라며", ("이라며", "라며", "이라며")),
+        ("이라며", ("이라며", "라며", "이라며")),
+        ("라고는", ("이라고는", "라고는", "이라고는")),
         ("만이라도", ("만이라도", "만이라도", "만이라도")),
     ],
 )
 def test_one_form(form: str, expected: tuple[str, str, str]) -> None:
     assert forms(form) == expected
+
+
+def test_joined_josa_after_each_final() -> None:
+    expected = {
+        "로든": "책으로든 사과로든 물로든",
+        "로선": "책으로선 사과로선 물로선",
+        "만으론": "책만으론 사과만으론 물만으론",
+        "에서야": "책에서야 사과에서야 물에서야",
+        "까지야": "책까지야 사과까지야 물까지야",
+        "보다야": "책보다야 사과보다야 물보다야",
+        "대로만": "책대로만 사과대로만 물대로만",
+        "거나": "책이거나 사과거나 물이거나",
+        "라며": "책이라며 사과라며 물이라며",
+        "라고는": "책이라고는 사과라고는 물이라고는",
+    }
+    for josa, text in expected.items():
+        assert " ".join(attach(word, josa) for word in ("책", "사과", "물")) == text
+        assert Eunneun().format(f"{{:{josa}}} {{:{josa}}} {{:{josa}}}", "책", "사과", "물") == text
 
 
 def test_rieul_rule_looks_at_the_form_not_the_name() -> None:
@@ -255,7 +287,7 @@ def test_word_that_starts_like_a_josa(form: str) -> None:
         (pick, ("책", form)),
         (ko.format, ("{:" + form + "}", "사과")),
     ):
-        with pytest.raises(JosaNotationError, match="쌍으로 적고") as caught:
+        with pytest.raises(JosaNotationError, match="쌍으로 적는다") as caught:
             function(*arguments)
         assert caught.value.josa == form
 
@@ -283,6 +315,17 @@ def test_notation_length_is_limited(filler: str) -> None:
             resolve_josa(longest)
         except JosaNotationError as error:
             assert "너무 길다" not in str(error)
+
+
+def test_length_limit_is_100() -> None:
+    # 문서에 적은 숫자다. MAX_NOTATION을 바꾸면 여기와 문서도 함께 바꾼다
+    longest = "(은)는" + "가" * 96
+    assert len(longest) == 100
+    assert forms(longest) == ("은" + "가" * 96, "는" + "가" * 96, "은" + "가" * 96)
+    assert forms(("가" * 100, "나" * 100)) == ("가" * 100, "나" * 100, "가" * 100)
+    for longer in (longest + "가", ("가" * 101, "나"), ("가", "나" * 101)):
+        with pytest.raises(JosaNotationError, match=r"너무 길다: 101자\. 100자까지"):
+            resolve_josa(longer)
 
 
 def test_length_limit_applies_to_tuples_and_format() -> None:
@@ -334,7 +377,7 @@ def test_length_limit_applies_to_tuples_and_format() -> None:
         "으면",
         "가는",
         "아니다",
-        "라고는",
+        "라고도",
         "였습니다",
         "어요",
         "요",
@@ -385,6 +428,22 @@ def test_misleading_notation_says_what_to_write(josa: str, instead: str) -> None
         attach("책", josa)
 
 
+def test_message_works_for_functions_and_templates() -> None:
+    # 포맷 문자열에는 튜플을 적을 수 없다. 두 경로에서 할 일을 다 알려 준다
+    for form in ("까지서", "관/완"):
+        with pytest.raises(JosaNotationError) as by_function:
+            attach("책", form)
+        with pytest.raises(JosaNotationError) as by_format:
+            Eunneun().format("{:" + form + "}", "책")
+        assert str(by_function.value) == str(by_format.value)
+        assert "튜플" in str(by_format.value)
+        assert "포맷 문자열에는" in str(by_format.value)
+    # 메시지대로 하면 된다
+    assert attach("책", ("까지서", "까지서")) == "책까지서"
+    assert Eunneun().format("{}까지서", "책") == "책까지서"
+    assert Eunneun().format("{}", attach("책", ("관", "완"))) == "책관"
+
+
 # ── 내장 목록 ───────────────────────────────────────────────────────────────
 
 
@@ -411,6 +470,8 @@ def test_built_in_lists_cover_the_vectors() -> None:
         "와는",
     }
     without_forms = {without for _, without, _ in COVERAGE}
+    # 벡터에는 없지만 흔해서 목록에 둔 것
+    without_forms |= {"거나", "라며", "라고는"}
     assert without_forms == by_rule | set(WITHOUT_FINAL_FORMS) | set(AMBIGUOUS_FORMS)
 
 
