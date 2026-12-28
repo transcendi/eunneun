@@ -135,8 +135,9 @@ class Eunneun:
     def judge(self, word: Word, *, reading: Reading | None = None) -> Judgment:
         """앞말의 끝소리와 그것을 어떻게 알았는지를 돌려준다.
 
-        `irregular`와 `on_unknown`은 결과에 영향을 주지 않는다. `estimate`를 꺼도 추정한 끝소리와
-        등급을 그대로 알려 준다.
+        `irregular`와 `on_unknown`은 결과에 영향을 주지 않는다. `resolver`를 부르는 조건은 `pick`과
+        같고, `resolver`가 발음을 돌려주면 그 발음의 판정이다. 돌려주지 않으면 `estimate`를 꺼도
+        추정한 끝소리와 등급을 그대로 알려 준다.
         """
         if isinstance(word, str):
             return _to_judgment(word, self._judge(word, reading))

@@ -206,6 +206,22 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 
 ```
 
+`judge`는 추정을 꺼도 추정한 끝소리와 등급을 그대로 알려 준다. `resolver`가 있으면 `pick`과 같은 조건에서 부르고, 돌려준
+발음으로 판정한다. 그 설정에서 실제로 조사를 고르는지는 같은 설정에 `on_unknown="raise"`를 더한 인스턴스의 `pick`이
+`UnknownWordError`를 내는지로 알아본다.
+
+```pycon
+>>> ko.judge("Google").grade
+<Grade.ESTIMATED: 'estimated'>
+>>> Eunneun(estimate=False, resolver={"Google": "구글"}.get).judge("Google").grade
+<Grade.CERTAIN: 'certain'>
+>>> Eunneun(estimate=False, on_unknown="raise").pick("Google", "은/는")
+Traceback (most recent call last):
+    ...
+eunneun._errors.UnknownWordError: 앞말의 끝소리를 알 수 없다: 'Google' + '은/는'. 발음을 알면 pick과 attach의 reading이나 Eunneun의 readings, resolver로 알려 준다
+
+```
+
 ### 모를 때의 동작
 
 기본은 두 형태를 함께 적는 것이다. `both_style`로 적는 형식을, `on_unknown`으로 동작을 바꾼다.
