@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 # 글자 하나에 붙은 것으로 보는 결합 부호의 상한. 유니코드의 Stream-Safe Text Format(UAX #15)과 같다
 _MAX_MARKS = 30
 
+# 숫자 사이에 끼어 수, 날짜, 번호를 잇는 글자
+_NUMBER_SEPARATORS = ".,-/:"
+
 _CODES = {batchim: code for code, batchim in enumerate(BATCHIMS)}
 
 
@@ -100,11 +103,17 @@ def _is_boundary(word: str, start: int) -> bool:
     """`word[start]`의 앞이 낱말 경계인가.
 
     글자나 숫자가 아닌 것이 끼면 경계다. 한글과 한글이 아닌 글자 사이(`삼성Galaxy`), 숫자와 그 뒤의
-    글자 사이(`10kg`)도 경계다. 영문과 그 뒤의 숫자 사이는 경계가 아니다(`MP3`의 `3`).
+    글자 사이(`10kg`)도 경계다. 영문과 그 뒤의 숫자 사이는 경계가 아니고(`MP3`의 `3`), 수의 중간도
+    아니다(`2.7`의 `7`).
     """
     before, after = letter_at(word, start - 1), letter_at(word, start)
     if not (before and after):
-        return True
+        return not (
+            after.isdecimal()
+            and start > 1
+            and word[start - 1] in _NUMBER_SEPARATORS
+            and word[start - 2].isdecimal()
+        )
     if before.isdecimal():
         return after.isalpha()
     return _is_hangul(before) != _is_hangul(after)

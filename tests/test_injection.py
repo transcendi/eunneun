@@ -161,12 +161,35 @@ def test_readings(word: str, batchim: Batchim | None) -> None:
 @pytest.mark.parametrize(
     ("key", "word", "found"),
     [
+        # 수의 중간에는 맞지 않는다
+        ("7", "2.7", False),
+        ("7", "1,7", False),
+        ("7", "010-1234-7", False),
+        ("7", "1/7", False),
+        ("7", "10:7", False),
+        ("7", "107", False),
+        ("007", "10,007", False),
+        ("7세대", "2.7세대", False),
+        ("7", "온도 2.7", False),
+        # 수가 아닌 것과 이어진 숫자에는 맞는다
+        ("7", "7", True),
+        ("7", "-7", True),
+        ("7", "No.7", True),
+        ("7", "윈도우 7", True),
+        ("7", "윈도우7", True),
+        ("7", "Windows-7", True),
+        ("7", "1, 7", True),
+        ("2.7", "2.7", True),
+        ("2.7", "파이썬 2.7", True),
+        ("Galaxy S24", "2025.Galaxy S24", True),
         # 숫자 바로 뒤의 단위
         ("kg", "10kg", True),
         ("kg", "10 kg", True),
         ("kg", "10.5kg", True),
         ("kg", "무게 1,000KG", True),
         ("µm", "5µm", True),
+        ("5g", "2.5g", False),
+        ("5g", "LTE/5G", True),
         # 영문 뒤의 숫자와 영문은 낱말의 일부다
         ("3", "MP3", False),
         ("kg", "pkg", False),
