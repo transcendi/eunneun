@@ -102,6 +102,8 @@ def read_number(text: str) -> Verdict:
     letters = _letters_end(before)
     if letters >= 0:
         return read_after_letters(before[:letters], number, final)
+    if before and _continues_number(*_split_gap(before), number):
+        return UNREADABLE
     return _read_after(before, (final, Grade.CERTAIN, Source.NUMBER))
 
 
@@ -142,6 +144,37 @@ def _is_date(groups: list[str]) -> bool:
     if len(days) > 1 or any(len(group) > 2 for group in (month, *days)):
         return False
     return 1 <= int(month) <= 12 and all(1 <= int(day) <= 31 for day in days)
+
+
+def _split_gap(before: str) -> tuple[str, str]:
+    """숫자 앞의 글을 (글자나 숫자로 끝나는 글, 그 뒤에 낀 기호와 공백)으로 나눈다.
+
+    이어진 공백은 하나로 줄이고, 하이픈과 대시는 전부 `-`로 적는다.
+    """
+    gap = ""
+    while before and not before[-1].isalnum():
+        char = before[-1]
+        if char.isspace():
+            before = before.rstrip()
+            gap = " " + gap
+        else:
+            before = before[:-1]
+            gap = ("-" if category(char) == "Pd" else char) + gap
+    return before, gap
+
+
+def _continues_number(lead: str, gap: str, number: str) -> bool:
+    """앞의 숫자와 이어서 읽는 꼴인가. 띄어 쓴 날짜(`2024. 12. 24`, `2024 - 12 - 24`)다."""
+    previous = lead[len(lead.rstrip(DIGITS)) :]
+    if not previous:
+        return False
+    # 바로 앞의 숫자와 월-일이나 연-월의 꼴이면 그 앞의 연도는 볼 것 없이 날짜다
+    if gap in (". ", " . "):
+        return _is_date([previous, *number.split(".")])
+    if gap in ("- ", " - "):
+        return _is_date([previous, number])
+    # 날짜의 범위(12. 24. ~ 25)
+    return gap in (".~", ". ~", ".~ ", ". ~ ") and len(number) <= 2
 
 
 def _letters_end(before: str) -> int:
