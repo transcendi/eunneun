@@ -108,7 +108,10 @@ SYLLABLES = st.characters(min_codepoint=0xAC00, max_codepoint=0xD7A3)
 READABLE = st.one_of(
     st.tuples(WORDS, SYLLABLES).map("".join),
     st.integers().map(str),
-    st.decimals(allow_nan=False, allow_infinity=False, places=2).map(str),
+    # 연.월일 수 있는 꼴(2024.12)은 읽지 않는다
+    st.decimals(allow_nan=False, allow_infinity=False, places=2)
+    .filter(lambda number: not 1900 <= abs(number) < 2100)
+    .map(str),
 )
 WRAPPERS = st.sampled_from(
     [
@@ -236,6 +239,26 @@ def test_number_after_letters_is_never_certain(token: str, number: int, separato
         assert judgment.final is judge(ENGLISH_DIGITS[number]).final
     else:
         assert judgment.final is judge(number).final
+
+
+INLINE = st.sampled_from(
+    ["{}", "<b>{}</b>", "**{}**", "'{}'", "“{}”", "`{}`", '<span class="x">{}</span>', "~~{}~~"]
+)
+
+
+@no_deadline
+@given(
+    token=TOKENS,
+    number=st.integers(0, 10**7).map(str),
+    separator=st.sampled_from(["", " ", "  ", "-", " - ", ".", "/", "! ", ", ", ": "]),
+    around_token=INLINE,
+    around_number=INLINE,
+)
+def test_marking_up_the_parts_does_not_change_a_number_after_letters(
+    token: str, number: str, separator: str, around_token: str, around_number: str
+) -> None:
+    written = around_token.replace("{}", token) + separator + around_number.replace("{}", number)
+    assert judge(written) == judge(token + separator + number)
 
 
 @no_deadline

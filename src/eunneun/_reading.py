@@ -52,13 +52,17 @@ _MARKUP_ENDS = frozenset(">*")
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
 
-def read(word: str) -> tuple[Verdict, int]:
-    """(판정 값, 읽은 자리의 끝)을 돌려준다. 읽을 자리가 없으면 끝은 0이다."""
+def read(word: str, is_number: bool = False) -> tuple[Verdict, int]:
+    """(판정 값, 읽은 자리의 끝)을 돌려준다. 읽을 자리가 없으면 끝은 0이다.
+
+    `is_number`는 앞말이 수 타입의 값이거나 그 값으로 끝날 때 참이다. 참이면 연.월일 수 있는 꼴
+    (`2024.12`)도 소수로 읽는다.
+    """
     final = hangul_final(word)
     if final != UNKNOWN:
         return _HANGUL[final], len(word)
     start, end = find_end(word)
-    return (_read_at(word, start, end) if end else UNREADABLE), end
+    return (_read_at(word, start, end, is_number) if end else UNREADABLE), end
 
 
 def last_chunk(word: str, end: int) -> str:
@@ -93,10 +97,13 @@ def _breaks_chunk(char: str) -> bool:
 # ── 덩어리 분류 ─────────────────────────────────────────────────────────────
 
 
-def _read_at(word: str, start: int, end: int) -> Verdict:
+def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     """`word[start:end]`의 끝 글자가 정하는 판정. 끝 글자는 건너뛰는 글자가 아니다."""
     char = word[end - 1]
     text = word[max(start, end - WINDOW) : end]
+    if end - start > WINDOW and ">" in text:
+        # 숫자 앞의 태그를 건너뛰려면 태그의 처음과 그 앞의 글자까지 있어야 한다
+        text = word[max(start, end - LOOKBACK) : end]
     if ";" in text:
         text = _expand_entities(text)
     if not char.isascii():
@@ -108,7 +115,7 @@ def _read_at(word: str, start: int, end: int) -> Verdict:
         text = _expand(text).rstrip(".,")  # '⒈'은 풀면 '1.'이다
     last = text[-1]
     if last in DIGITS:
-        return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text)
+        return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text, is_number)
     if last in _ASCII_LETTERS:
         return _read_letters(text, word, start, end)
     if last in SYMBOLS:

@@ -18,7 +18,7 @@ def test_import_does_not_load_heavy_modules(statement: str) -> None:
     modules = HEAVY + LAZY
     code = f"import sys, eunneun; {statement}; print([m for m in {modules!r} if m in sys.modules])"
     result = subprocess.run(
-        [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
+        [sys.executable, "-W", "error", "-c", code], capture_output=True, encoding="utf-8"
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
@@ -31,25 +31,33 @@ def test_format_does_not_load_what_it_does_not_need() -> None:
         "if m in sys.modules])"
     )
     result = subprocess.run(
-        [sys.executable, "-W", "error", "-X", "utf8", "-c", code], capture_output=True, text=True
+        [sys.executable, "-W", "error", "-X", "utf8", "-c", code],
+        capture_output=True,
+        encoding="utf-8",
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
 
 
 def test_lexicon_is_read_on_first_use() -> None:
-    # 임포트할 때와 한글·숫자 앞말을 읽을 때는 예외 사전을 읽지 않는다
-    code = (
-        "import eunneun; from eunneun import _lexicon; "
-        "eunneun.attach('책', '은/는'); eunneun.attach('2024', '은/는'); "
-        "before = _lexicon._tables; eunneun.attach('Google', '은/는'); "
-        "print(before is None, _lexicon._tables is not None)"
-    )
+    # 임포트할 때와 한글·숫자 앞말을 읽을 때는 예외 사전을 읽지 않고, 내용이 든 모듈도 부르지 않는다
+    code = """
+import sys, eunneun
+from eunneun import _lexicon
+def loaded():
+    return _lexicon._tables is not None, "eunneun._lexicon_data" in sys.modules
+states = [loaded()]
+eunneun.attach("책", "은/는"), eunneun.attach("2024", "은/는")
+states.append(loaded())
+eunneun.attach("Google", "은/는")
+states.append(loaded())
+print(*(value for state in states for value in state))
+"""
     result = subprocess.run(
-        [sys.executable, "-W", "error", "-c", code], capture_output=True, text=True
+        [sys.executable, "-W", "error", "-c", code], capture_output=True, encoding="utf-8"
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == ["True", "True"]
+    assert result.stdout.split() == ["False"] * 4 + ["True"] * 2
 
 
 def test_import_time() -> None:
@@ -59,7 +67,11 @@ def test_import_time() -> None:
         "print(time.perf_counter() - start)"
     )
     seconds = [
-        float(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout)
+        float(
+            subprocess.run(
+                [sys.executable, "-c", code], capture_output=True, encoding="utf-8"
+            ).stdout
+        )
         for _ in range(5)
     ]
     assert min(seconds) < 0.1

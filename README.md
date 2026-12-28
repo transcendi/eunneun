@@ -134,7 +134,7 @@ eunneun._errors.JosaNotationError: 한 형태만으로는 알 수 없는 조사 
 | 등급 | 해당하는 앞말 |
 |---|---|
 | `Grade.CERTAIN` | 한글, 숫자, 예외 사전에 있는 낱말, 호출하는 쪽이 준 발음 |
-| `Grade.ESTIMATED` | 철자로 읽은 영어, 약어, 영문 뒤의 숫자, 읽는 법에 따라 끝소리가 달라지는 단위. 틀릴 수 있다 |
+| `Grade.ESTIMATED` | 철자로 읽은 영어, 약어, 영문 뒤의 숫자, 버전 번호(`1.2.3`), 읽는 법에 따라 끝소리가 달라지는 단위. 틀릴 수 있다 |
 | `Grade.UNKNOWN` | 그 밖의 문자, 읽을 것이 없는 앞말, 읽는 법을 정할 수 없는 꼴 |
 
 ```pycon
@@ -196,8 +196,8 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 한 번만 쓸 때는 `reading`으로 준다.
 
 ```pycon
->>> attach("東京", "은/는", reading="도쿄"), attach("GitLab", "을/를", reading="깃랩")
-('東京는', 'GitLab을')
+>>> attach("東京", "은/는", reading="도쿄"), attach("Datadog", "을/를", reading="데이터독")
+('東京는', 'Datadog을')
 
 ```
 
@@ -205,9 +205,9 @@ Judgment(final=Final.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE, irr
 맞춘다. 소문자로만 적은 키는 대소문자를 가리지 않는다. 키의 끝에 문장부호나 괄호가 있으면 `ReadingError`다.
 
 ```pycon
->>> ko = Eunneun(readings={"gitlab": "깃랩", "Galaxy S24": "갤럭시 에스이십사"})
->>> ko.attach("GitLab", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
-('GitLab은', '삼성 Galaxy S24(자급제)를')
+>>> ko = Eunneun(readings={"datadog": "데이터독", "Galaxy S24": "갤럭시 에스이십사"})
+>>> ko.attach("Datadog", "은/는"), ko.attach("삼성 Galaxy S24(자급제)", "을/를")
+('Datadog은', '삼성 Galaxy S24(자급제)를')
 
 ```
 
@@ -311,8 +311,8 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 ```
 
 **영어.** 철자 규칙으로 읽는다. 전부 대문자인 짧은 토큰과 모음 글자가 없는 토큰은 글자 이름으로 읽는다(`API`,
-`HTML`). 영문 바로 뒤의 숫자는 한 자리면 영어로(`MP3` → 스리), 두 자리 이상이면 한국어로(`F-16` → 십육) 읽는다.
-규칙이 틀리는 흔한 말은 패키지에 든 예외 사전에 있다.
+`HTML`). 영문 뒤의 숫자(`MP3`, `Level 3`, `HTTP/3`)는 한 자리면 영어로(`MP3` → 스리), 두 자리 이상이면
+한국어로(`F-16` → 십육) 읽는다. 규칙이 틀리는 흔한 말은 패키지에 든 예외 사전에 있다.
 
 ```pycon
 >>> [attach(word, "은/는") for word in ("Java", "Slack", "NAVER", "GDPR", "iPhone", "F-16", "type")]
@@ -332,8 +332,9 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 **읽지 않는 것.** 모름으로 답하고 두 형태를 함께 적는다. 발음을 알면 `reading`, `readings`, `resolver`로 준다.
 
 - 한자, 가나, 그리스 문자, 키릴 문자와 발음 구별 부호가 붙은 로마자(`café`)
-- 로마 숫자 문자(`Ⅲ`), 첨자(`5²`), 분수 문자(`½`)
-- 읽는 법이 여럿인 숫자: 분수 꼴(`1/2`), 시각(`10:30`), 날짜(`2024-12-24`), 버전 번호(`v1.2.3`)
+- 로마 숫자 문자(`Ⅲ`), 첨자와 지수(`5²`, `x^2`, `5<sup>2</sup>`), 분수 문자(`½`)
+- 읽는 법이 여럿인 숫자: 분수 꼴(`1/2`, `1 / 2`), 시각(`10:30`), 날짜(`2024-12-24`, `2024. 12. 24.`, 문자열
+  `2024.12`), 끝이 두 자리 이상인 버전 번호(`1.2.10`)
 - 어느 쪽을 읽을지 알 수 없는 꼴: 띄어 쓴 대괄호(`공지 [사과]`), 화살괄호로 감싼 영어 제목(`영화 <Titanic>`,
   `책 <Big Fish>`)
 - 그 밖의 HTML 엔티티(`caf&eacute;`, `&amp;`, `&lt;`)로 끝나는 앞말
@@ -345,10 +346,11 @@ Python 표준 `gettext`와 Babel은 중괄호 포맷을 검사하지 않으므�
 추정은 틀릴 수 있다. 다음은 지금 잘못 읽는 대표적인 꼴이다. 전체 목록은
 [틀리거나 읽지 못하는 입력](https://github.com/transcendi/eunneun/blob/main/docs/unresolved.md)에 있다.
 
-- 세 글자 이하의 대문자 단어를 글자로 읽는다. `MAP`은 "맵"이 아니라 "엠에이피"다.
-- 숫자 뒤의 대문자 단위를 글자로 읽는다. `10KG`은 "킬로그램"이 아니라 "케이지"다.
-- 대소문자가 섞인 이름의 마지막 조각에는 예외 사전을 쓰지 않는다. `GitLab`의 `Lab`은 "랩"이 아니라 "래브"로 읽는다.
-- `callout`처럼 `out`으로 끝나는 합성어는 예외 사전에 있는 것(`layout`, `timeout`)만 맞는다.
+- 세 글자 이하의 대문자 단어를 글자로 읽는다. `CAP`은 "캡"이 아니라 "시에이피"다. 예외 사전에 있는
+  것(`TOP`, `APP`)은 맞는다.
+- 숫자 뒤의 `M`, `G`, `T`, `px`, `in`은 뜻이 여럿이라 단위로 읽지 않는다. `5M`은 "미터"가 아니라 "엠"이다.
+- 대소문자가 섞인 이름의 마지막 조각에는 예외 사전을 쓰지 않는다. `OpenJob`의 `Job`은 "잡"이 아니라 "조브"로 읽는다.
+- `turnout`처럼 `out`으로 끝나는 합성어는 예외 사전에 있는 것(`layout`, `callout`)만 맞는다.
 - 영어식으로 읽지 않는 사람 이름과 땅 이름은 철자로 알 수 없다.
 
 이런 말이 자주 나오면 `readings`에 등록하고, 하나라도 틀리면 안 되면 `estimate=False`를 쓴다.

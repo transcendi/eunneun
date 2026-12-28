@@ -1,0 +1,26 @@
+# 매달 액션과 uv.lock의 갱신을 PR 하나씩으로 받는다. 나온 지 이레가 지난 버전만 받는다
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # dev, build(배포본을 짓는 hatchling), workflows 의존성 그룹
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    # uv.lock의 버전만 올린다. [build-system]의 requires는 sdist로 설치하는 사람에게 필요한 하한이다
+    versioning-strategy: increase-if-necessary
+    groups:
+      python:
+        patterns: ["*"]
