@@ -455,6 +455,18 @@ def test_markup_between_letters_and_a_number_changes_nothing(plain: str, written
     assert judge(written) == judge(plain)
 
 
+@pytest.mark.parametrize("length", range(100, 131))
+def test_the_length_of_a_tag_does_not_matter(length: int) -> None:
+    # 끝 글자를 읽을 때 보는 글(120자)의 경계에 태그가 걸려도 앞의 글자를 놓치지 않는다
+    for opening, closing in (('<a href="', '">'), ("<span style='", "'>")):
+        tag = opening + "u" * (length - len(opening) - len(closing)) + closing
+        assert len(tag) == length
+        assert judge(f"MP{tag}3</a>") == judge(f"{tag}MP</a>3") == judge("MP3")
+        assert judge(f"사과 {tag}3</a>") == judge("사과 3")
+        for unread in (f"2024. 12. {tag}24.</a>", f"<b>10</b>:{tag}30</a>", f"1 / {tag}2</a>"):
+            assert judge(unread) == UNKNOWN
+
+
 @pytest.mark.parametrize(
     ("word", "reading"),
     [
