@@ -92,6 +92,13 @@ assert_type(judgment.irregular, str | None)
 judgment.batchim = Batchim.NONE  # type: ignore[misc]
 
 
+# 참·거짓으로 쓰는 것은 pyright만 찾는다
+def has_batchim(word: str) -> bool:
+    if judge(word).batchim:  # pyright: ignore[reportGeneralTypeIssues]
+        return True
+    return judge(word).batchim not in (Batchim.NONE, Batchim.UNKNOWN)
+
+
 # 문장 포맷
 assert_type(eunneun.format("{name:은} {:,:을}", 1000, name="책"), str)
 assert_type(eunneun.format("{self:은} {template:은}", self="책", template="사과"), str)

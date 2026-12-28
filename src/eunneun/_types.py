@@ -6,7 +6,7 @@ from enum import Enum
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from typing import TypeAlias
+    from typing import NoReturn, TypeAlias
 
 
 class Batchim(Enum):
@@ -20,6 +20,12 @@ class Batchim(Enum):
     """ㄹ이 아닌 받침"""
     UNKNOWN = "unknown"
     """모름"""
+
+    def __bool__(self) -> NoReturn:
+        # 두지 않으면 NONE과 UNKNOWN도 참이라서 `if judge(word).batchim:`이 조용히 틀린다
+        raise TypeError(
+            "받침이 있는지는 참·거짓으로 볼 수 없다. Batchim.NONE이나 Batchim.UNKNOWN과 비교한다"
+        )
 
 
 class Grade(Enum):

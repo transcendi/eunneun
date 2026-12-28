@@ -77,7 +77,8 @@
   낱말이어도 되고(`Galaxy S24`), 앞뒤의 공백이나 끝의 문장부호·괄호가 든 키는 `ReadingError`다. `resolver`는
   끝의 문장부호와 괄호를 뺀 마지막 낱말을 받는다.
 - `estimate` 옵션. 끄면 추정 등급으로 읽은 앞말도 모름으로 다룬다.
-- 판정 타입 `Batchim`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들.
+- 판정 타입 `Batchim`, `Grade`, `Source`, `Judgment`와 `EunneunError` 아래의 예외들. `Batchim`을 참·거짓으로 쓰면
+  `TypeError`다.
 
 ### 품질
 

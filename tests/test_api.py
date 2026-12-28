@@ -3,6 +3,7 @@
 import copy
 import inspect
 import pickle
+from collections.abc import Callable
 
 import pytest
 
@@ -57,6 +58,41 @@ def test_enum_members() -> None:
         *("HANGUL", "NUMBER", "DICTIONARY", "GIVEN", "RESOLVER"),
         *("ENGLISH", "ACRONYM", "ALNUM", "UNREADABLE"),
     }
+
+
+@pytest.mark.parametrize("batchim", Batchim)
+def test_batchim_has_no_truth_value(batchim: Batchim) -> None:
+    # NONE과 UNKNOWN도 참이 되면 `if judge(word).batchim:`이 조용히 틀린다
+    uses: list[Callable[[], object]] = [
+        lambda: bool(batchim),
+        lambda: not batchim,  # pyright: ignore[reportGeneralTypeIssues]
+        lambda: 1 if batchim else 0,  # pyright: ignore[reportGeneralTypeIssues]
+        lambda: any([batchim]),
+        lambda: list(filter(None, [batchim])),
+    ]
+    for use in uses:
+        with pytest.raises(TypeError, match=r"Batchim\.NONE이나 Batchim\.UNKNOWN과 비교한다"):
+            use()
+
+
+@pytest.mark.parametrize("batchim", Batchim)
+def test_batchim_is_an_ordinary_enum_otherwise(batchim: Batchim) -> None:
+    others = [x for x in Batchim if x is not batchim]
+    assert len(others) == 3
+    assert batchim not in others
+    assert batchim == Batchim(batchim.value) == Batchim[batchim.name]
+    assert {batchim: 1}[batchim] == 1
+    assert batchim is copy.copy(batchim) is copy.deepcopy(batchim)
+    assert batchim is pickle.loads(pickle.dumps(batchim))
+    assert (str(batchim), repr(batchim)) == (
+        f"Batchim.{batchim.name}",
+        f"<Batchim.{batchim.name}: {batchim.value!r}>",
+    )
+    match batchim:
+        case Batchim.NONE | Batchim.UNKNOWN:
+            assert batchim.name in ("NONE", "UNKNOWN")
+        case Batchim.RIEUL | Batchim.OTHER:
+            assert batchim.name in ("RIEUL", "OTHER")
 
 
 def test_judgment_is_an_immutable_value() -> None:

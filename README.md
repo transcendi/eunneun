@@ -160,6 +160,15 @@ Judgment(batchim=Batchim.UNKNOWN, grade=Grade.UNKNOWN, source=Source.UNREADABLE,
 ```
 
 끝소리는 `Batchim.NONE`(받침 없음), `Batchim.RIEUL`(ㄹ 받침), `Batchim.OTHER`(그 밖의 받침), `Batchim.UNKNOWN`이다.
+받침이 있는지는 비교해서 본다. `if judge(word).batchim:`처럼 참·거짓으로 쓰면 `TypeError`다. 받침이 없는 것과 모르는
+것까지 참이 되는 실수를 막는다.
+
+```pycon
+>>> from eunneun import Batchim
+>>> judge("사과").batchim is Batchim.NONE, judge("東京").batchim is Batchim.UNKNOWN
+(True, True)
+
+```
 
 ### 추정을 쓰지 않으려면
 
