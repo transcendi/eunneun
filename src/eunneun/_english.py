@@ -52,15 +52,17 @@ def english_start(text: str) -> int:
     return -1 if category(before) in ("Lu", "Ll", "Lt", "Lm", "Mn", "Mc", "Me") else start
 
 
-def read_english(token: str) -> Verdict:
+def read_english(token: str, is_part: bool = False) -> Verdict:
     """ASCII 영문으로만 된 토큰의 판정.
 
-    예외 사전, 대소문자 꼴, 글자 이름, 철자 규칙의 순서로 본다.
+    예외 사전, 대소문자 꼴, 글자 이름, 철자 규칙의 순서로 본다. `is_part`는 태그나 강조 기호로 나뉜
+    낱말의 뒷부분(`<b>tool</b>kit`)이라는 뜻이다. 사전의 발음은 홀로 쓰는 낱말의 것이라 쓰지 않는다.
     """
     low = token.lower()
-    found = lookup(token, low)
-    if found is not None:
-        return found
+    if not is_part:
+        found = lookup(token, low)
+        if found is not None:
+            return found
     if token != low and not token.isupper():
         # 대소문자가 섞인 토큰은 마지막 조각을 본다(MySQL → SQL, iPhone → Phone, tvN → N)
         token = _last_piece(token)

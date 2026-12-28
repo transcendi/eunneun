@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from decimal import Decimal
 from fractions import Fraction
+from unicodedata import normalize
 
 import pytest
 from hypothesis import example, given, settings
@@ -286,6 +287,25 @@ def test_wrapping_does_not_change_the_reading_of_english(word: str, wrappers: li
     assert judge(wrapped) == alone
 
 
+ENTITIES = {
+    **{"&quot;": '"', "&#39;": "'", "&#x27;": "'", "&ldquo;": "“", "&#8221;": "”"},
+    **{"&nbsp;": "\u00a0", "&#160;": "\u00a0", "&hellip;": "…", "&#127822;": "🍎"},
+}
+PIECES = st.sampled_from(
+    (
+        *("책", "Google", "3", "27", "km", "[도서]", "(책)", "<b>", "</b>", " ", "2024.", "12."),
+        *("MP", "^", "/", ":", "~", "-", "$", "<Big Fish>", "<a@b.com>"),
+    )
+)
+
+
+@no_deadline
+@given(pieces=st.lists(st.one_of(PIECES, st.sampled_from(list(ENTITIES))), max_size=6))
+def test_silent_entity_is_read_like_its_character(pieces: list[str]) -> None:
+    written = "".join(ENTITIES.get(piece, piece) for piece in pieces)
+    assert judge("".join(pieces)) == judge(written)
+
+
 @no_deadline
 @given(word=ENGLISH, josa=JOSA)
 def test_estimates_are_never_attached_when_turned_off(word: str, josa: str) -> None:
@@ -321,11 +341,13 @@ def test_format_gives_the_same_result_as_attach(
 @everywhere
 @no_deadline
 @given(values=st.lists(WORDS, min_size=1, max_size=4), josa=JOSA)
+@example(values=["\u110c\u1165"], josa="이/가")
 def test_josa_follows_the_text_assembled_so_far(ko: Eunneun, values: list[str], josa: str) -> None:
     text = "".join(values)
     template = "{}" * len(values)
     assert ko.format(template + "{~:" + josa + "}", *values) == text + ko.pick(text, josa)
-    if values[-1] not in IRREGULAR or josa != "이/가":
+    # 대명사 불규칙은 조합형(NFD)으로 적은 값에도 적용한다
+    if normalize("NFC", values[-1]) not in IRREGULAR or josa != "이/가":
         template = "{}" * (len(values) - 1) + "{:" + josa + "}"
         assert ko.format(template, *values) == text + ko.pick(text, josa)
 

@@ -18,7 +18,16 @@ from ._numbers import (
     read_symbol,
     read_unit,
 )
-from ._skipping import LOOKBACK, WINDOW, enclosed, find_end, is_silent
+from ._skipping import (
+    LOOKBACK,
+    MAX_ENTITY,
+    WINDOW,
+    enclosed,
+    find_end,
+    find_entity,
+    is_silent,
+    is_split_word,
+)
 from ._types import NONE, OTHER, RIEUL, UNKNOWN, UNREADABLE, Grade, Source, Verdict
 
 # 끝소리 → 판정 값. 한글로 끝나지 않으면(UNKNOWN) 읽지 못한 것이다.
@@ -37,6 +46,8 @@ _NOT_EXPANDED = ("<super>", "<sub>", "<fraction>")
 REACH = 2 * LOOKBACK
 # 닫는 따옴표 → 여는 따옴표
 _QUOTES = {'"': '"', "'": "'", "”": "“", "’": "‘"}
+# 낱말 안에 낄 수 있는 태그와 강조 기호의 끝 글자
+_MARKUP_ENDS = frozenset(">*")
 # 끝 덩어리를 끊는 ASCII 글자
 _CHUNK_BREAKS = frozenset((*map(chr, range(0x21)), "\x7f", *'()[]<>"*`|'))
 
@@ -64,6 +75,8 @@ def last_chunk(word: str, end: int) -> str:
         return ""
     start, floor = end - 1, max(end - LOOKBACK, 0)
     while start > floor and not _breaks_chunk(word[start - 1]):
+        if word[start - 1] == ";" and find_entity(word, start - 1, 0)[1]:
+            break  # 엔티티로 적은 따옴표와 공백(`&quot;東京&quot;`)
         start -= 1
     if start and start == floor:
         return ""
@@ -91,6 +104,8 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     if end - start > WINDOW and ">" in text:
         # 숫자 앞의 태그를 건너뛰려면 태그의 처음과 그 앞의 글자까지 있어야 한다
         text = word[max(start, end - LOOKBACK) : end]
+    if ";" in text:
+        text = _expand_entities(text)
     if not char.isascii():
         verdict = _read_as_it_is(char, text)
         if verdict is not None:
@@ -102,7 +117,7 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
     if last in DIGITS:
         return UNREADABLE if _has_inch_mark(word, start, end) else read_number(text, is_number)
     if last in _ASCII_LETTERS:
-        return _read_letters(text)
+        return _read_letters(text, word, start, end)
     if last in SYMBOLS:
         return read_symbol(text)
     # 풀어서 한글이 된 글자(㉮)가 아니면 읽지 않는 문자다
@@ -110,20 +125,36 @@ def _read_at(word: str, start: int, end: int, is_number: bool) -> Verdict:
 
 
 def _has_inch_mark(word: str, start: int, end: int) -> bool:
-    """숫자 바로 뒤에 짝이 없는 따옴표가 있는가. 인치나 피트로 읽을 수 있다(`27"`)."""
+    """숫자 바로 뒤에 짝이 없는 따옴표가 있는가. 인치나 피트로 읽을 수 있다(`27"`, `27&quot;`)."""
     mark = word[end : end + 1]
+    if mark == "&":
+        mark = _expand_entities(word[end : end + MAX_ENTITY + 1])[:1]
     if mark not in _QUOTES:
         return False
-    before = word[max(start, end - LOOKBACK) : end]
+    before = _expand_entities(word[max(start, end - LOOKBACK) : end])
     return mark not in before and _QUOTES[mark] not in before
 
 
-def _read_letters(text: str) -> Verdict:
-    """영문으로 끝나는 글. 숫자 뒤의 단위가 아니면 영어 단어나 약어로 읽는다."""
-    start = english_start(text)
-    if start < 0:
+def _read_letters(text: str, word: str, start: int, end: int) -> Verdict:
+    """영문으로 끝나는 글. 숫자 뒤의 단위가 아니면 영어 단어나 약어로 읽는다.
+
+    `text`는 `word[start:end]`의 끝부분을 읽기 좋게 푼 글이다.
+    """
+    at = english_start(text)
+    if at < 0:
         return UNREADABLE
-    return read_unit(text[:start], text[start:]) or read_english(text[start:])
+    token = text[at:]
+    verdict = read_unit(text[:at], token) or read_english(token)
+    # 태그나 강조 기호로 나뉜 낱말의 뒷부분은 홀로 쓰는 낱말이 아니다(`<b>tool</b>kit`). 사전에 있는
+    # 말일 때만 달라지므로 그때만 살핀다
+    if (
+        at > 0
+        and text[at - 1] in _MARKUP_ENDS
+        and verdict[2] is Source.DICTIONARY
+        and is_split_word(word, start, end - len(token), end)
+    ):
+        return read_english(token, is_part=True)
+    return verdict
 
 
 # ── ASCII와 한글 음절이 아닌 글자 ───────────────────────────────────────────
@@ -177,6 +208,18 @@ def _expand(text: str) -> str:
         elif not _is_invisible(char):
             parts.append(_expand_char(char))
     return "".join(reversed(parts))
+
+
+def _expand_entities(text: str) -> str:
+    """건너뛰는 HTML 엔티티를 그것이 뜻하는 글자로 바꾼 글(`5&nbsp;km` → `5 km`). 판정에만 쓴다."""
+    close = text.find(";")
+    while close >= 0:
+        opening, meaning = find_entity(text, close, 0)
+        if meaning:
+            text = text[:opening] + meaning + text[close + 1 :]
+            close = opening
+        close = text.find(";", close + 1)
+    return text
 
 
 def _is_invisible(char: str) -> bool:

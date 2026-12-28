@@ -8,9 +8,16 @@ import time
 from collections.abc import Callable
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from eunneun import Batchim, Eunneun, JosaNotationError, attach, format, judge
-from eunneun._skipping import LOOKBACK
+from eunneun import _skipping as skipping
+from eunneun._skipping import (
+    LOOKBACK,
+    _follows_space,  # pyright: ignore[reportPrivateUsage]
+    _is_blank,  # pyright: ignore[reportPrivateUsage]
+)
 
 SIZE = 100_000
 LIMIT_SECONDS = 0.05
@@ -43,6 +50,9 @@ LONG_WORDS = {
     "닫는 화살괄호": "책" + ">" * SIZE,
     "화살괄호 쌍": "책" + "<>" * (SIZE // 2),
     "공백": "책" + " " * SIZE,
+    "공백 엔티티": "책" + "&nbsp;" * (SIZE // 6),
+    "세미콜론": "&" + ";" * SIZE,
+    "따옴표 엔티티와 숫자": "&#39" + ";" * SIZE + "5&#34;",
     "문장부호": "책" + "…" * SIZE,
     "이모지": "책" + "🍎" * SIZE,
     "폭 없는 공백": "책" + "\u200b" * SIZE,
@@ -57,6 +67,18 @@ FULL_SCANS = {
     "짝 없는 닫는 괄호": ")]}" * (LOOKBACK // 3),
     "닫는 화살괄호 앞의 여는 화살괄호": "<" + ">" * (LOOKBACK - 1),
     "이모지": "🍎" * LOOKBACK,
+    "전각 대괄호 쌍": "［］" * (LOOKBACK // 2),
+    "공백 뒤에 겹친 대괄호": " [" * (LOOKBACK // 3) + "책" + "]" * (LOOKBACK // 3),
+    "이모지 뒤에 겹친 대괄호": " 🍎[" * (LOOKBACK // 4) + "책" + "]" * (LOOKBACK // 4),
+}
+# 글자 수에 맞춰 늘리는 입력. 이어지거나 겹친 괄호가 같은 글자를 함께 지나친다
+SCALED: dict[str, Callable[[int], str]] = {
+    "전각 대괄호 쌍": lambda n: "［］" * (n // 2),
+    "공백 뒤의 전각 대괄호 쌍": lambda n: " ［］" * (n // 3),
+    "공백 뒤에 겹친 대괄호": lambda n: " [" * (n // 3) + "책" + "]" * (n // 3),
+    "이모지 뒤에 겹친 대괄호": lambda n: " 🍎[" * (n // 4) + "책" + "]" * (n // 4),
+    "겹친 링크": lambda n: "[" * (n // 6) + "🍎" * (n // 6) + "](/)" * (n // 6),
+    "이모지": lambda n: "🍎" * n,
 }
 
 
@@ -114,6 +136,75 @@ def test_time_of_a_short_call(word: str) -> None:
     assert best_seconds(lambda: attach(word, "은/는"), 1000) < 100e-6
 
 
+@pytest.mark.parametrize("build", SCALED.values(), ids=SCALED)
+def test_work_inside_the_limit_is_linear(
+    build: Callable[[int], str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 시간 대신 글자를 분류한 횟수를 센다. 괄호마다 같은 글자를 다시 훑으면 네 배로 는다
+    calls = 0
+    is_silent = skipping.is_silent
+
+    def counted(char: str) -> bool:
+        nonlocal calls
+        calls += 1
+        return is_silent(char)
+
+    monkeypatch.setattr(skipping, "is_silent", counted)
+    counts: list[int] = []
+    for size in (LOOKBACK // 4, LOOKBACK // 2, LOOKBACK - 4):
+        calls = 0
+        judge(build(size))
+        counts.append(calls)
+    assert 0 < counts[1] <= counts[0] * 2.2
+    assert counts[2] <= counts[1] * 2.2
+    assert counts[2] <= 4 * LOOKBACK
+
+
+# 훑은 자리의 기록이 한 자리라도 어긋나면 결과가 틀리거나 끝나지 않는다. 기록을 함께 쓰는 여러 번의
+# 호출이 기록 없이 훑은 것과 같은지, 기록이 언제나 한 방향으로 나아가는지 본다
+SCANNED = st.text(st.sampled_from("［］🍎' \u200b.;a책("), min_size=1, max_size=12)
+
+
+@given(word=SCANNED, data=st.data())
+def test_recorded_blanks_are_exact(word: str, data: st.DataObject) -> None:
+    blanks: dict[int, int] = {}
+    for _ in range(4):
+        start = data.draw(st.integers(0, len(word)))
+        end = data.draw(st.integers(start, len(word)))
+        expected = all(skipping.is_silent(char) for char in word[start:end])
+        assert _is_blank(word, start, end, blanks) == expected
+        for i, j in blanks.items():
+            assert i < j <= len(word)
+            assert all(skipping.is_silent(char) for char in word[i:j])
+        if start < end and skipping.is_silent(word[start]):
+            assert start in blanks
+
+
+def test_recorded_skips_do_not_reach_outside_the_group() -> None:
+    passed: dict[int, int] = {}
+    assert _follows_space(" 🍎🍎[", 3, 0, passed)
+    # 같은 자리를 덩어리의 안에서 다시 보면 덩어리의 처음에서 멈춘다
+    assert not _follows_space(" 🍎🍎[", 3, 2, passed)
+
+
+@given(word=SCANNED, data=st.data())
+def test_recorded_skips_before_a_bracket_are_exact(word: str, data: st.DataObject) -> None:
+    passed: dict[int, int] = {}
+    limit = 0
+    for _ in range(4):
+        # 덩어리의 안으로 들어가면서 볼 수 있는 처음 자리는 뒤로만 간다
+        limit = data.draw(st.integers(limit, len(word)))
+        opening = data.draw(st.integers(limit, len(word)))
+        fresh = _follows_space(word, opening, limit, {})
+        assert _follows_space(word, opening, limit, passed) == fresh
+        before = word[opening - 1 : opening] if opening > limit else " "
+        if skipping.is_silent(before) and before not in " .;":
+            assert opening in passed
+        for i, j in passed.items():
+            assert 0 <= j < i
+            assert all(skipping.is_silent(x) and x not in " .;" for x in word[j:i])
+
+
 # ── 상한 ────────────────────────────────────────────────────────────────────
 
 
@@ -123,7 +214,7 @@ def test_skipping_stops_at_the_limit(filler: str) -> None:
     assert judge("책" + filler * LOOKBACK).batchim is Batchim.UNKNOWN
 
 
-@pytest.mark.parametrize(("opening", "closing"), [("(", ")"), ("[", "]"), ("<a ", ">")])
+@pytest.mark.parametrize(("opening", "closing"), [("(", ")"), ("[", "]"), ('<a x="', '">')])
 def test_matching_stops_at_the_limit(opening: str, closing: str) -> None:
     inside = LOOKBACK - len(opening) - len(closing)
     assert judge(f"책{opening}{'x' * (inside - 1)}{closing}").batchim is Batchim.OTHER
