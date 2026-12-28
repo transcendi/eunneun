@@ -248,6 +248,22 @@ def test_number_after_a_tag_at_the_limit_is_never_certain(before: str, after: st
             assert judge(tag + after.removesuffix("m")).grade is Grade.CERTAIN
 
 
+@pytest.mark.parametrize(
+    "word",
+    [
+        *(
+            "사과" + " " * 200 + "10 km",
+            "10" + " " * 200 + "km",
+            "10<b title='" + "x" * 1000 + "'>km</b>",
+        ),
+        "$<b title='" + "x" * 1000 + "'>10</b>m",
+    ],
+    ids=["숫자 앞", "단위 앞", "단위 앞의 태그", "숫자 앞의 태그"],
+)
+def test_unit_is_not_read_as_a_word_when_the_text_before_it_was_cut(word: str) -> None:
+    assert judge(word).batchim is Batchim.UNKNOWN
+
+
 @pytest.mark.parametrize("word", ["MP" + "★" * 200 + "3", "\uffff3", "é" + "\u200b" * 200 + "a"])
 def test_nothing_is_read_when_the_text_before_it_was_cut(word: str) -> None:
     assert judge(word).batchim is Batchim.UNKNOWN

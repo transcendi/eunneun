@@ -277,8 +277,8 @@ def _split_gap(before: str) -> tuple[str, str]:
             continue
         if char == ">":
             opening = before.rfind("<")
-            if opening < 0 and before[0] == CUT and not before[-2].isspace():
-                return CUT, gap  # 태그의 처음이 잘렸다
+            if _is_cut_tag(before, opening):
+                return CUT, gap
             tag = before[opening + 1 : -1] if opening >= 0 else ""
             if _is_script(tag):
                 gap = "^" + gap
@@ -308,6 +308,11 @@ def _split_gap(before: str) -> tuple[str, str]:
     if len(gap) > 1:
         gap = gap.replace("~~", "").replace("||", "")  # 가린 글과 지운 글의 표시
     return before, gap
+
+
+def _is_cut_tag(before: str, opening: int) -> bool:
+    """`>`로 끝나는 `before`가 처음이 잘린 태그인가. `opening`은 `<`의 자리다."""
+    return opening < 0 and before[0] == CUT and not before[-2].isspace()
 
 
 def _is_script(content: str) -> bool:
@@ -422,6 +427,8 @@ def read_unit(before: str, unit: str, word: str, start: int, end: int) -> Verdic
         if before[-1:] == "°" and not has_space:
             before, _ = _before_unit(before[:-1], word, start, end)
             unit = "°" + unit
+        if before[-1:] == CUT:
+            return UNREADABLE  # 글이 잘려서 숫자 뒤인지 알 수 없다
         if before[-1:] not in _DIGIT_SET:
             return None
     head = before.rstrip(_NUMBER_CHARS)
@@ -433,7 +440,9 @@ def read_unit(before: str, unit: str, word: str, start: int, end: int) -> Verdic
     if last and not gap.strip():
         # `_`는 강조가 아니라 낱말을 잇는 기호일 때가 많다(size_5cm)
         is_joined = not gap and "_" not in head[len(lead) :]
-        if last == CUT or category(last) == "Sc" or (is_joined and _is_foreign(last)):
+        if last == CUT:
+            return UNREADABLE
+        if category(last) == "Sc" or (is_joined and _is_foreign(last)):
             return None
     return UNITS.get(unit)
 
@@ -460,6 +469,8 @@ def _before_unit(before: str, word: str, start: int, end: int) -> tuple[str, boo
             before = rest
         elif char == ">":
             opening = before.rfind("<")
+            if _is_cut_tag(before, opening):
+                return CUT, has_space
             if opening < 0 or not _is_markup(before[opening + 1 : -1]):
                 break
             if _is_script(before[opening + 1 : -1]):
