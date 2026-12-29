@@ -21,6 +21,10 @@ updates:
       default-days: 7
     # uv.lock의 버전만 올린다. [build-system]의 requires는 sdist로 설치하는 사람에게 필요한 하한이다
     versioning-strategy: increase-if-necessary
+    # hypothesis의 새 버전은 Python 3.11 이상만 지원해서, 3.10을 지원하는 이 프로젝트의 uv.lock을
+    # 풀 수 없다. 3.10 지원을 뺄 때 이 규칙도 함께 뺀다
+    ignore:
+      - dependency-name: hypothesis
     groups:
       python:
         patterns: ["*"]
